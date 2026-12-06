@@ -245,3 +245,9 @@ export interface SceneAPI {
 7. **Shared types extended (additive):** `GameView` + `mittenArmed`, `flipped`, `pendingKind`; `roundLoaded.txHash`; `reveal.actionTx`/`resolveTx` (Fairness Ledger shows both). `SceneAPI`: `B06_eject`, `C09_gogglesReveal`, `ClipOpts.n/r`, frozen `CreateScene` factory.
 8. **Lead tasks added (Phase 6):** L1 `docs/FAIRNESS.md`; L2 `LICENSE` (MIT) + `ASSETS.md` merge; L3 read submission form pages 2–6 into `docs/hackathon/SUBMISSION.md`; L4 3-min real-person video script + recording checklist (`docs/DEMO.md`); L5 X thread draft.
 9. **Match length:** tune after K1b numbers (target ≤ 12 min). Levers: `ITEMS_PER_ROUND`, `N` range, `MAX_BUMPS`.
+
+## Revision 2 (2026-12-07, lead, after docs/reviews/feat-scene-S1-S5.md)
+1. **Perf budget (replaces "≤60 draw calls"):** 60 fps on a mid laptop at 1920×1080 is the gate; ≤120 total GPU draw calls per frame including shadow and post passes; ≤150k tris; ≤15 MB assets. The sandbox HUD must reset `renderer.info` once per frame (`renderer.info.autoReset = false` + `reset()` at frame start) so it reports real numbers.
+2. **Clips never hang:** every `play()` also resolves on a timer at nominal duration + 250 ms (hidden tabs, low fps). The client director never blocks a chain transaction on a scene promise; it fires txs immediately and lets clips catch up.
+3. **`SceneAPI.onItemHover?`** (optional, additive) for item tooltips (GDD §15.1). Client must guard with `scene.onItemHover?.(...)`.
+4. Sandbox page is excluded from production builds (vite `mode`).
