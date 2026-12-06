@@ -19,6 +19,17 @@ No extra npm dependencies were added beyond `three` (`^0.187.0`) and `@types/thr
 | 4-Band Toon Gradient Ramp | `client/src/scene/materials.ts` | `DataTexture` (`RedFormat`, `NearestFilter`) | Original (Project) |
 | Screen FX & Vignette Pass | `client/src/scene/shaders.ts`, `index.ts` | Custom `ShaderPass` (vignette, goggles, splat, sleep, hit flash, white-out) | Original (Project) |
 
+## Procedural Asset Inventory (S2 Props)
+
+| Asset / Group | File | Method / Notes | License |
+|---|---|---|---|
+| Brass Snowball Cannon + Lazy-Susan Cake Stand | `client/src/scene/props.ts` | `LatheGeometry` barrel & pedestal, red ribbon & bow, funnel hopper, rope fuse + ember/sparks | Original (Project) |
+| Snowballs, Rock Reveal & Particle Burst Pool | `client/src/scene/props.ts` | `IcosahedronGeometry` snowball, `DodecahedronGeometry` hidden rock, 28-instance burst pool, 8-ball reload lineup | Original (Project) |
+| 6 Tabletop Item Models (Goggles, Compress, Carrot, Hair Dryer, Music Box, Mitten) | `client/src/scene/props.ts` | Merged vertex-colored low-poly shapes (`mergeColoredParts`) + `TubeGeometry` cord + dancing mini-reindeer | Original (Project) |
+| Chalk Slate & "MYSELF" Table Plaque | `client/src/scene/props.ts`, `materials.ts` | Dynamic `CanvasTexture` with distinct rock & snow icons + numeric counts | Original (Project) |
+| Decorated Christmas Tree & Present Pile | `client/src/scene/props.ts` | 4-tier stylized tree, star topper, `InstancedMesh` glowing ornaments, merged wrapped gift pile | Original (Project) |
+| Crooked Sleigh in Snowbank & "NORTH POLE 2 km" Sign | `client/src/scene/props.ts`, `materials.ts` | `TubeGeometry` curled runners, pitched sleigh in snow mound, tilted wooden signpost (`CanvasTexture`) | Original (Project) |
+
 ## Three.js Skill Mapping
 
 | Skill | Guided Parts |

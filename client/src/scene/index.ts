@@ -9,6 +9,7 @@ import { MaterialLibrary } from './materials';
 import { AssetLoader } from './loaders';
 import { ScreenFxVignetteShader } from './shaders';
 import { buildEnvironment, type EnvironmentRig } from './environment';
+import { buildProps, type PropsRig } from './props';
 
 export interface SceneStats {
   calls: number;
@@ -34,6 +35,7 @@ export const createScene: CreateScene = (): SceneAPI => {
   let mats: MaterialLibrary | null = null;
   let loader: AssetLoader | null = null;
   let env: EnvironmentRig | null = null;
+  let props: PropsRig | null = null;
   let resizeObserver: ResizeObserver | null = null;
   let onWindowResize: (() => void) | null = null;
 
@@ -78,6 +80,9 @@ export const createScene: CreateScene = (): SceneAPI => {
       env = buildEnvironment(mats);
       scene.add(env.group);
 
+      props = buildProps(mats, env.slotPositions);
+      scene.add(props.group);
+
       composer = new EffectComposer(renderer);
       composer.addPass(new RenderPass(scene, camera));
 
@@ -116,7 +121,7 @@ export const createScene: CreateScene = (): SceneAPI => {
 
       clock.start();
       const tick = () => {
-        if (disposed || !renderer || !composer || !env || !camera || !fxPass) return;
+        if (disposed || !renderer || !composer || !env || !props || !camera || !fxPass) return;
         rafId = requestAnimationFrame(tick);
         const dt = Math.min(clock.getDelta(), 0.1);
         const elapsed = clock.elapsedTime;
@@ -132,17 +137,19 @@ export const createScene: CreateScene = (): SceneAPI => {
         camera.lookAt(baseLookTarget);
 
         env.update(elapsed, reducedMotion, pr);
+        props.update(dt, elapsed, reducedMotion);
         fxPass.uniforms.uTime.value = elapsed;
         fxPass.uniforms.uReducedMotion.value = reducedMotion ? 1 : 0;
-        void dt;
 
         composer.render();
       };
       tick();
     },
 
-    setTable(_state: TableState): void {
-      // Wired to props & Santa bumps in S2/S3
+    setTable(state: TableState): void {
+      if (!props) return;
+      props.syncItems(state.playerItems, state.santaItems);
+      props.updateSlate(state.remaining, state.remainingRocks);
     },
 
     async play(_clip: ClipId, _opts?: ClipOpts): Promise<void> {
@@ -174,6 +181,7 @@ export const createScene: CreateScene = (): SceneAPI => {
       resizeObserver?.disconnect();
 
       env?.dispose();
+      props?.dispose();
       mats?.dispose();
       loader?.dispose();
       bloomPass?.dispose();
@@ -181,6 +189,7 @@ export const createScene: CreateScene = (): SceneAPI => {
       renderer?.dispose();
 
       env = null;
+      props = null;
       mats = null;
       loader = null;
       bloomPass = null;
