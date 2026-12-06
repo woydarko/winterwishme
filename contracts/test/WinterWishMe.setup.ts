@@ -45,6 +45,8 @@ describe("WinterWishMe setup", function () {
     expect(g.phase).to.eq(Phase.AWAIT_PLAYER);
     expect(g.pendingKind).to.eq(Kind.NONE);
     expect((await c.getPendingHandles(alice.address)).length).to.eq(0);
+    // eager draw: the chambered snowball exists before the player decides (handle, or plaintext when certain)
+    expect(g.nextKnown || (await c.getNextHandle(alice.address)) !== ethers.ZeroHash).to.eq(true);
 
     // state matches the TS derivation of the revealed seed
     const seed = BigInt(Object.values(res.clearValues)[0] as bigint);
@@ -73,15 +75,16 @@ describe("WinterWishMe setup", function () {
     const handles = await c.getPendingHandles(alice.address);
     const res = await fhevm.publicDecrypt([...handles]);
     const forgedClear = ethers.AbiCoder.defaultAbiCoder().encode(["uint64"], [42n]);
-    await expect(c.resolve(alice.address, forgedClear, res.decryptionProof)).to.be.reverted;
+    const { nonce } = await c.getGame(alice.address);
+    await expect(c.resolve(alice.address, nonce, forgedClear, res.decryptionProof)).to.be.reverted;
     // state unchanged, the honest proof still works
     expect((await c.getGame(alice.address)).phase).to.eq(Phase.PENDING_REVEAL);
-    await (await c.resolve(alice.address, res.abiEncodedClearValues, res.decryptionProof)).wait();
+    await (await c.resolve(alice.address, nonce, res.abiEncodedClearValues, res.decryptionProof)).wait();
     expect((await c.getGame(alice.address)).phase).to.eq(Phase.AWAIT_PLAYER);
   });
 
   it("resolve without pending reveal reverts NoPendingReveal", async () => {
-    await expect(c.resolve(alice.address, "0x", "0x")).to.be.revertedWithCustomError(c, "NoPendingReveal");
+    await expect(c.resolve(alice.address, 0, "0x", "0x")).to.be.revertedWithCustomError(c, "NoPendingReveal");
   });
 
   it("startGame mid-game resets", async () => {

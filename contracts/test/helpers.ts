@@ -23,11 +23,12 @@ export function deriveRoundTs(seed: bigint, round: number) {
 /** Public-decrypts the pending handles of `player` and calls resolve from `caller`. */
 export async function resolvePending(c: WinterWishMe, player: string, caller?: HardhatEthersSigner) {
   const handles = await c.getPendingHandles(player);
+  const { nonce } = await c.getGame(player);
   const res = await fhevm.publicDecrypt([...handles]);
   const signer = caller ?? (await ethers.getSigners())[0];
-  const tx = await c.connect(signer).resolve(player, res.abiEncodedClearValues, res.decryptionProof);
+  const tx = await c.connect(signer).resolve(player, nonce, res.abiEncodedClearValues, res.decryptionProof);
   const receipt = await tx.wait();
-  return { handles: [...handles], res, receipt };
+  return { handles: [...handles], nonce, res, receipt };
 }
 
 export async function deploy(name = "WinterWishMe") {
