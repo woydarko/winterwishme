@@ -97,7 +97,9 @@ describe("WinterWishMe items", function () {
   it("music box makes santa skip next turn; cannot use if santa asleep (ItemNotUsable)", async () => {
     await setup(4, 2, [MUSIC_BOX, MUSIC_BOX, 0, 0]);
     await force(false);
-    await expect(c.connect(alice).fire([0], true)).to.emit(c, "Asleep").withArgs(alice.address, Actor.SANTA);
+    await expect(c.connect(alice).fire([0], true))
+      .to.emit(c, "Asleep")
+      .withArgs(alice.address, Actor.SANTA);
     expect((await game()).santaAsleep).to.eq(true);
     await resolvePending(c, alice.address);
     let g = await game();

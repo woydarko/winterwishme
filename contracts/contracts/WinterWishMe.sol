@@ -12,6 +12,7 @@ contract WinterWishMe is IWinterWishMe, ZamaEthereumConfig {
     uint8 public constant MAX_BUMPS = 4;
     uint8 public constant MAX_ITEM_SLOTS = 4;
     uint8 public constant ITEMS_PER_ROUND = 2;
+    uint8 private constant NO_SLOT = type(uint8).max;
 
     struct Game {
         uint8 playerBumps;
@@ -226,8 +227,14 @@ contract WinterWishMe is IWinterWishMe, ZamaEthereumConfig {
             // only the last snowball of a round is pending while known: the batch is [seed]
             o.isRock = g.nextKnownIsRock;
             o.seed = abi.decode(clear, (uint64));
+        } else if (g.santaMode == SantaMode.COIN || g.santaMode == SantaMode.PEEK_CARROT) {
+            bool second;
+            (o.isRock, second) = abi.decode(clear, (bool, bool));
+            if (g.santaMode == SantaMode.COIN) o.atSanta = !second; // coin true -> aim at the player
+            else o.flipped = second; // flipEnc: Santa's carrot turned a plain into a rock
         } else {
             o.isRock = abi.decode(clear, (bool));
+            if (g.santaMode == SantaMode.PEEK) o.atSanta = !o.isRock; // policy: aim at the player iff rock
         }
     }
 
@@ -235,6 +242,7 @@ contract WinterWishMe is IWinterWishMe, ZamaEthereumConfig {
     function _apply(Game storage g, address player, PendingKind kind, Outcome memory o) internal {
         g.nonce++;
         Actor actor = g.turn;
+        _settleSantaItems(g, player, o);
         g.remaining--;
         if (o.isRock != o.flipped) g.remainingRocks--; // pool tracks the original value
         g.flippedPublic = false;
@@ -339,9 +347,115 @@ contract WinterWishMe is IWinterWishMe, ZamaEthereumConfig {
 
     // ================================================================ internal: Santa
 
-    /// @dev Santa's action-set; ends with a FIRE or EJECT (pending, or applied in-tx when known).
+    /// @dev Santa's action-set (GDD 7.2); always ends with a FIRE or EJECT (pending, or applied in-tx when known).
     function _santaTurn(Game storage g, address player) internal virtual {
-        _shoot(g, player, PendingKind.FIRE, false, SantaMode.BLIND);
+        // 1. heal while useful
+        while (g.santaBumps > 0 && _santaUse(g, player, Item.COMPRESS)) {
+            g.santaBumps--;
+            emit BumpsChanged(player, g.playerBumps, g.santaBumps);
+        }
+        // 2. lullaby
+        if (!g.playerAsleep && _santaUse(g, player, Item.MUSIC_BOX)) {
+            g.playerAsleep = true;
+            emit Asleep(player, Actor.PLAYER);
+        }
+        // 3. certain outcomes (p == 1 or p == 0)
+        if (g.nextKnown) {
+            if (g.nextKnownIsRock) _santaMitten(g, player);
+            _shoot(g, player, PendingKind.FIRE, !g.nextKnownIsRock, SantaMode.BLIND);
+            return;
+        }
+        // 4a. peek
+        if (_santaUse(g, player, Item.GOGGLES)) {
+            emit GogglesUsed(player, Actor.SANTA, FHE.toBytes32(g.next));
+            _santaPeek(g, player);
+            return;
+        }
+        uint256 r = g.remainingRocks;
+        uint256 n = g.remaining;
+        // 4b. hair dryer when 0.4 <= p <= 0.6
+        if (5 * r >= 2 * n && 5 * r <= 3 * n && _santaUse(g, player, Item.HAIR_DRYER)) {
+            _shoot(g, player, PendingKind.EJECT, false, SantaMode.NONE);
+            return;
+        }
+        // 4c. blind
+        if (2 * r > n) {
+            _santaMitten(g, player);
+            _shoot(g, player, PendingKind.FIRE, false, SantaMode.BLIND);
+        } else if (2 * r < n) {
+            _shoot(g, player, PendingKind.FIRE, true, SantaMode.BLIND);
+        } else {
+            ebool coin = FHE.randEbool();
+            FHE.allowThis(coin);
+            _santaSecretShot(g, player, SantaMode.COIN, g.next, coin, false);
+        }
+    }
+
+    /// @dev Santa knows K = next only inside FHE. Policy "aim at the player iff rock" collapses to revealing K.
+    function _santaPeek(Game storage g, address player) internal {
+        if (_findSanta(g, Item.CARROT) != NO_SLOT) {
+            // next' = K or true (always rock), flipEnc = not K. Aim is public: the player.
+            ebool flip = FHE.not(g.next);
+            ebool rock = FHE.or(g.next, true);
+            FHE.allowThis(flip);
+            FHE.allowThis(rock);
+            g.next = rock;
+            _santaMitten(g, player);
+            _santaSecretShot(g, player, SantaMode.PEEK_CARROT, rock, flip, true);
+        } else {
+            g.santaMittenConditional = _findSanta(g, Item.MITTEN) != NO_SLOT;
+            _santaSecretShot(g, player, SantaMode.PEEK, g.next, g.next, false);
+        }
+    }
+
+    /// @dev Opens a FIRE reveal whose layout depends on `mode` ([K], [next, coin] or [next', flipEnc]).
+    function _santaSecretShot(
+        Game storage g,
+        address player,
+        SantaMode mode,
+        ebool first,
+        ebool second,
+        bool aimAtPlayer
+    ) internal {
+        g.santaMode = mode;
+        g.aimPublic = aimAtPlayer;
+        g.atSanta = false;
+        bool two = mode != SantaMode.PEEK;
+        bytes32[] memory hs = new bytes32[](two ? 2 : 1);
+        hs[0] = FHE.toBytes32(first);
+        if (two) hs[1] = FHE.toBytes32(second);
+        _openReveal(g, player, PendingKind.FIRE, hs, false);
+    }
+
+    /// @dev Resolve-side Santa items: conditional mitten iff rock (PEEK), carrot iff flipped (PEEK_CARROT).
+    function _settleSantaItems(Game storage g, address player, Outcome memory o) internal {
+        if (g.santaMode == SantaMode.PEEK && g.santaMittenConditional && o.isRock) {
+            _santaUse(g, player, Item.MITTEN);
+            g.mittenArmed = true;
+        } else if (g.santaMode == SantaMode.PEEK_CARROT && o.flipped) {
+            _santaUse(g, player, Item.CARROT);
+        }
+        g.santaMittenConditional = false;
+    }
+
+    function _santaMitten(Game storage g, address player) internal {
+        if (!g.mittenArmed && _santaUse(g, player, Item.MITTEN)) g.mittenArmed = true;
+    }
+
+    /// @dev Consumes Santa's first `item`; returns false when he has none.
+    function _santaUse(Game storage g, address player, Item item) internal returns (bool) {
+        uint8 s = _findSanta(g, item);
+        if (s == NO_SLOT) return false;
+        g.santaItems[s] = 0;
+        emit ItemUsed(player, Actor.SANTA, uint8(item), s);
+        return true;
+    }
+
+    function _findSanta(Game storage g, Item item) internal view returns (uint8) {
+        for (uint8 i; i < MAX_ITEM_SLOTS; ++i) {
+            if (g.santaItems[i] == uint8(item)) return i;
+        }
+        return NO_SLOT;
     }
 
     // ================================================================ internal: draw and rounds
