@@ -1,15 +1,206 @@
-// Stub SceneAPI. The scene workstream (agy) replaces this file with the real three.js scene.
-import type { SceneAPI } from './types';
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import type { ClipId, ClipOpts, CreateScene, LoopId, SceneAPI, TableState } from './types';
+import { MaterialLibrary } from './materials';
+import { AssetLoader } from './loaders';
+import { ScreenFxVignetteShader } from './shaders';
+import { buildEnvironment, type EnvironmentRig } from './environment';
 
-export function createScene(): SceneAPI {
-  return {
-    async mount() {},
-    setTable() {},
-    async play() {},
-    loop() { return () => {}; },
-    onItemClick() {},
-    onTargetClick() {},
-    setReducedMotion() {},
-    dispose() {},
+export interface SceneStats {
+  calls: number;
+  triangles: number;
+  geometries: number;
+  textures: number;
+}
+
+const statsRegistry = new WeakMap<SceneAPI, () => SceneStats>();
+
+/** Internal helper for scene-sandbox.html to read live renderer budget metrics. */
+export function getSceneStats(api: SceneAPI): SceneStats {
+  return statsRegistry.get(api)?.() ?? { calls: 0, triangles: 0, geometries: 0, textures: 0 };
+}
+
+export const createScene: CreateScene = (): SceneAPI => {
+  let renderer: THREE.WebGLRenderer | null = null;
+  let scene: THREE.Scene | null = null;
+  let camera: THREE.PerspectiveCamera | null = null;
+  let composer: EffectComposer | null = null;
+  let bloomPass: UnrealBloomPass | null = null;
+  let fxPass: ShaderPass | null = null;
+  let mats: MaterialLibrary | null = null;
+  let loader: AssetLoader | null = null;
+  let env: EnvironmentRig | null = null;
+  let resizeObserver: ResizeObserver | null = null;
+  let onWindowResize: (() => void) | null = null;
+
+  let rafId = 0;
+  let disposed = false;
+  let reducedMotion = false;
+  const clock = new THREE.Clock();
+
+  const baseCamPos = new THREE.Vector3(0, 1.52, 1.42);
+  const baseLookTarget = new THREE.Vector3(0, 1.06, -0.35);
+
+  const api: SceneAPI = {
+    async mount(canvas: HTMLCanvasElement): Promise<void> {
+      if (disposed) return;
+
+      const width = Math.max(1, canvas.clientWidth || window.innerWidth);
+      const height = Math.max(1, canvas.clientHeight || window.innerHeight);
+
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        powerPreference: 'high-performance',
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(width, height, false);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.05;
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0c1428);
+      scene.fog = new THREE.FogExp2(0x162238, 0.028);
+
+      camera = new THREE.PerspectiveCamera(54, width / height, 0.08, 95);
+      camera.position.copy(baseCamPos);
+      camera.lookAt(baseLookTarget);
+
+      mats = new MaterialLibrary();
+      loader = new AssetLoader();
+      env = buildEnvironment(mats);
+      scene.add(env.group);
+
+      composer = new EffectComposer(renderer);
+      composer.addPass(new RenderPass(scene, camera));
+
+      bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2))),
+        0.42,
+        0.5,
+        0.85,
+      );
+      composer.addPass(bloomPass);
+
+      fxPass = new ShaderPass(ScreenFxVignetteShader);
+      composer.addPass(fxPass);
+      composer.addPass(new OutputPass());
+
+      const handleResize = () => {
+        if (!renderer || !camera || !composer || !bloomPass) return;
+        const w = Math.max(1, canvas.clientWidth || window.innerWidth);
+        const h = Math.max(1, canvas.clientHeight || window.innerHeight);
+        const pr = Math.min(window.devicePixelRatio || 1, 2);
+        renderer.setPixelRatio(pr);
+        renderer.setSize(w, h, false);
+        composer.setPixelRatio(pr);
+        composer.setSize(w, h);
+        bloomPass.resolution.set(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2)));
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+      };
+
+      onWindowResize = handleResize;
+      window.addEventListener('resize', handleResize);
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver(handleResize);
+        resizeObserver.observe(canvas);
+      }
+
+      clock.start();
+      const tick = () => {
+        if (disposed || !renderer || !composer || !env || !camera || !fxPass) return;
+        rafId = requestAnimationFrame(tick);
+        const dt = Math.min(clock.getDelta(), 0.1);
+        const elapsed = clock.elapsedTime;
+        const pr = renderer.getPixelRatio();
+
+        // Subtle idle head-sway at seat (disabled under reduced motion)
+        if (!reducedMotion) {
+          camera.position.x = baseCamPos.x + Math.sin(elapsed * 0.7) * 0.012;
+          camera.position.y = baseCamPos.y + Math.sin(elapsed * 1.15) * 0.008;
+        } else {
+          camera.position.copy(baseCamPos);
+        }
+        camera.lookAt(baseLookTarget);
+
+        env.update(elapsed, reducedMotion, pr);
+        fxPass.uniforms.uTime.value = elapsed;
+        fxPass.uniforms.uReducedMotion.value = reducedMotion ? 1 : 0;
+        void dt;
+
+        composer.render();
+      };
+      tick();
+    },
+
+    setTable(_state: TableState): void {
+      // Wired to props & Santa bumps in S2/S3
+    },
+
+    async play(_clip: ClipId, _opts?: ClipOpts): Promise<void> {
+      // Implemented in S4
+    },
+
+    loop(_id: LoopId, _opts?: ClipOpts): () => void {
+      // Implemented in S4
+      return () => {};
+    },
+
+    onItemClick(_cb): void {
+      // Wired in S5
+    },
+
+    onTargetClick(_cb): void {
+      // Wired in S5
+    },
+
+    setReducedMotion(on: boolean): void {
+      reducedMotion = on;
+    },
+
+    dispose(): void {
+      if (disposed) return;
+      disposed = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      if (onWindowResize) window.removeEventListener('resize', onWindowResize);
+      resizeObserver?.disconnect();
+
+      env?.dispose();
+      mats?.dispose();
+      loader?.dispose();
+      bloomPass?.dispose();
+      composer?.dispose();
+      renderer?.dispose();
+
+      env = null;
+      mats = null;
+      loader = null;
+      bloomPass = null;
+      fxPass = null;
+      composer = null;
+      renderer = null;
+      scene = null;
+      camera = null;
+    },
   };
+
+  statsRegistry.set(api, () => {
+    if (!renderer) return { calls: 0, triangles: 0, geometries: 0, textures: 0 };
+    return {
+      calls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+      geometries: renderer.info.memory.geometries,
+      textures: renderer.info.memory.textures,
+    };
+  });
+
+  return api;
 }

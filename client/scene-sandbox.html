@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Winter Wish Me — Scene Sandbox</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #0c1428;
+        color: #eef4ff;
+        font-family: system-ui, -apple-system, sans-serif;
+      }
+      #sandbox-canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      #perf-hud {
+        position: fixed;
+        top: 10px;
+        left: 10px;
+        padding: 6px 10px;
+        background: rgba(10, 16, 32, 0.82);
+        border: 1px solid rgba(160, 195, 255, 0.25);
+        border-radius: 6px;
+        font-size: 12px;
+        font-family: ui-monospace, monospace;
+        z-index: 20;
+      }
+      #toggle-panel {
+        position: fixed;
+        top: 10px;
+        right: 10px;
+        z-index: 30;
+        padding: 6px 12px;
+        background: #1c2c4d;
+        color: #eef4ff;
+        border: 1px solid rgba(160, 195, 255, 0.35);
+        border-radius: 6px;
+        cursor: pointer;
+        font-weight: 600;
+      }
+      #controls-drawer {
+        position: fixed;
+        top: 48px;
+        right: 10px;
+        bottom: 10px;
+        width: 340px;
+        background: rgba(11, 18, 36, 0.88);
+        backdrop-filter: blur(8px);
+        border: 1px solid rgba(160, 195, 255, 0.22);
+        border-radius: 8px;
+        padding: 12px;
+        overflow-y: auto;
+        z-index: 25;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        font-size: 12px;
+      }
+      #controls-drawer.collapsed { display: none; }
+      h3 {
+        margin: 0 0 4px;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: #9ec5ff;
+      }
+      .opts-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+      }
+      select, button {
+        background: #1c2a49;
+        color: #eef4ff;
+        border: 1px solid rgba(160, 195, 255, 0.28);
+        border-radius: 4px;
+        padding: 4px 7px;
+        font-size: 11px;
+        cursor: pointer;
+      }
+      button:hover { background: #293e6b; }
+      button.active {
+        background: #b94a3e;
+        border-color: #ff9c8e;
+      }
+      .btn-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 4px;
+      }
+      #event-log {
+        max-height: 120px;
+        overflow-y: auto;
+        background: rgba(5, 9, 18, 0.7);
+        border: 1px solid rgba(160, 195, 255, 0.16);
+        border-radius: 4px;
+        padding: 6px;
+        font-family: ui-monospace, monospace;
+        font-size: 11px;
+        line-height: 1.35;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="sandbox-canvas"></canvas>
+    <div id="perf-hud">FPS: -- | Calls: --/60 | Tris: --k/150k</div>
+    <button id="toggle-panel" type="button">Sandbox Controls</button>
+    <aside id="controls-drawer">
+      <div>
+        <h3>Clip Options</h3>
+        <div class="opts-row">
+          <label>Target <select id="opt-target"><option value="santa">santa</option><option value="player">player</option></select></label>
+          <label>Side <select id="opt-side"><option value="player">player</option><option value="santa">santa</option></select></label>
+          <label>Slot <select id="opt-slot"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+          <label>Item <select id="opt-item">
+            <option value="1">1 Goggles</option>
+            <option value="2">2 Compress</option>
+            <option value="3">3 Carrot</option>
+            <option value="4">4 Hair Dryer</option>
+            <option value="5">5 Music Box</option>
+            <option value="6">6 Mitten</option>
+          </select></label>
+          <label>n <input id="opt-n" type="number" min="2" max="8" value="6" style="width:42px;background:#1c2a49;color:#eef4ff;border:1px solid rgba(160,195,255,0.28);border-radius:4px;padding:3px" /></label>
+          <label>r <input id="opt-r" type="number" min="1" max="7" value="3" style="width:42px;background:#1c2a49;color:#eef4ff;border:1px solid rgba(160,195,255,0.28);border-radius:4px;padding:3px" /></label>
+          <label><input id="opt-rock" type="checkbox" checked /> isRock</label>
+          <label><input id="opt-reduced" type="checkbox" /> Reduced Motion</label>
+        </div>
+      </div>
+      <div>
+        <h3>Table Presets</h3>
+        <div id="presets-grid" class="btn-grid"></div>
+      </div>
+      <div>
+        <h3>One-Shot Clips</h3>
+        <div id="clips-grid" class="btn-grid"></div>
+      </div>
+      <div>
+        <h3>Loops (Toggle)</h3>
+        <div id="loops-grid" class="btn-grid"></div>
+      </div>
+      <div>
+        <h3>Event Log</h3>
+        <div id="event-log"></div>
+      </div>
+    </aside>
+    <script type="module" src="/src/scene/sandbox.ts"></script>
+  </body>
+</html>
