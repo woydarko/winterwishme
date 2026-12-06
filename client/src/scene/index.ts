@@ -11,6 +11,7 @@ import { ScreenFxVignetteShader } from './shaders';
 import { buildEnvironment, type EnvironmentRig } from './environment';
 import { buildProps, type PropsRig } from './props';
 import { buildPlayerHands, buildSanta, type PlayerHandsRig, type SantaRig } from './characters';
+import { SceneAnimator } from './animation';
 
 export interface SceneStats {
   calls: number;
@@ -39,6 +40,7 @@ export const createScene: CreateScene = (): SceneAPI => {
   let props: PropsRig | null = null;
   let santa: SantaRig | null = null;
   let hands: PlayerHandsRig | null = null;
+  let animator: SceneAnimator | null = null;
   let resizeObserver: ResizeObserver | null = null;
   let onWindowResize: (() => void) | null = null;
 
@@ -108,6 +110,8 @@ export const createScene: CreateScene = (): SceneAPI => {
       composer.addPass(fxPass);
       composer.addPass(new OutputPass());
 
+      animator = new SceneAnimator(santa, hands, props, camera, fxPass.uniforms);
+
       const handleResize = () => {
         if (!renderer || !camera || !composer || !bloomPass) return;
         const w = Math.max(1, canvas.clientWidth || window.innerWidth);
@@ -131,20 +135,34 @@ export const createScene: CreateScene = (): SceneAPI => {
 
       clock.start();
       const tick = () => {
-        if (disposed || !renderer || !composer || !env || !props || !santa || !hands || !camera || !fxPass) return;
+        if (disposed || !renderer || !composer || !env || !props || !santa || !hands || !animator || !camera || !fxPass) return;
         rafId = requestAnimationFrame(tick);
         const dt = Math.min(clock.getDelta(), 0.1);
         const elapsed = clock.elapsedTime;
         const pr = renderer.getPixelRatio();
 
-        // Subtle idle head-sway at seat (disabled under reduced motion)
+        animator.update(dt, elapsed, reducedMotion);
+
+        // Subtle idle head-sway at seat (disabled under reduced motion) + clip offsets
         if (!reducedMotion) {
           camera.position.x = baseCamPos.x + Math.sin(elapsed * 0.7) * 0.012;
           camera.position.y = baseCamPos.y + Math.sin(elapsed * 1.15) * 0.008;
         } else {
           camera.position.copy(baseCamPos);
         }
+        camera.position.z = baseCamPos.z;
+        camera.position.add(animator.cameraOffsets.posOffset);
         camera.lookAt(baseLookTarget);
+        camera.rotation.x += animator.cameraOffsets.rotOffset.x;
+        camera.rotation.y += animator.cameraOffsets.rotOffset.y;
+        camera.rotation.z += animator.cameraOffsets.rotOffset.z;
+
+        const targetFov = 54 + animator.cameraOffsets.fovOffset;
+        if (Math.abs(camera.fov - targetFov) > 0.01) {
+          camera.fov = targetFov;
+          camera.updateProjectionMatrix();
+        }
+
         hands.root.position.copy(camera.position);
         hands.root.quaternion.copy(camera.quaternion);
 
@@ -166,23 +184,17 @@ export const createScene: CreateScene = (): SceneAPI => {
       props.updateSlate(state.remaining, state.remainingRocks);
       santa.setBumps(state.santaBumps);
       hands.setBumps(state.playerBumps);
-      if (state.santaBumps < 4) {
-        santa.setKoVisual(false);
-        santa.root.position.copy(santa.basePos);
-        santa.root.rotation.set(0, 0, 0);
-      }
-      if (state.playerBumps < 4 && fxPass) {
-        fxPass.uniforms.uWhiteout.value = 0;
-      }
+      animator?.clearKoStates(state.santaBumps < 4, state.playerBumps < 4);
     },
 
-    async play(_clip: ClipId, _opts?: ClipOpts): Promise<void> {
-      // Implemented in S4
+    async play(clip: ClipId, opts?: ClipOpts): Promise<void> {
+      if (!animator || disposed) return;
+      await animator.play(clip, opts);
     },
 
-    loop(_id: LoopId, _opts?: ClipOpts): () => void {
-      // Implemented in S4
-      return () => {};
+    loop(id: LoopId, opts?: ClipOpts): () => void {
+      if (!animator || disposed) return () => {};
+      return animator.loop(id, opts);
     },
 
     onItemClick(_cb): void {
@@ -204,6 +216,7 @@ export const createScene: CreateScene = (): SceneAPI => {
       if (onWindowResize) window.removeEventListener('resize', onWindowResize);
       resizeObserver?.disconnect();
 
+      animator?.dispose();
       env?.dispose();
       props?.dispose();
       santa?.dispose();
@@ -214,6 +227,7 @@ export const createScene: CreateScene = (): SceneAPI => {
       composer?.dispose();
       renderer?.dispose();
 
+      animator = null;
       env = null;
       props = null;
       santa = null;

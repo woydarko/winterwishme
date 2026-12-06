@@ -37,6 +37,12 @@ No extra npm dependencies were added beyond `three` (`^0.187.0`) and `@types/thr
 | Santa Rig (belly, rosy nose, droopy hat, eggnog mug, eyelids, swirl eyes, snore bubble, KO stars) | `client/src/scene/characters.ts`, `spring.ts` | Merged low-poly toon body/head/hat, `LatheGeometry` eggnog mug, `CanvasTexture` KO swirl eyes & Zzz, 0-4 `Spring`-wobbling pink head bumps | Original (Project) |
 | First-Person Player Mittened Hands & Dizzy Stars | `client/src/scene/characters.ts` | Knitted crimson/navy mittens with cream cuffs, held-item anchor, peripheral dizzy stars ring | Original (Project) |
 
+## Animation System (S4)
+
+- `client/src/scene/animation.ts` implements all 16 `ClipId`s (`0.7s–2.1s`, promise resolves on completion or `dispose()`) and all 8 `LoopId`s (`stop()` blends out smoothly within `250ms` <= `300ms`).
+- Uses `THREE.AnimationMixer` + `VectorKeyframeTrack` for keyframed cannon barrel recoil (`B03_fire`) and Santa belly laugh (`A08_santaVictory`), combined with procedural `Spring` / easing curves and `ScreenFxVignetteShader` uniforms for player-side screen effects (`C07_gogglesFog`, `C09_gogglesReveal`, `D01_playerHitRock`, `D02_playerHitPlain`, `D03_playerAsleep`, `D04_playerKO`).
+- `setReducedMotion(true)` suppresses camera shake, idle head-sway, cannon fuse tremble, wobble, and chromatic aberration while keeping all clip timings and visual cues intact.
+
 ## Three.js Skill Mapping
 
 | Skill | Guided Parts |

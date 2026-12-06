@@ -1,0 +1,866 @@
+import * as THREE from 'three';
+import type { ItemId, Side } from '../game/types';
+import type { ClipId, ClipOpts, LoopId } from './types';
+import type { PlayerHandsRig, SantaRig } from './characters';
+import type { PropsRig } from './props';
+import { lerpAngle, Spring } from './spring';
+
+interface ActiveLoop {
+  uid: number;
+  id: LoopId;
+  opts: ClipOpts;
+  elapsed: number;
+  weight: number;
+  stopping: boolean;
+  stopTimer: number;
+}
+
+interface ActiveClip {
+  id: ClipId;
+  opts: ClipOpts;
+  elapsed: number;
+  duration: number;
+  resolve: () => void;
+  startTurretAngle: number;
+  targetTurretAngle: number;
+  muzzleWorld: THREE.Vector3;
+  impactWorld: THREE.Vector3;
+  burstFired: boolean;
+  extraTriggered: boolean;
+}
+
+const CLIP_DURATIONS: Record<ClipId, number> = {
+  A03_santaUseItem: 1.3,
+  A04_santaHitRock: 1.4,
+  A05_santaHitPlain: 1.2,
+  A07_santaKO: 2.0,
+  A08_santaVictory: 1.8,
+  A09_santaIntro: 2.1,
+  B01_aim: 0.75,
+  B03_fire: 0.7,
+  B04_flight: 0.9,
+  B05_reload: 2.0,
+  B06_eject: 1.1,
+  C_playerUseItem: 1.2,
+  C09_gogglesReveal: 1.3,
+  D01_playerHitRock: 1.25,
+  D02_playerHitPlain: 1.1,
+  D04_playerKO: 2.0,
+};
+
+function easeOutCubic(t: number): number {
+  const x = 1 - THREE.MathUtils.clamp(t, 0, 1);
+  return 1 - x * x * x;
+}
+
+function easeInOutQuad(t: number): number {
+  const x = THREE.MathUtils.clamp(t, 0, 1);
+  return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+}
+
+export interface CameraMotionOffsets {
+  posOffset: THREE.Vector3;
+  rotOffset: THREE.Euler;
+  fovOffset: number;
+}
+
+/**
+ * Coordinates all 16 one-shot ClipIds and 8 LoopIds, AnimationMixer keyframe tracks,
+ * ScreenFxVignetteShader uniforms, and reduced-motion suppression.
+ */
+export class SceneAnimator {
+  private readonly loops: ActiveLoop[] = [];
+  private readonly clips: ActiveClip[] = [];
+  private nextLoopUid = 1;
+  private santaKoHeld = false;
+  private playerKoHeld = false;
+  private idleTime = 0;
+
+  // AnimationMixer for keyframed belly-laugh & cannon recoil tracks
+  private readonly cannonMixer: THREE.AnimationMixer;
+  private readonly fireRecoilAction: THREE.AnimationAction;
+  private readonly santaMixer: THREE.AnimationMixer;
+  private readonly victoryLaughAction: THREE.AnimationAction;
+
+  private readonly aimSpring = new Spring(180, 16, 0);
+  private wildSpinSpeed = 0;
+  private aimTarget: Side = 'santa';
+
+  readonly cameraOffsets: CameraMotionOffsets = {
+    posOffset: new THREE.Vector3(),
+    rotOffset: new THREE.Euler(),
+    fovOffset: 0,
+  };
+
+  constructor(
+    private readonly santa: SantaRig,
+    private readonly hands: PlayerHandsRig,
+    private readonly props: PropsRig,
+    private readonly camera: THREE.PerspectiveCamera,
+    private readonly fxUniforms: Record<string, THREE.IUniform<unknown>>,
+  ) {
+    // Keyframed cannon barrel recoil clip
+    this.cannonMixer = new THREE.AnimationMixer(this.props.cannon.barrelGroup);
+    const recoilTrack = new THREE.VectorKeyframeTrack(
+      '.position',
+      [0, 0.08, 0.28, 0.7],
+      [0, 0.17, 0, 0, 0.17, -0.11, 0, 0.19, -0.03, 0, 0.17, 0],
+    );
+    const recoilClip = new THREE.AnimationClip('B03_recoil', 0.7, [recoilTrack]);
+    this.fireRecoilAction = this.cannonMixer.clipAction(recoilClip);
+    this.fireRecoilAction.loop = THREE.LoopOnce;
+    this.fireRecoilAction.clampWhenFinished = true;
+
+    // Keyframed Santa belly-laugh bounce clip
+    this.santaMixer = new THREE.AnimationMixer(this.santa.torso);
+    const laughTrack = new THREE.VectorKeyframeTrack(
+      '.scale',
+      [0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.8],
+      [
+        1, 1, 1,
+        1.07, 0.94, 1.07,
+        0.98, 1.05, 0.98,
+        1.08, 0.93, 1.08,
+        0.99, 1.04, 0.99,
+        1.06, 0.95, 1.06,
+        1.02, 0.98, 1.02,
+        1, 1, 1,
+      ],
+    );
+    const laughClip = new THREE.AnimationClip('A08_laugh', 1.8, [laughTrack]);
+    this.victoryLaughAction = this.santaMixer.clipAction(laughClip);
+    this.victoryLaughAction.loop = THREE.LoopOnce;
+    this.victoryLaughAction.clampWhenFinished = true;
+
+    // Start cannon aimed toward Santa by default
+    this.props.cannon.turret.rotation.y = Math.PI;
+    this.aimSpring.position = Math.PI;
+    this.aimSpring.target = Math.PI;
+  }
+
+  getAimTarget(): Side {
+    const norm = Math.atan2(
+      Math.sin(this.props.cannon.turret.rotation.y),
+      Math.cos(this.props.cannon.turret.rotation.y),
+    );
+    return Math.abs(norm) < Math.PI / 2 ? 'player' : 'santa';
+  }
+
+  clearKoStates(clearSanta: boolean, clearPlayer: boolean): void {
+    if (clearSanta) {
+      this.santaKoHeld = false;
+      this.santa.setKoVisual(false);
+      this.santa.root.position.copy(this.santa.basePos);
+      this.santa.root.rotation.set(0, 0, 0);
+    }
+    if (clearPlayer) {
+      this.playerKoHeld = false;
+      this.fxUniforms.uWhiteout.value = 0;
+    }
+  }
+
+  play(clip: ClipId, opts: ClipOpts = {}): Promise<void> {
+    let duration = CLIP_DURATIONS[clip];
+    if (clip === 'B04_flight' && opts.target === 'player') {
+      duration = 1.35; // slow-mo self-shot tension
+    }
+
+    const startTurret = this.props.cannon.turret.rotation.y;
+    const targetSide = opts.target ?? this.aimTarget;
+    const targetAngle = targetSide === 'player' ? 0 : Math.PI;
+
+    if (clip === 'B01_aim') {
+      this.aimTarget = targetSide;
+    } else if (clip === 'B03_fire') {
+      this.fireRecoilAction.reset().play();
+      const muzzlePos = new THREE.Vector3();
+      this.props.cannon.muzzleAnchor.getWorldPosition(muzzlePos);
+      this.props.burst.spawn(muzzlePos, 12, 0xe8f2ff, 2.2, 3.0);
+    } else if (clip === 'A08_santaVictory') {
+      this.victoryLaughAction.reset().play();
+    } else if (clip === 'A09_santaIntro') {
+      this.clearKoStates(true, true);
+    }
+
+    const muzzleWorld = new THREE.Vector3();
+    this.props.cannon.muzzleAnchor.getWorldPosition(muzzleWorld);
+    const impactWorld = new THREE.Vector3();
+    if (targetSide === 'player') {
+      impactWorld.copy(this.camera.position).add(new THREE.Vector3(0, -0.08, -0.35));
+    } else {
+      impactWorld.set(0, 1.38, -0.92);
+    }
+
+    return new Promise<void>((resolve) => {
+      this.clips.push({
+        id: clip,
+        opts,
+        elapsed: 0,
+        duration,
+        resolve,
+        startTurretAngle: startTurret,
+        targetTurretAngle: targetAngle,
+        muzzleWorld,
+        impactWorld,
+        burstFired: false,
+        extraTriggered: false,
+      });
+    });
+  }
+
+  loop(id: LoopId, opts: ClipOpts = {}): () => void {
+    const uid = this.nextLoopUid++;
+    const entry: ActiveLoop = {
+      uid,
+      id,
+      opts,
+      elapsed: 0,
+      weight: 0,
+      stopping: false,
+      stopTimer: 0,
+    };
+    this.loops.push(entry);
+
+    let stopped = false;
+    return () => {
+      if (stopped) return;
+      stopped = true;
+      entry.stopping = true;
+    };
+  }
+
+  update(dt: number, elapsed: number, reducedMotion: boolean): void {
+    this.idleTime += dt;
+    this.cannonMixer.update(dt);
+    this.santaMixer.update(dt);
+
+    // Advance loops & blend weights (<= 250ms blend-out)
+    for (let i = this.loops.length - 1; i >= 0; i--) {
+      const l = this.loops[i];
+      l.elapsed += dt;
+      if (l.stopping) {
+        l.stopTimer += dt;
+        l.weight = Math.max(0, 1 - l.stopTimer / 0.25);
+        if (l.weight <= 0.001) {
+          this.loops.splice(i, 1);
+        }
+      } else {
+        l.weight = Math.min(1, l.weight + dt * 5.0);
+      }
+    }
+
+    // Reset per-frame pose targets before layering loops + active clips
+    this.resetFramePoses();
+
+    // 1. Background Santa Idle (auto-active unless overridden by Thinking/Asleep/KO/Intro)
+    const explicitIdle = this.findLoop('A01_santaIdle');
+    const santaOverrideWeight = Math.min(
+      1,
+      this.getLoopWeight('A02_santaThinking') +
+        this.getLoopWeight('A06_santaAsleep') +
+        (this.santaKoHeld ? 1 : 0) +
+        (this.hasClip('A09_santaIntro') || this.hasClip('A07_santaKO') ? 1 : 0),
+    );
+    const idleWeight = explicitIdle
+      ? explicitIdle.weight
+      : Math.max(0, 1 - santaOverrideWeight);
+
+    if (idleWeight > 0.01) {
+      this.applySantaIdle(idleWeight, elapsed, reducedMotion);
+    }
+
+    // 2. Apply active loops
+    for (const l of this.loops) {
+      this.applyLoop(l, dt, reducedMotion);
+    }
+
+    // 3. Hold KO states if active
+    if (this.santaKoHeld && !this.hasClip('A07_santaKO')) {
+      this.santa.setKoVisual(true);
+      this.santa.root.position.set(this.santa.basePos.x, this.santa.basePos.y - 0.35, this.santa.basePos.z - 0.52);
+      this.santa.root.rotation.set(-1.18, 0, 0.14);
+      if (!reducedMotion) {
+        this.santa.koStars.rotation.y = elapsed * 3.0;
+      }
+    }
+    if (this.playerKoHeld && !this.hasClip('D04_playerKO')) {
+      this.cameraOffsets.posOffset.y = -0.35;
+      this.cameraOffsets.rotOffset.z = reducedMotion ? 0 : 0.42;
+      this.fxUniforms.uWhiteout.value = 0.92;
+    }
+
+    // 4. Advance and apply active one-shot clips
+    for (let i = this.clips.length - 1; i >= 0; i--) {
+      const c = this.clips[i];
+      c.elapsed += dt;
+      const t = Math.min(1, c.elapsed / c.duration);
+      this.applyClip(c, t, dt, reducedMotion);
+      if (c.elapsed >= c.duration) {
+        this.finishClip(c);
+        this.clips.splice(i, 1);
+      }
+    }
+  }
+
+  private findLoop(id: LoopId): ActiveLoop | undefined {
+    return this.loops.find((l) => l.id === id);
+  }
+
+  private getLoopWeight(id: LoopId): number {
+    let w = 0;
+    for (const l of this.loops) {
+      if (l.id === id) w = Math.max(w, l.weight);
+    }
+    return w;
+  }
+
+  private hasClip(id: ClipId): boolean {
+    return this.clips.some((c) => c.id === id);
+  }
+
+  private resetFramePoses(): void {
+    this.cameraOffsets.posOffset.set(0, 0, 0);
+    this.cameraOffsets.rotOffset.set(0, 0, 0);
+    this.cameraOffsets.fovOffset = 0;
+
+    if (!this.santaKoHeld && !this.hasClip('A07_santaKO') && !this.hasClip('A09_santaIntro')) {
+      this.santa.root.position.copy(this.santa.basePos);
+      this.santa.root.rotation.set(0, 0, 0);
+    }
+    this.santa.torso.rotation.set(0, 0, 0);
+    this.santa.head.rotation.set(0, 0, 0);
+    this.santa.hatTip.rotation.set(0, 0, 0);
+    this.santa.leftEyelid.rotation.x = 0.25;
+    this.santa.rightEyelid.rotation.x = 0.25;
+    this.santa.leftArm.rotation.set(0, 0, 0);
+    this.santa.rightArm.rotation.set(0, 0, 0);
+    this.santa.snoreBubble.visible = false;
+    this.santa.zzzGroup.visible = false;
+    this.santa.snowFacePuff.visible = false;
+    this.santa.eggnogSplash.visible = false;
+    if (!this.hasClip('A03_santaUseItem')) {
+      this.santa.setHeldItem(0);
+    }
+
+    this.hands.leftHand.position.set(-0.34, -0.26, -0.42);
+    this.hands.leftHand.rotation.set(0.18, 0.24, 0.08);
+    this.hands.rightHand.position.set(0.34, -0.26, -0.42);
+    this.hands.rightHand.rotation.set(0.18, -0.24, -0.08);
+    if (!this.hasClip('C_playerUseItem') && this.getLoopWeight('C07_gogglesFog') < 0.01 && this.getLoopWeight('C08_hairDryer') < 0.01) {
+      this.hands.setHeldItem(0);
+    }
+
+    if (!this.hasClip('B04_flight') && !this.hasClip('B06_eject') && !this.hasClip('C09_gogglesReveal')) {
+      this.props.projectileGroup.visible = false;
+      this.props.projectileSnow.visible = true;
+      this.props.projectileRock.visible = false;
+      this.props.projectileGroup.scale.setScalar(1);
+    }
+    if (!this.hasClip('B05_reload')) {
+      this.props.reloadLineup.visible = false;
+    }
+
+    this.props.cannon.setFuseIntensity(this.getLoopWeight('B02_fuse'), 0);
+    this.props.cannon.barrelGroup.rotation.set(0, 0, 0);
+
+    this.fxUniforms.uGoggles.value = 0;
+    this.fxUniforms.uGogglesWipe.value = 0;
+    this.fxUniforms.uSnowSplat.value = 0;
+    this.fxUniforms.uSleep.value = 0;
+    this.fxUniforms.uHitFlash.value = 0;
+    if (!this.playerKoHeld) {
+      this.fxUniforms.uWhiteout.value = 0;
+    }
+  }
+
+  private applySantaIdle(w: number, elapsed: number, reducedMotion: boolean): void {
+    const sway = reducedMotion ? 0 : Math.sin(elapsed * 1.15) * 0.045 * w;
+    const breath = reducedMotion ? 0 : Math.sin(elapsed * 2.1) * 0.018 * w;
+    this.santa.torso.rotation.z += sway;
+    this.santa.torso.rotation.x += breath;
+    this.santa.head.rotation.z -= sway * 0.6;
+    this.santa.hatTip.rotation.z += reducedMotion ? 0 : Math.sin(elapsed * 2.3 - 0.5) * 0.14 * w;
+
+    // Periodic blink every ~3.6s
+    const blinkCycle = elapsed % 3.6;
+    if (blinkCycle > 3.45) {
+      const blink = Math.sin(((blinkCycle - 3.45) / 0.15) * Math.PI);
+      this.santa.leftEyelid.rotation.x = THREE.MathUtils.lerp(0.25, 1.35, blink * w);
+      this.santa.rightEyelid.rotation.x = THREE.MathUtils.lerp(0.25, 1.35, blink * w);
+    }
+
+    // Periodic eggnog sip & comic hiccup every ~6.5s
+    const sipCycle = elapsed % 6.5;
+    if (sipCycle < 1.3) {
+      const sip = Math.sin((sipCycle / 1.3) * Math.PI);
+      this.santa.rightArm.rotation.x -= 0.72 * sip * w;
+      this.santa.rightArm.rotation.y += 0.28 * sip * w;
+      this.santa.head.rotation.x -= 0.12 * sip * w;
+    } else if (!reducedMotion && sipCycle > 2.2 && sipCycle < 2.55) {
+      const hic = Math.sin(((sipCycle - 2.2) / 0.35) * Math.PI);
+      this.santa.torso.rotation.x -= 0.1 * hic * w;
+      this.santa.head.rotation.x -= 0.14 * hic * w;
+    }
+  }
+
+  private applyLoop(l: ActiveLoop, dt: number, reducedMotion: boolean): void {
+    const w = l.weight;
+    const e = l.elapsed;
+
+    switch (l.id) {
+      case 'A01_santaIdle':
+        // Handled cleanly via idleWeight above
+        break;
+
+      case 'A02_santaThinking': {
+        this.santa.torso.rotation.x += 0.14 * w;
+        this.santa.head.rotation.x += 0.10 * w;
+        this.santa.head.rotation.z += (reducedMotion ? 0.08 : 0.08 + Math.sin(e * 2.1) * 0.05) * w;
+        // Left hand scratches beard
+        this.santa.leftArm.rotation.x -= 0.95 * w;
+        this.santa.leftArm.rotation.z -= 0.35 * w;
+        if (!reducedMotion) {
+          this.santa.leftArm.rotation.y += Math.sin(e * 7.5) * 0.12 * w;
+        }
+        // Squint eyes at cannon
+        this.santa.leftEyelid.rotation.x = THREE.MathUtils.lerp(0.25, 0.72, w);
+        this.santa.rightEyelid.rotation.x = THREE.MathUtils.lerp(0.25, 0.72, w);
+        break;
+      }
+
+      case 'A06_santaAsleep': {
+        this.santa.torso.rotation.x += 0.22 * w;
+        this.santa.head.rotation.x += 0.34 * w;
+        this.santa.leftEyelid.rotation.x = THREE.MathUtils.lerp(0.25, 1.45, w);
+        this.santa.rightEyelid.rotation.x = THREE.MathUtils.lerp(0.25, 1.45, w);
+        this.santa.snoreBubble.visible = true;
+        this.santa.zzzGroup.visible = true;
+        const breathe = 0.7 + 0.55 * (0.5 + 0.5 * Math.sin(e * 2.4));
+        this.santa.snoreBubble.scale.setScalar(breathe * w);
+        this.santa.zzzGroup.children.forEach((child, idx) => {
+          const phase = (e * 0.7 + idx * 0.33) % 1;
+          child.position.y = phase * 0.34;
+          child.position.x = idx * 0.06 + Math.sin(phase * 6) * 0.03;
+          child.scale.setScalar((0.6 + phase * 0.45) * w);
+        });
+        break;
+      }
+
+      case 'B01b_wildSpin': {
+        const targetSpd = reducedMotion ? 4.2 : 10.5;
+        this.wildSpinSpeed = targetSpd * w;
+        this.props.cannon.turret.rotation.y += this.wildSpinSpeed * dt;
+        if (!reducedMotion) {
+          this.props.cannon.barrelGroup.rotation.z = Math.sin(e * 12) * 0.06 * w;
+        }
+        break;
+      }
+
+      case 'B02_fuse': {
+        this.props.cannon.setFuseIntensity(w, dt);
+        if (!reducedMotion) {
+          this.props.cannon.barrelGroup.rotation.z += Math.sin(e * 38) * 0.025 * w;
+          this.props.cannon.barrelGroup.rotation.x += Math.cos(e * 31) * 0.015 * w;
+        }
+        break;
+      }
+
+      case 'C07_gogglesFog': {
+        this.fxUniforms.uGoggles.value = Math.max(Number(this.fxUniforms.uGoggles.value), w);
+        // Periodic wipe animation across goggles lenses
+        const wipeCycle = e % 2.4;
+        const wipe = wipeCycle < 1.2 ? easeInOutQuad(wipeCycle / 1.2) : 1 - easeInOutQuad((wipeCycle - 1.2) / 1.2) * 0.4;
+        this.fxUniforms.uGogglesWipe.value = wipe * w;
+        this.hands.setHeldItem(1);
+        this.hands.rightHand.position.lerp(new THREE.Vector3(0.06, -0.05, -0.28), w);
+        this.hands.rightHand.rotation.set(0.55 * w, -0.1, 0);
+        break;
+      }
+
+      case 'C08_hairDryer': {
+        if (l.opts.side === 'santa') {
+          this.santa.setHeldItem(4);
+          this.santa.leftArm.rotation.x -= 0.72 * w;
+          this.santa.leftArm.rotation.y -= 0.2 * w;
+          if (!reducedMotion) {
+            this.santa.leftArm.rotation.z += Math.sin(e * 28) * 0.03 * w;
+          }
+        } else {
+          this.hands.setHeldItem(4);
+          this.hands.rightHand.position.lerp(new THREE.Vector3(0.18, -0.14, -0.35), w);
+          this.hands.rightHand.rotation.set(0.32 * w, 0.28 * w, 0);
+          if (!reducedMotion) {
+            this.hands.rightHand.position.x += Math.sin(e * 34) * 0.006 * w;
+          }
+        }
+        // Periodic melt droplet puff from muzzle
+        if (Math.floor((e - dt) * 4) !== Math.floor(e * 4)) {
+          const muzzle = new THREE.Vector3();
+          this.props.cannon.muzzleAnchor.getWorldPosition(muzzle);
+          this.props.burst.spawn(muzzle, 3, 0xbfe6ff, 0.85, 4.5);
+        }
+        break;
+      }
+
+      case 'D03_playerAsleep': {
+        this.fxUniforms.uSleep.value = Math.max(Number(this.fxUniforms.uSleep.value), w);
+        if (!reducedMotion) {
+          this.cameraOffsets.rotOffset.z += Math.sin(e * 1.1) * 0.045 * w;
+          this.cameraOffsets.rotOffset.x -= 0.05 * w;
+        }
+        break;
+      }
+    }
+  }
+
+  private applyClip(c: ActiveClip, t: number, dt: number, reducedMotion: boolean): void {
+    switch (c.id) {
+      case 'A09_santaIntro': {
+        // Waddle in -> sit plop -> mug toast -> knuckle crack
+        if (t < 0.45) {
+          const k = easeOutCubic(t / 0.45);
+          this.santa.root.position.set(
+            this.santa.basePos.x,
+            this.santa.basePos.y + Math.abs(Math.sin(t * 16)) * 0.09 * (1 - k),
+            THREE.MathUtils.lerp(this.santa.basePos.z - 1.35, this.santa.basePos.z, k),
+          );
+          if (!reducedMotion) {
+            this.santa.root.rotation.z = Math.sin(t * 20) * 0.09 * (1 - k);
+          }
+        } else if (t < 0.75) {
+          const k = Math.sin(((t - 0.45) / 0.3) * Math.PI);
+          this.santa.rightArm.rotation.x -= 0.75 * k;
+          this.santa.head.rotation.x -= 0.1 * k;
+        } else {
+          const k = Math.sin(((t - 0.75) / 0.25) * Math.PI);
+          this.santa.leftArm.rotation.x -= 0.55 * k;
+          this.santa.rightArm.rotation.x -= 0.35 * k;
+        }
+        break;
+      }
+
+      case 'A03_santaUseItem': {
+        const item = c.opts.item ?? 1;
+        this.santa.setHeldItem(item);
+        const arc = Math.sin(t * Math.PI);
+        this.santa.leftArm.rotation.x -= 0.85 * arc;
+        this.santa.leftArm.rotation.y -= 0.25 * arc;
+        if (item === 1) {
+          // Peek through goggles
+          this.santa.head.rotation.x += 0.16 * arc;
+        } else if (item === 2) {
+          // Pat compress to head
+          this.santa.leftArm.rotation.z += 0.4 * arc;
+        } else if (item === 3 && t > 0.45 && !c.extraTriggered) {
+          c.extraTriggered = true;
+          const p = new THREE.Vector3();
+          this.santa.heldItemAnchor.getWorldPosition(p);
+          this.props.burst.spawn(p, 10, 0xffe46b, 1.8, 1.5);
+        } else if (item === 6) {
+          // Packing mitten slam
+          this.santa.torso.rotation.x += 0.15 * arc;
+        }
+        break;
+      }
+
+      case 'A04_santaHitRock': {
+        const hit = Math.sin(Math.min(1, t * 2.2) * Math.PI);
+        this.santa.head.rotation.x -= (reducedMotion ? 0.25 : 0.55) * hit;
+        this.santa.torso.rotation.x -= (reducedMotion ? 0.12 : 0.24) * hit;
+        this.santa.hatTip.rotation.x -= 0.5 * hit;
+        this.santa.koStars.visible = t < 0.85;
+        if (!reducedMotion) {
+          this.santa.koStars.rotation.y += dt * 7;
+        }
+        if (!c.burstFired) {
+          c.burstFired = true;
+          this.props.burst.spawn(new THREE.Vector3(0, 1.38, -0.88), 16, 0x707987, 2.8, 6.0);
+        }
+        if (t > 0.28 && !c.extraTriggered) {
+          c.extraTriggered = true;
+          // Pop latest bump spring visibly
+          for (const b of this.santa.bumps) {
+            if (b.mesh.visible) b.spring.impulse(8.5);
+          }
+        }
+        break;
+      }
+
+      case 'A05_santaHitPlain': {
+        this.santa.snowFacePuff.visible = t < 0.85;
+        const sputter = reducedMotion ? 0 : Math.sin(t * 28) * 0.22 * (1 - t);
+        this.santa.head.rotation.y += sputter;
+        this.santa.head.rotation.x -= 0.18 * Math.sin(t * Math.PI);
+        if (!c.burstFired) {
+          c.burstFired = true;
+          this.props.burst.spawn(new THREE.Vector3(0, 1.38, -0.88), 16, 0xf2f8ff, 2.3, 4.5);
+        }
+        break;
+      }
+
+      case 'A07_santaKO': {
+        this.santaKoHeld = true;
+        this.santa.setKoVisual(true);
+        const k = easeInOutQuad(Math.min(1, t * 1.15));
+        this.santa.root.position.set(
+          this.santa.basePos.x,
+          this.santa.basePos.y - 0.35 * k,
+          this.santa.basePos.z - 0.52 * k,
+        );
+        this.santa.root.rotation.set(-1.18 * k, 0, 0.14 * k);
+        if (!reducedMotion) {
+          this.santa.koStars.rotation.y += dt * 6;
+        }
+        if (t > 0.45 && !c.burstFired) {
+          c.burstFired = true;
+          this.props.burst.spawn(new THREE.Vector3(0, 0.25, -1.55), 22, 0xeaf4ff, 3.0, 5.5);
+        }
+        break;
+      }
+
+      case 'A08_santaVictory': {
+        const laugh = Math.sin(t * Math.PI);
+        this.santa.head.rotation.x -= 0.25 * laugh;
+        this.santa.rightArm.rotation.x -= 0.85 * laugh;
+        this.santa.eggnogSplash.visible = t > 0.2 && t < 0.85;
+        break;
+      }
+
+      case 'B01_aim': {
+        const k = easeOutCubic(t);
+        this.props.cannon.turret.rotation.y = lerpAngle(c.startTurretAngle, c.targetTurretAngle, k);
+        if (c.opts.target === 'player') {
+          this.cameraOffsets.fovOffset = -4.5 * Math.sin(t * Math.PI * 0.5);
+        }
+        break;
+      }
+
+      case 'B03_fire': {
+        const kick = Math.sin(Math.min(1, t * 2) * Math.PI);
+        this.props.cannon.barrelGroup.rotation.x = -0.18 * kick;
+        if (!reducedMotion) {
+          this.cameraOffsets.posOffset.y += (Math.random() - 0.5) * 0.015 * (1 - t);
+        }
+        break;
+      }
+
+      case 'B04_flight': {
+        const arcHeight = c.opts.target === 'player' ? 0.22 : 0.38;
+        const p = easeInOutQuad(Math.min(1, t / 0.78));
+        if (t < 0.78) {
+          this.props.projectileGroup.visible = true;
+          this.props.projectileSnow.visible = true;
+          this.props.projectileRock.visible = false;
+          this.props.projectileGroup.position.lerpVectors(c.muzzleWorld, c.impactWorld, p);
+          this.props.projectileGroup.position.y += Math.sin(p * Math.PI) * arcHeight;
+          this.props.projectileGroup.rotation.x += dt * 9;
+        } else {
+          // Burst at impact; reveal grey rock iff isRock
+          if (!c.burstFired) {
+            c.burstFired = true;
+            this.props.burst.spawn(
+              c.impactWorld,
+              18,
+              c.opts.isRock ? 0x6c7685 : 0xf4f9ff,
+              2.9,
+              5.5,
+            );
+          }
+          if (c.opts.isRock) {
+            this.props.projectileGroup.visible = true;
+            this.props.projectileSnow.visible = false;
+            this.props.projectileRock.visible = true;
+            this.props.projectileGroup.position.copy(c.impactWorld);
+            this.props.projectileGroup.position.y -= (t - 0.78) * 1.4;
+            this.props.projectileGroup.rotation.y += dt * 10;
+          } else {
+            this.props.projectileGroup.visible = false;
+          }
+        }
+        break;
+      }
+
+      case 'B05_reload': {
+        const n = THREE.MathUtils.clamp(c.opts.n ?? 6, 2, 8);
+        const r = THREE.MathUtils.clamp(c.opts.r ?? 3, 1, n - 1);
+        this.props.reloadLineup.visible = true;
+        const hopperWorld = new THREE.Vector3(0, 1.22, -0.09);
+
+        for (let i = 0; i < 8; i++) {
+          const rb = this.props.reloadBalls[i];
+          if (i >= n) {
+            rb.group.visible = false;
+            continue;
+          }
+          rb.group.visible = true;
+          rb.rockMesh.visible = i < r;
+          const arcX = (i - (n - 1) / 2) * 0.21;
+          const startPos = new THREE.Vector3(arcX, 1.44 + Math.cos((i / n) * Math.PI) * 0.08, -0.05);
+
+          // First 35% holds lineup; next 65% dumps sequentially into hopper
+          const dropStart = 0.32 + (i / n) * 0.45;
+          const dropDur = 0.22;
+          if (t < dropStart) {
+            rb.group.position.copy(startPos);
+            rb.group.scale.setScalar(easeOutCubic(Math.min(1, t / 0.2)));
+          } else {
+            const k = easeInOutQuad(Math.min(1, (t - dropStart) / dropDur));
+            rb.group.position.lerpVectors(startPos, hopperWorld, k);
+            rb.group.position.y += Math.sin(k * Math.PI) * 0.12;
+            rb.group.scale.setScalar(1 - k * 0.65);
+            if (k >= 1) rb.group.visible = false;
+          }
+        }
+        break;
+      }
+
+      case 'B06_eject': {
+        // Hair dryer pops the next snowball out of the cannon and reveals whether rock/snow
+        this.props.projectileGroup.visible = t < 0.92;
+        const isRock = Boolean(c.opts.isRock);
+        const popT = easeOutCubic(Math.min(1, t / 0.72));
+        const startPos = c.muzzleWorld.clone();
+        const endPos = new THREE.Vector3(0.45, 0.85, 0.15);
+        this.props.projectileGroup.position.lerpVectors(startPos, endPos, popT);
+        this.props.projectileGroup.position.y += Math.sin(popT * Math.PI) * 0.42;
+        this.props.projectileGroup.rotation.z += dt * 8;
+
+        if (t < 0.35) {
+          this.props.projectileSnow.visible = true;
+          this.props.projectileRock.visible = false;
+        } else {
+          this.props.projectileSnow.visible = !isRock;
+          this.props.projectileRock.visible = isRock;
+          if (!c.burstFired) {
+            c.burstFired = true;
+            this.props.burst.spawn(
+              this.props.projectileGroup.position,
+              14,
+              isRock ? 0x6f7a8a : 0xeff7ff,
+              2.1,
+              4.2,
+            );
+          }
+        }
+        break;
+      }
+
+      case 'C_playerUseItem': {
+        const item: ItemId = c.opts.item ?? 1;
+        this.hands.setHeldItem(item);
+        const slotIdx = THREE.MathUtils.clamp(c.opts.slot ?? 1, 0, 3);
+        const slotX = (slotIdx - 1.5) * 0.25;
+        const lift = Math.sin(t * Math.PI);
+
+        this.hands.rightHand.position.lerp(new THREE.Vector3(0.16 + slotX * 0.2, -0.14, -0.32), lift);
+        this.hands.rightHand.rotation.set(0.45 * lift, -0.25 * lift, 0.1 * lift);
+
+        if (item === 1) {
+          this.fxUniforms.uGoggles.value = lift * 0.65;
+          this.fxUniforms.uGogglesWipe.value = t;
+        } else if (item === 3 && t > 0.45 && !c.extraTriggered) {
+          c.extraTriggered = true;
+          const p = new THREE.Vector3();
+          this.hands.heldItemAnchor.getWorldPosition(p);
+          this.props.burst.spawn(p, 12, 0xffe46b, 1.9, 1.4);
+        } else if (item === 6) {
+          // Packing mitten punch forward
+          this.hands.rightHand.position.z -= 0.14 * Math.sin(Math.pow(t, 1.5) * Math.PI);
+        }
+        break;
+      }
+
+      case 'C09_gogglesReveal': {
+        // Private goggles reveal: red-tinted lens vision + glowing snowball/rock preview at muzzle
+        const isRock = Boolean(c.opts.isRock);
+        const vis = Math.sin(t * Math.PI);
+        this.fxUniforms.uGoggles.value = vis * 0.85;
+        this.fxUniforms.uGogglesWipe.value = 1.0;
+
+        this.props.projectileGroup.visible = true;
+        this.props.projectileSnow.visible = !isRock;
+        this.props.projectileRock.visible = isRock;
+        this.props.projectileGroup.position.copy(c.muzzleWorld).add(new THREE.Vector3(0, 0.22, 0));
+        this.props.projectileGroup.scale.setScalar(0.85 + 0.25 * vis);
+        this.props.projectileGroup.rotation.y += dt * 3.5;
+
+        if (!c.burstFired && t > 0.25) {
+          c.burstFired = true;
+          this.props.burst.spawn(
+            this.props.projectileGroup.position,
+            10,
+            isRock ? 0xff5a5a : 0x99e0ff,
+            1.4,
+            1.2,
+          );
+        }
+        break;
+      }
+
+      case 'D01_playerHitRock': {
+        const decay = 1 - t;
+        this.fxUniforms.uHitFlash.value = Math.sin(Math.min(1, t * 2.5) * Math.PI) * 0.95;
+        this.hands.dizzyStars.visible = true;
+        if (!reducedMotion) {
+          this.cameraOffsets.posOffset.set(
+            Math.sin(t * 48) * 0.065 * decay,
+            Math.cos(t * 39) * 0.055 * decay,
+            0.03 * decay,
+          );
+          this.cameraOffsets.rotOffset.set(
+            Math.sin(t * 34) * 0.04 * decay,
+            Math.cos(t * 29) * 0.04 * decay,
+            Math.sin(t * 42) * 0.07 * decay,
+          );
+        }
+        break;
+      }
+
+      case 'D02_playerHitPlain': {
+        // Quick snow impact splash then gradual melt
+        const splat = t < 0.2 ? t / 0.2 : 1 - easeInOutQuad((t - 0.2) / 0.8);
+        this.fxUniforms.uSnowSplat.value = splat;
+        if (!c.burstFired) {
+          c.burstFired = true;
+          this.props.burst.spawn(c.impactWorld, 14, 0xf2f8ff, 2.2, 4.0);
+        }
+        break;
+      }
+
+      case 'D04_playerKO': {
+        this.playerKoHeld = true;
+        const drop = easeInOutQuad(Math.min(1, t * 1.15));
+        this.cameraOffsets.posOffset.y = -0.35 * drop;
+        if (!reducedMotion) {
+          this.cameraOffsets.rotOffset.z = 0.42 * drop;
+          this.cameraOffsets.rotOffset.x = -0.22 * drop;
+        }
+        this.fxUniforms.uWhiteout.value = THREE.MathUtils.clamp((t - 0.35) / 0.55, 0, 0.92);
+        break;
+      }
+    }
+  }
+
+  private finishClip(c: ActiveClip): void {
+    if (c.id === 'B01_aim') {
+      this.props.cannon.turret.rotation.y = c.targetTurretAngle;
+    } else if (c.id === 'A05_santaHitPlain') {
+      this.santa.snowFacePuff.visible = false;
+    } else if (c.id === 'A08_santaVictory') {
+      this.santa.eggnogSplash.visible = false;
+    } else if (c.id === 'B05_reload') {
+      this.props.reloadLineup.visible = false;
+    }
+    c.resolve();
+  }
+
+  dispose(): void {
+    this.cannonMixer.stopAllAction();
+    this.santaMixer.stopAllAction();
+    for (const c of this.clips) {
+      c.resolve();
+    }
+    this.clips.length = 0;
+    this.loops.length = 0;
+  }
+}
