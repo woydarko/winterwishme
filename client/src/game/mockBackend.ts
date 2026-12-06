@@ -15,13 +15,13 @@ export function createMockBackend({ delayMs = 0, rng = cryptoRng }: MockOptions 
   const listeners = new Set<(e: GameEvent) => void>();
   const emit = (e: GameEvent) => listeners.forEach((cb) => cb(e));
   const emitState = () => emit({ type: 'state', view: toView(s) });
-  const wait = () => new Promise<void>((r) => setTimeout(r, delayMs));
+  const wait = () => (delayMs ? new Promise<void>((r) => setTimeout(r, delayMs)) : Promise.resolve());
 
   // decrypt -> show the reveal -> resolve (which may queue Santa's next reveal), until the player's turn.
   async function settle() {
     while (s.pending) {
-      await wait();
       const p = s.pending;
+      if (!p.instant) await wait();
       if (p.kind !== 'setup') emit(interpretReveal(p, p.secret!).event);
       resolve(s, p.secret!, rng).forEach(emit);
       emitState();

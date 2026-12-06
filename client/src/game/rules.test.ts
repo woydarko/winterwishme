@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ItemId } from './types';
 import {
   deriveRound, drawThreshold, drawIsRock, dealInto, santaDecide, interpretReveal,
-  newState, startGame, resolve, playerAction, type Rng, type State,
+  newState, startGame, resolve, playerAction, toView, type Rng, type State,
 } from './rules';
 
 const G = 1, C = 2, CA = 3, D = 4, MB = 5, MI = 6;
@@ -234,5 +234,35 @@ describe('engine turn rules', () => {
     s.pending!.secret = { isRock: true };
     resolve(s, s.pending!.secret, scripted());
     expect(s).toMatchObject({ playerAsleep: false, turn: 'santa', phase: 'PENDING_REVEAL', santaBumps: 1 });
+  });
+});
+
+describe('revision 1: view fields and certain outcomes', () => {
+  it('view exposes pendingKind, mittenArmed, flipped and hides the chambered snowball', () => {
+    const s = ready({ remaining: 4, remainingRocks: 2, playerItems: [6, 3, 0, 0] });
+    playerAction(s, scripted([0]), { type: 'fire', atSanta: true }, [0, 1]);
+    const v = toView(s);
+    expect(v).toMatchObject({ pendingKind: 'FIRE', flipped: true, mittenArmed: false, phase: 'PENDING_REVEAL' });
+    expect(Object.keys(v)).not.toContain('next');
+    expect(Object.keys(v)).not.toContain('pending');
+  });
+  it('certain outcome (r==n, not last) resolves instantly: no waiting event', () => {
+    const s = ready({ remaining: 3, remainingRocks: 3, santaItems: [0, 0, 0, 0] });
+    const ev = playerAction(s, scripted(), { type: 'fire', atSanta: true }, []);
+    expect(s.pending!.instant).toBe(true);
+    expect(ev.some((e) => e.type === 'waiting')).toBe(false);
+  });
+  it('certain last snowball still waits for the seed reveal', () => {
+    const s = ready({ remaining: 1, remainingRocks: 1 });
+    const ev = playerAction(s, scripted(), { type: 'fire', atSanta: true }, []);
+    expect(s.pending!.instant).toBe(false);
+    expect(ev).toContainEqual({ type: 'waiting', kind: 'fire', secretAim: false });
+  });
+  it('santa certain shot is instant too', () => {
+    const s = ready({ remaining: 4, remainingRocks: 0, santaItems: [0, 0, 0, 0] });
+    playerAction(s, scripted(), { type: 'fire', atSanta: true }, []);
+    const ev = resolve(s, s.pending!.secret!, scripted());
+    expect(s.pending).toMatchObject({ actor: 'santa', instant: true });
+    expect(ev.some((e) => e.type === 'waiting')).toBe(false);
   });
 });

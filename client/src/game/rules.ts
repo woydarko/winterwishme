@@ -1,4 +1,4 @@
-// TS port of WinterWishMe.sol game rules (plan Global Constraints, GDD §5-§7, §9).
+// TS port of WinterWishMe.sol game rules (plan Global Constraints, GDD Â§5-Â§7, Â§9).
 // Used by MockBackend as the "contract", and by ChainBackend to interpret reveals.
 import { encodeAbiParameters, keccak256 } from 'viem';
 import type { GameEvent, GameView, ItemId, Side } from './types';
@@ -21,12 +21,11 @@ export interface Pending {
   carrotSlot: number;
   mittenSlot: number;
   withSeed: boolean;
+  instant: boolean; // certain outcome and not the last snowball: resolves in the same tx (Revision 1 §4)
   secret?: Clear; // mock only: stands in for the ciphertexts
 }
-export interface State extends GameView {
+export interface State extends Omit<GameView, 'pendingKind'> {
   next: boolean | null; // chambered snowball (the "ciphertext" in the mock)
-  flipped: boolean;
-  mittenArmed: boolean;
   pending: Pending | null;
 }
 export interface Rng { byte(): number; bool(): boolean; seed(): bigint }
@@ -71,7 +70,7 @@ export interface SantaPlan {
   carrotSlot: number;
 }
 
-/** GDD §7.2. p = r/n compared with integer math. */
+/** GDD Â§7.2. p = r/n compared with integer math. */
 export function santaDecide({ r, n, santaBumps, santaItems, playerAsleep }: SantaInput): SantaPlan {
   const items = [...santaItems];
   const uses: SantaPlan['uses'] = [];
@@ -129,13 +128,14 @@ export function newState(): State {
 }
 
 export function toView(s: State): GameView {
-  const { next: _n, flipped: _f, mittenArmed: _m, pending: _p, ...view } = s;
-  return { ...view, playerItems: [...s.playerItems], santaItems: [...s.santaItems] };
+  const { next: _n, pending: p, ...view } = s;
+  const pendingKind = p ? (p.kind.toUpperCase() as GameView['pendingKind']) : 'NONE';
+  return { ...view, pendingKind, playerItems: [...s.playerItems], santaItems: [...s.santaItems] };
 }
 
 function pending(o: Partial<Pending> & Pick<Pending, 'kind' | 'actor'>): Pending {
   return { target: null, mode: 'NONE', mittenArmed: false, mittenConditional: false, flipped: false,
-    carrotSlot: -1, mittenSlot: -1, withSeed: false, ...o };
+    carrotSlot: -1, mittenSlot: -1, withSeed: false, instant: false, ...o };
 }
 
 function draw(s: State, rng: Rng) {
@@ -143,6 +143,12 @@ function draw(s: State, rng: Rng) {
   return s.next;
 }
 const seedIfLast = (s: State, rng: Rng) => (s.remaining === 1 ? rng.seed() : undefined);
+const certain = (s: State) => s.remainingRocks === 0 || s.remainingRocks === s.remaining;
+/** Shot fields shared by player and Santa: the seed rides with the last snowball; certain shots skip the reveal. */
+function shot(s: State, rng: Rng) {
+  const seed = seedIfLast(s, rng);
+  return { seed, withSeed: seed !== undefined, instant: certain(s) && seed === undefined };
+}
 
 export function startGame(s: State, rng: Rng): GameEvent[] {
   Object.assign(s, newState(), {
@@ -200,15 +206,15 @@ export function playerAction(s: State, rng: Rng, action: PlayerAction, queued: n
     ev.push({ type: 'peek', isRock: draw(d, rng) });
   } else if (action.type === 'dryer') {
     consume(action.slot, [HAIR_DRYER]);
-    const isRock = draw(d, rng), seed = seedIfLast(d, rng);
-    d.pending = pending({ kind: 'eject', actor: 'player', flipped: d.flipped, withSeed: seed !== undefined, secret: { isRock, seed } });
-    ev.push({ type: 'waiting', kind: 'eject', secretAim: false });
+    const isRock = draw(d, rng), { seed, withSeed, instant } = shot(d, rng);
+    d.pending = pending({ kind: 'eject', actor: 'player', flipped: d.flipped, withSeed, instant, secret: { isRock, seed } });
+    if (!instant) ev.push({ type: 'waiting', kind: 'eject', secretAim: false });
   } else {
-    const isRock = draw(d, rng), seed = seedIfLast(d, rng);
+    const isRock = draw(d, rng), { seed, withSeed, instant } = shot(d, rng);
     d.pending = pending({ kind: 'fire', actor: 'player', target: action.atSanta ? 'santa' : 'player',
-      mittenArmed: d.mittenArmed, flipped: d.flipped, withSeed: seed !== undefined, secret: { isRock, seed } });
+      mittenArmed: d.mittenArmed, flipped: d.flipped, withSeed, instant, secret: { isRock, seed } });
     d.mittenArmed = false;
-    ev.push({ type: 'waiting', kind: 'fire', secretAim: false });
+    if (!instant) ev.push({ type: 'waiting', kind: 'fire', secretAim: false });
   }
   if (d.pending) d.phase = 'PENDING_REVEAL';
   Object.assign(s, d);
@@ -225,23 +231,23 @@ function santaAct(s: State, rng: Rng): GameEvent[] {
     else if (item === MITTEN) s.mittenArmed = true;
     else if (item === MUSIC_BOX) { s.playerAsleep = true; ev.push({ type: 'asleep', side: 'player' }); }
   }
-  // Shown but only consumed if the reveal says so (GDD §7.2 a).
+  // Shown but only consumed if the reveal says so (GDD Â§7.2 a).
   if (plan.carrotSlot >= 0) ev.push({ type: 'itemUsed', side: 'santa', item: CARROT, slot: plan.carrotSlot });
   if (plan.mitten === 'conditional') ev.push({ type: 'itemUsed', side: 'santa', item: MITTEN, slot: plan.mittenSlot });
-  const k = draw(s, rng), seed = seedIfLast(s, rng), withSeed = seed !== undefined;
+  const k = draw(s, rng), { seed, withSeed, instant } = shot(s, rng);
   if (plan.action === 'eject') {
-    s.pending = pending({ kind: 'eject', actor: 'santa', mode: 'BLIND', withSeed, secret: { isRock: k, seed } });
-    ev.push({ type: 'waiting', kind: 'eject', secretAim: false });
+    s.pending = pending({ kind: 'eject', actor: 'santa', mode: 'BLIND', withSeed, instant, secret: { isRock: k, seed } });
+    if (!instant) ev.push({ type: 'waiting', kind: 'eject', secretAim: false });
     return ev;
   }
   const secret: Clear = plan.mode === 'COIN' ? { isRock: k, extra: rng.bool(), seed }
     : plan.mode === 'PEEK_CARROT' ? { isRock: true, extra: !k, seed } : { isRock: k, seed };
   if (plan.mode === 'PEEK_CARROT') s.next = true;
   s.pending = pending({ kind: 'fire', actor: 'santa', target: plan.target, mode: plan.mode, mittenArmed: s.mittenArmed,
-    mittenConditional: plan.mitten === 'conditional', carrotSlot: plan.carrotSlot, mittenSlot: plan.mittenSlot, withSeed, secret });
+    mittenConditional: plan.mitten === 'conditional', carrotSlot: plan.carrotSlot, mittenSlot: plan.mittenSlot, withSeed, instant, secret });
   s.mittenArmed = false;
   if (plan.target) ev.push({ type: 'aim', side: 'santa', target: plan.target });
-  ev.push({ type: 'waiting', kind: 'santa', secretAim: plan.target === null });
+  if (!instant) ev.push({ type: 'waiting', kind: 'santa', secretAim: plan.target === null });
   return ev;
 }
 
