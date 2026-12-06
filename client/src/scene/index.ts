@@ -10,6 +10,7 @@ import { AssetLoader } from './loaders';
 import { ScreenFxVignetteShader } from './shaders';
 import { buildEnvironment, type EnvironmentRig } from './environment';
 import { buildProps, type PropsRig } from './props';
+import { buildPlayerHands, buildSanta, type PlayerHandsRig, type SantaRig } from './characters';
 
 export interface SceneStats {
   calls: number;
@@ -36,6 +37,8 @@ export const createScene: CreateScene = (): SceneAPI => {
   let loader: AssetLoader | null = null;
   let env: EnvironmentRig | null = null;
   let props: PropsRig | null = null;
+  let santa: SantaRig | null = null;
+  let hands: PlayerHandsRig | null = null;
   let resizeObserver: ResizeObserver | null = null;
   let onWindowResize: (() => void) | null = null;
 
@@ -83,6 +86,13 @@ export const createScene: CreateScene = (): SceneAPI => {
       props = buildProps(mats, env.slotPositions);
       scene.add(props.group);
 
+      santa = buildSanta(mats);
+      scene.add(santa.root);
+
+      hands = buildPlayerHands(mats);
+      hands.root.position.copy(baseCamPos);
+      scene.add(hands.root);
+
       composer = new EffectComposer(renderer);
       composer.addPass(new RenderPass(scene, camera));
 
@@ -121,7 +131,7 @@ export const createScene: CreateScene = (): SceneAPI => {
 
       clock.start();
       const tick = () => {
-        if (disposed || !renderer || !composer || !env || !props || !camera || !fxPass) return;
+        if (disposed || !renderer || !composer || !env || !props || !santa || !hands || !camera || !fxPass) return;
         rafId = requestAnimationFrame(tick);
         const dt = Math.min(clock.getDelta(), 0.1);
         const elapsed = clock.elapsedTime;
@@ -135,9 +145,13 @@ export const createScene: CreateScene = (): SceneAPI => {
           camera.position.copy(baseCamPos);
         }
         camera.lookAt(baseLookTarget);
+        hands.root.position.copy(camera.position);
+        hands.root.quaternion.copy(camera.quaternion);
 
         env.update(elapsed, reducedMotion, pr);
         props.update(dt, elapsed, reducedMotion);
+        santa.updateIdleBumps(dt, elapsed, reducedMotion);
+        hands.update(elapsed, reducedMotion);
         fxPass.uniforms.uTime.value = elapsed;
         fxPass.uniforms.uReducedMotion.value = reducedMotion ? 1 : 0;
 
@@ -147,9 +161,19 @@ export const createScene: CreateScene = (): SceneAPI => {
     },
 
     setTable(state: TableState): void {
-      if (!props) return;
+      if (!props || !santa || !hands) return;
       props.syncItems(state.playerItems, state.santaItems);
       props.updateSlate(state.remaining, state.remainingRocks);
+      santa.setBumps(state.santaBumps);
+      hands.setBumps(state.playerBumps);
+      if (state.santaBumps < 4) {
+        santa.setKoVisual(false);
+        santa.root.position.copy(santa.basePos);
+        santa.root.rotation.set(0, 0, 0);
+      }
+      if (state.playerBumps < 4 && fxPass) {
+        fxPass.uniforms.uWhiteout.value = 0;
+      }
     },
 
     async play(_clip: ClipId, _opts?: ClipOpts): Promise<void> {
@@ -182,6 +206,8 @@ export const createScene: CreateScene = (): SceneAPI => {
 
       env?.dispose();
       props?.dispose();
+      santa?.dispose();
+      hands?.dispose();
       mats?.dispose();
       loader?.dispose();
       bloomPass?.dispose();
@@ -190,6 +216,8 @@ export const createScene: CreateScene = (): SceneAPI => {
 
       env = null;
       props = null;
+      santa = null;
+      hands = null;
       mats = null;
       loader = null;
       bloomPass = null;

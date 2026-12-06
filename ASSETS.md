@@ -30,6 +30,13 @@ No extra npm dependencies were added beyond `three` (`^0.187.0`) and `@types/thr
 | Decorated Christmas Tree & Present Pile | `client/src/scene/props.ts` | 4-tier stylized tree, star topper, `InstancedMesh` glowing ornaments, merged wrapped gift pile | Original (Project) |
 | Crooked Sleigh in Snowbank & "NORTH POLE 2 km" Sign | `client/src/scene/props.ts`, `materials.ts` | `TubeGeometry` curled runners, pitched sleigh in snow mound, tilted wooden signpost (`CanvasTexture`) | Original (Project) |
 
+## Procedural Asset Inventory (S3 Characters)
+
+| Asset / Group | File | Method / Notes | License |
+|---|---|---|---|
+| Santa Rig (belly, rosy nose, droopy hat, eggnog mug, eyelids, swirl eyes, snore bubble, KO stars) | `client/src/scene/characters.ts`, `spring.ts` | Merged low-poly toon body/head/hat, `LatheGeometry` eggnog mug, `CanvasTexture` KO swirl eyes & Zzz, 0-4 `Spring`-wobbling pink head bumps | Original (Project) |
+| First-Person Player Mittened Hands & Dizzy Stars | `client/src/scene/characters.ts` | Knitted crimson/navy mittens with cream cuffs, held-item anchor, peripheral dizzy stars ring | Original (Project) |
+
 ## Three.js Skill Mapping
 
 | Skill | Guided Parts |
