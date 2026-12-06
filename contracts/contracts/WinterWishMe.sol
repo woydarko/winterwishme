@@ -112,9 +112,9 @@ contract WinterWishMe is IWinterWishMe, ZamaEthereumConfig {
 
     // ================================================================ views
 
-    function getGame(address player) external view returns (GameView memory v) {
+    function getGame(address player) external view returns (GameView memory) {
         Game storage g = games[player];
-        v = GameView({
+        return GameView({
             playerBumps: g.playerBumps,
             santaBumps: g.santaBumps,
             remaining: g.remaining,
