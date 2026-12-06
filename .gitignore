@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+coverage/
+coverage.json
+contracts/artifacts/
+contracts/cache/
+contracts/types/
+contracts/fhevmTemp/
+contracts/deployments/localhost/
+contracts/deployments/hardhat/
+*.log
+.DS_Store
