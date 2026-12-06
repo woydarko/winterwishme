@@ -56,9 +56,12 @@ describe('MockBackend', () => {
         const v = r.view();
         const slots = v.playerItems.map((it, i) => [it, i]).filter(([it]) => it);
         const box = slots.find(([it]) => it === 5); // a second music box in one action would revert
-        const instant = slots.filter(([it]) => [2, 3, 6].includes(it)).map(([, i]) => i);
+        const instant = slots.filter(([it]) => [2, 3].includes(it)).map(([, i]) => i);
         if (box && !v.santaAsleep) instant.push(box[1]);
-        const goggles = slots.find(([it]) => it === 1), dryer = slots.find(([it]) => it === 4);
+        const mitten = slots.find(([it]) => it === 6); // one at a time, never while armed
+        if (mitten && !v.mittenArmed) instant.push(mitten[1]);
+        const certain = v.remainingRocks === 0 || v.remainingRocks === v.remaining;
+        const goggles = certain ? undefined : slots.find(([it]) => it === 1), dryer = slots.find(([it]) => it === 4);
         if (goggles && Math.random() < 0.5) await b.useGoggles(instant, goggles[1]);
         else if (dryer && Math.random() < 0.5) await b.useHairDryer(instant, dryer[1]);
         else await b.fire(instant, Math.random() < 0.6);

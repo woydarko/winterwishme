@@ -3,7 +3,7 @@ import type { GameBackend } from './game/types';
 import type { SceneAPI } from './scene/types';
 import type { Director } from './director';
 import type { Store } from './store';
-import { CARROT, GOGGLES, HAIR_DRYER, MUSIC_BOX } from './game/rules';
+import { CARROT, GOGGLES, HAIR_DRYER, MITTEN, MUSIC_BOX } from './game/rules';
 
 export interface ControllerDeps {
   backend: GameBackend; scene: SceneAPI; store: Store; director: Director;
@@ -38,6 +38,8 @@ export function createController(deps: ControllerDeps) {
     if (!view || !item) return 'Empty tray.';
     if (item === MUSIC_BOX && (view.santaAsleep || queue.some((i) => view.playerItems[i] === MUSIC_BOX)))
       return 'Santa is already snoring.';
+    if (item === MITTEN && (view.mittenArmed || queue.some((i) => view.playerItems[i] === MITTEN)))
+      return 'Your mitten is already packed.';
     if (item === GOGGLES && (view.remainingRocks === 0 || view.remainingRocks === view.remaining))
       return 'No need. The slate already tells you.';
     return null;

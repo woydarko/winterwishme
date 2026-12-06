@@ -1,4 +1,4 @@
-// TS port of WinterWishMe.sol game rules (plan Global Constraints, GDD Â§5-Â§7, Â§9).
+// TS port of WinterWishMe.sol game rules (plan Global Constraints, GDD §5-§7, §9).
 // Used by MockBackend as the "contract", and by ChainBackend to interpret reveals.
 import { encodeAbiParameters, keccak256 } from 'viem';
 import type { GameEvent, GameView, ItemId, Side } from './types';
@@ -70,7 +70,7 @@ export interface SantaPlan {
   carrotSlot: number;
 }
 
-/** GDD Â§7.2. p = r/n compared with integer math. */
+/** GDD §7.2. p = r/n compared with integer math. */
 export function santaDecide({ r, n, santaBumps, santaItems, playerAsleep }: SantaInput): SantaPlan {
   const items = [...santaItems];
   const uses: SantaPlan['uses'] = [];
@@ -152,7 +152,7 @@ function shot(s: State, rng: Rng) {
 
 export function startGame(s: State, rng: Rng): GameEvent[] {
   Object.assign(s, newState(), {
-    nonce: s.nonce, phase: 'PENDING_REVEAL',
+    nonce: s.nonce + 1, phase: 'PENDING_REVEAL', // monotonic across resets (contract DEVIATIONS 2)
     pending: pending({ kind: 'setup', actor: 'player', withSeed: true, secret: { isRock: false, seed: rng.seed() } }),
   });
   return [{ type: 'waiting', kind: 'setup', secretAim: false }];
@@ -194,14 +194,17 @@ export function playerAction(s: State, rng: Rng, action: PlayerAction, queued: n
     const item = consume(slot, INSTANT);
     if (item === COMPRESS) d.playerBumps = Math.max(0, d.playerBumps - 1);
     else if (item === CARROT) { d.next = !draw(d, rng); d.flipped = !d.flipped; }
-    else if (item === MITTEN) d.mittenArmed = true;
-    else if (item === MUSIC_BOX) {
+    else if (item === MITTEN) {
+      if (d.mittenArmed) fail('ItemNotUsable'); // no stacking (DEVIATIONS 5)
+      d.mittenArmed = true;
+    } else if (item === MUSIC_BOX) {
       if (d.santaAsleep) fail('ItemNotUsable');
       d.santaAsleep = true;
       ev.push({ type: 'asleep', side: 'santa' });
     }
   }
   if (action.type === 'goggles') {
+    if (certain(d)) fail('ItemNotUsable'); // nothing secret to see (DEVIATIONS 6)
     consume(action.slot, [GOGGLES]);
     ev.push({ type: 'peek', isRock: draw(d, rng) });
   } else if (action.type === 'dryer') {
@@ -231,9 +234,6 @@ function santaAct(s: State, rng: Rng): GameEvent[] {
     else if (item === MITTEN) s.mittenArmed = true;
     else if (item === MUSIC_BOX) { s.playerAsleep = true; ev.push({ type: 'asleep', side: 'player' }); }
   }
-  // Shown but only consumed if the reveal says so (GDD Â§7.2 a).
-  if (plan.carrotSlot >= 0) ev.push({ type: 'itemUsed', side: 'santa', item: CARROT, slot: plan.carrotSlot });
-  if (plan.mitten === 'conditional') ev.push({ type: 'itemUsed', side: 'santa', item: MITTEN, slot: plan.mittenSlot });
   const k = draw(s, rng), { seed, withSeed, instant } = shot(s, rng);
   if (plan.action === 'eject') {
     s.pending = pending({ kind: 'eject', actor: 'santa', mode: 'BLIND', withSeed, instant, secret: { isRock: k, seed } });
@@ -263,8 +263,15 @@ export function resolve(s: State, clear: Clear, rng: Rng): GameEvent[] {
     const { event: r, original } = interpretReveal(p, clear);
     s.remaining--;
     if (original) s.remainingRocks--;
-    if (p.mode === 'PEEK_CARROT' && clear.extra) s.santaItems[p.carrotSlot] = 0;
-    if (p.mittenConditional && r.isRock) s.santaItems[p.mittenSlot] = 0;
+    // Santa's conditional items are consumed (and announced) only now (DEVIATIONS 9).
+    if (p.mode === 'PEEK_CARROT' && clear.extra) {
+      s.santaItems[p.carrotSlot] = 0;
+      ev.push({ type: 'itemUsed', side: 'santa', item: CARROT, slot: p.carrotSlot });
+    }
+    if (p.mittenConditional && r.isRock) {
+      s.santaItems[p.mittenSlot] = 0;
+      ev.push({ type: 'itemUsed', side: 'santa', item: MITTEN, slot: p.mittenSlot });
+    }
     s.next = null;
     s.flipped = false;
     if (r.target && r.damage) {

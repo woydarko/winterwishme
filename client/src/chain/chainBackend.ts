@@ -1,0 +1,196 @@
+// GameBackend on Sepolia. Flow per action: send tx -> receipt -> read pending handles -> public decrypt
+// -> show the reveal -> send resolve (anyone may; we do it with the burner) -> receipt -> refresh -> repeat
+// while a reveal is pending (Santa's turn rides the resolve tx). Talks to the chain through small ports
+// so it is testable without a node; see sepolia.ts for the viem/@zama-fhe/sdk wiring.
+import type { Hex } from 'viem';
+import type { GameBackend, GameEvent, GameView, ItemId, Side } from '../game/types';
+import { interpretReveal, MITTEN, type Pending, type SantaMode } from '../game/rules';
+
+export interface RawGame {
+  playerBumps: number; santaBumps: number; remaining: number; remainingRocks: number; round: number;
+  playerItems: readonly number[]; santaItems: readonly number[];
+  playerAsleep: boolean; santaAsleep: boolean; mittenArmed: boolean; flippedPublic: boolean;
+  nextKnown: boolean; nextKnownIsRock: boolean;
+  turn: number; phase: number; pendingKind: number; pendingActor: number; santaMode: number; pendingAtSanta: boolean;
+  nonce: bigint;
+}
+export interface ChainEvent { eventName: string; args: Record<string, any> }
+export type WriteFn = 'startGame' | 'useGoggles' | 'useHairDryer' | 'fire' | 'resolve';
+export interface ChainPort {
+  getGame(): Promise<RawGame>;
+  getPendingHandles(): Promise<readonly Hex[]>;
+  getNextHandle(): Promise<Hex>;
+  send(fn: WriteFn, args: readonly unknown[]): Promise<Hex>;
+  wait(hash: Hex): Promise<{ status: 'success' | 'reverted'; events: ChainEvent[] }>;
+}
+export interface FhePort {
+  /** Clear values in handle order, plus what resolve() needs. */
+  decryptPublic(handles: readonly Hex[]): Promise<{ clear: unknown[]; abi: Hex; proof: Hex }>;
+  decryptUser(handle: Hex): Promise<boolean>;
+}
+type KV = Pick<Storage, 'getItem' | 'setItem'>;
+
+const SIDE: Side[] = ['player', 'santa'];
+const PHASE = ['IDLE', 'AWAIT_PLAYER', 'PENDING_REVEAL', 'OVER'] as const;
+const KIND = ['NONE', 'SETUP', 'FIRE', 'EJECT'] as const;
+const MODE: SantaMode[] = ['NONE', 'BLIND', 'COIN', 'PEEK', 'PEEK_CARROT'];
+const PENDING = 2, SETUP = 1, EJECT = 3;
+const ZERO = /^0x0*$/;
+
+export function toView(r: RawGame): GameView {
+  return {
+    playerBumps: r.playerBumps, santaBumps: r.santaBumps, remaining: r.remaining, remainingRocks: r.remainingRocks, round: r.round,
+    playerItems: r.playerItems.map(Number) as ItemId[], santaItems: r.santaItems.map(Number) as ItemId[],
+    playerAsleep: r.playerAsleep, santaAsleep: r.santaAsleep, turn: SIDE[r.turn], phase: PHASE[r.phase], nonce: Number(r.nonce),
+    mittenArmed: r.mittenArmed, flipped: r.flippedPublic, pendingKind: KIND[r.pendingKind],
+  };
+}
+
+export function classify(e: unknown): Extract<GameEvent, { type: 'error' }> {
+  const message = String((e as Error)?.message ?? e).slice(0, 300);
+  const code = /insufficient funds/i.test(message) ? 'insufficientFunds'
+    : /relayer|kms|decrypt|failed to fetch|network/i.test(message) ? 'relayer'
+    : /revert|execution|nonce|gas/i.test(message) ? 'tx' : 'unknown';
+  return { type: 'error', code, message };
+}
+const isStale = (e: unknown) => /StaleNonce|NoPendingReveal/.test(String((e as Error)?.message ?? e));
+const asBool = (v: unknown) => v === true || v === 1n || v === 1 || v === 'true';
+
+export function createChainBackend({ chain, fhe, player, storage }: { chain: ChainPort; fhe: FhePort; player: Hex; storage: KV }): GameBackend {
+  const listeners = new Set<(e: GameEvent) => void>();
+  const emit = (e: GameEvent) => listeners.forEach((cb) => cb(e));
+  let view: GameView | null = null;
+  let announced = -1; // nonce whose pending reveal already got its waiting event
+  const peekKey = (nonce: number) => `wwm.peek.${player}.${nonce}`;
+
+  async function refresh() {
+    const raw = await chain.getGame();
+    view = toView(raw);
+    emit({ type: 'state', view });
+    return raw;
+  }
+
+  /** skipFirstResolved: the resolve's own outcome was already shown at decrypt time. */
+  function fromLogs(events: ChainEvent[], txHash: Hex, skipFirstResolved = false): GameEvent[] {
+    const out: GameEvent[] = [];
+    let skip = skipFirstResolved;
+    for (const { eventName, args: a } of events) {
+      if (eventName === 'RoundLoaded')
+        out.push({ type: 'roundLoaded', round: Number(a.round), n: Number(a.n), r: Number(a.r), playerItems: a.playerItems.map(Number), santaItems: a.santaItems.map(Number), txHash });
+      else if (eventName === 'ItemUsed') out.push({ type: 'itemUsed', side: SIDE[a.actor], item: Number(a.item) as ItemId, slot: Number(a.slot) });
+      else if (eventName === 'Asleep') out.push({ type: 'asleep', side: SIDE[a.actor] });
+      else if (eventName === 'Resolved' && skip) skip = false;
+      else if (eventName === 'Resolved' && Number(a.kind) !== SETUP) {
+        const eject = Number(a.kind) === EJECT;
+        out.push({ type: 'reveal', kind: eject ? 'eject' : 'fire', shooter: SIDE[a.actor], target: eject ? null : a.targetIsSanta ? 'santa' : 'player',
+          isRock: a.isRock, damage: Number(a.damage), actionTx: txHash });
+      } else if (eventName === 'GameOver') out.push({ type: 'gameOver', playerWon: a.playerWon });
+    }
+    return out;
+  }
+
+  function pendingOf(raw: RawGame): Pending {
+    const actor = SIDE[raw.pendingActor];
+    const mode: SantaMode = actor === 'player' ? 'NONE' : MODE[raw.santaMode];
+    const aimPublic = actor === 'player' || mode === 'BLIND' || mode === 'PEEK_CARROT';
+    return {
+      kind: raw.pendingKind === SETUP ? 'setup' : raw.pendingKind === EJECT ? 'eject' : 'fire', actor, mode,
+      target: raw.pendingKind === EJECT || !aimPublic ? null : raw.pendingAtSanta ? 'santa' : 'player',
+      mittenArmed: raw.mittenArmed, // one contract flag; stays armed until the shot is applied
+      mittenConditional: mode === 'PEEK' && raw.santaItems.map(Number).includes(MITTEN),
+      flipped: raw.flippedPublic, carrotSlot: -1, mittenSlot: -1, withSeed: false, instant: false,
+    };
+  }
+
+  function announce(p: Pending) {
+    if (p.kind === 'setup') return emit({ type: 'waiting', kind: 'setup', secretAim: false });
+    if (p.kind === 'eject') return emit({ type: 'waiting', kind: 'eject', secretAim: false });
+    if (p.actor === 'player') return emit({ type: 'waiting', kind: 'fire', secretAim: false });
+    if (p.target) emit({ type: 'aim', side: 'santa', target: p.target });
+    emit({ type: 'waiting', kind: 'santa', secretAim: p.target === null });
+  }
+
+  /** Clear values -> {isRock, extra, seed}. FHE type is byte 30 of the handle: 0 ebool, 5 euint64. */
+  function decode(p: Pending, handles: readonly Hex[], clear: unknown[]) {
+    const bools: boolean[] = [];
+    let seed: bigint | undefined;
+    handles.forEach((h, i) => (parseInt(h.slice(62, 64), 16) === 0 ? bools.push(asBool(clear[i])) : (seed = BigInt(clear[i] as bigint))));
+    // PEEK_CARROT: GDD layout [next', flip]; also accept the review's M-3 layout [K] (always rock, flip = !K).
+    if (p.mode === 'PEEK_CARROT' && bools.length === 1) return { isRock: true, extra: !bools[0], seed };
+    return { isRock: bools[0] as boolean | undefined, extra: bools[1], seed };
+  }
+
+  async function settle(actionTx?: Hex) {
+    for (;;) {
+      const raw = await refresh();
+      if (raw.phase !== PENDING) return;
+      const p = pendingOf(raw);
+      if (announced !== Number(raw.nonce)) { announce(p); announced = Number(raw.nonce); }
+      const handles = await chain.getPendingHandles();
+      const { clear, abi, proof } = await fhe.decryptPublic(handles);
+      const c = decode(p, handles, clear);
+      // The nonce moves on every applied outcome (DEVIATIONS 2): re-read it right before resolving.
+      if ((await chain.getGame()).nonce !== raw.nonce) continue;
+      let resolveTx: Hex | undefined;
+      try {
+        resolveTx = await chain.send('resolve', [player, raw.nonce, abi, proof]);
+      } catch (e) {
+        if (!isStale(e)) throw e; // someone else resolved first: fine, refresh below
+      }
+      const shown = p.kind !== 'setup' && c.isRock !== undefined;
+      if (shown) emit({ ...interpretReveal(p, { ...c, isRock: c.isRock! }).event, actionTx, resolveTx });
+      actionTx = undefined;
+      if (!resolveTx) continue;
+      const r = await chain.wait(resolveTx);
+      if (r.status === 'reverted') continue; // raced; the refresh decides
+      fromLogs(r.events, resolveTx, shown).forEach(emit);
+      actionTx = resolveTx; // Santa's next shot (if any) was set in this tx
+    }
+  }
+
+  async function guard<T>(f: () => Promise<T>): Promise<T> {
+    try { return await f(); } catch (e) { emit(classify(e)); throw e; }
+  }
+
+  async function send(fn: WriteFn, args: readonly unknown[], waiting?: 'fire' | 'eject' | 'goggles') {
+    const v = view ?? toView(await chain.getGame());
+    if (waiting) { emit({ type: 'waiting', kind: waiting, secretAim: false }); if (waiting !== 'goggles') announced = v.nonce; }
+    const hash = await chain.send(fn, args);
+    const r = await chain.wait(hash);
+    if (r.status === 'reverted') throw new Error(`${fn} reverted`);
+    fromLogs(r.events, hash).forEach(emit);
+    return hash;
+  }
+
+  async function shot(fn: 'fire' | 'useHairDryer', args: readonly unknown[]) {
+    const v = view ?? toView(await chain.getGame());
+    // Certain outcome and not the last snowball: the contract resolves inside the action tx (no reveal wait).
+    const instant = (v.remainingRocks === 0 || v.remainingRocks === v.remaining) && v.remaining > 1;
+    const hash = await send(fn, args, instant ? undefined : fn === 'fire' ? 'fire' : 'eject');
+    await settle(hash);
+  }
+
+  return {
+    start: () => guard(async () => settle(await send('startGame', []))),
+    fire: (queued, atSanta) => guard(() => shot('fire', [queued, atSanta])),
+    useHairDryer: (queued, slot) => guard(() => shot('useHairDryer', [queued, slot])),
+    useGoggles: (queued, slot) => guard(async () => {
+      const nonce = (view ?? toView(await chain.getGame())).nonce;
+      await send('useGoggles', [queued, slot], 'goggles');
+      const handle = await chain.getNextHandle();
+      const isRock = ZERO.test(handle) ? (await chain.getGame()).nextKnownIsRock : await fhe.decryptUser(handle);
+      storage.setItem(peekKey(nonce), String(isRock)); // survives reload (plan Revision 1 §6)
+      emit({ type: 'peek', isRock });
+      await settle();
+    }),
+    resume: () => guard(async () => {
+      await settle();
+      const saved = view?.phase === 'AWAIT_PLAYER' ? storage.getItem(peekKey(view.nonce)) : null;
+      if (saved !== null) emit({ type: 'peek', isRock: saved === 'true' });
+    }),
+    onEvent(cb) {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+  };
+}

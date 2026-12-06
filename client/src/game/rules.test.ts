@@ -9,7 +9,7 @@ const G = 1, C = 2, CA = 3, D = 4, MB = 5, MI = 6;
 
 describe('deriveRound (seed derivation, must match contract bit-for-bit)', () => {
   // Vectors computed independently with `cast keccak $(cast abi-encode "f(uint64,uint8)" seed round)` + python.
-  // TODO(K2): cross-check against the seed-42 vector the contracts workstream hardcodes in WinterWishMe.setup.ts.
+  // Cross-checked with K2: h(42,1) = 0xd9ae7388d2083c2e208c0dfdf9b10bc72bbfb00d63d88b3c7fd7c315bfc1cf40, N=2 R=1 [2,4] [2,2].
   it.each([
     [42n, 1, 2, 1, [2, 4], [2, 2]],
     [42n, 2, 2, 1, [3, 4], [3, 6]],
@@ -264,5 +264,33 @@ describe('revision 1: view fields and certain outcomes', () => {
     const ev = resolve(s, s.pending!.secret!, scripted());
     expect(s.pending).toMatchObject({ actor: 'santa', instant: true });
     expect(ev.some((e) => e.type === 'waiting')).toBe(false);
+  });
+});
+
+describe('contract DEVIATIONS.md parity', () => {
+  it('startGame bumps the nonce (monotonic across resets)', () => {
+    const s = ready();
+    const n = s.nonce;
+    startGame(s, scripted());
+    expect(s.nonce).toBe(n + 1);
+  });
+  it('a second mitten while one is armed reverts ItemNotUsable', () => {
+    const s = ready({ remaining: 4, remainingRocks: 2, playerItems: [6, 6, 4, 0] });
+    expect(() => playerAction(s, scripted(), { type: 'fire', atSanta: true }, [0, 1])).toThrow('ItemNotUsable');
+    playerAction(s, scripted([255]), { type: 'dryer', slot: 2 }, [0]);
+    resolve(s, s.pending!.secret!, scripted());
+    expect(() => playerAction(s, scripted(), { type: 'fire', atSanta: true }, [1])).toThrow('ItemNotUsable');
+  });
+  it('goggles on a known snowball revert ItemNotUsable', () => {
+    const s = ready({ remaining: 3, remainingRocks: 3, playerItems: [1, 0, 0, 0] });
+    expect(() => playerAction(s, scripted(), { type: 'goggles', slot: 0 }, [])).toThrow('ItemNotUsable');
+  });
+  it("santa's conditional mitten and carrot emit itemUsed at resolve, only when consumed", () => {
+    const s = ready({ remaining: 4, remainingRocks: 2, santaItems: [1, 6, 0, 0] });
+    playerAction(s, scripted([255]), { type: 'fire', atSanta: true }, []);
+    const act = resolve(s, s.pending!.secret!, scripted([0])); // santa PEEK, K = rock
+    expect(act.filter((e) => e.type === 'itemUsed')).toEqual([{ type: 'itemUsed', side: 'santa', item: 1, slot: 0 }]);
+    const res = resolve(s, s.pending!.secret!, scripted());
+    expect(res[0]).toEqual({ type: 'itemUsed', side: 'santa', item: 6, slot: 1 });
   });
 });
