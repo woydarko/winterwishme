@@ -8,12 +8,14 @@ const crossOriginIsolation = {
   'Cross-Origin-Embedder-Policy': 'require-corp',
 };
 
-const input: Record<string, string> = { main: resolve(__dirname, 'index.html') };
-const sandbox = resolve(__dirname, 'scene-sandbox.html');
-if (existsSync(sandbox)) input.sandbox = sandbox; // owned by the scene workstream
-
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+  const input: Record<string, string> = { main: resolve(__dirname, 'index.html') };
+  const sandbox = resolve(__dirname, 'scene-sandbox.html');
+  // Sandbox (owned by the scene workstream) ships only in non-production builds.
+  if (mode !== 'production' && existsSync(sandbox)) input.sandbox = sandbox;
+  return {
   server: { headers: crossOriginIsolation },
   preview: { headers: crossOriginIsolation },
   build: { target: 'es2022', rollupOptions: { input } },
+  };
 });
