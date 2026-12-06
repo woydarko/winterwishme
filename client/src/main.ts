@@ -7,6 +7,10 @@ import { createDirector } from './director';
 import { createController } from './controller';
 import { mountHud, mountSceneTip } from './ui/hud';
 import { showGameOver, showHowTo, showMenu, showTitle } from './ui/screens';
+import { createLedger } from './ui/ledger';
+import { createToasts, toastForError } from './ui/toast';
+import { cashOut, showWallet } from './ui/wallet';
+import { chainReady, createSepoliaBackend, EXPLORER } from './chain/sepolia';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const root = document.getElementById('ui')!;
@@ -25,20 +29,25 @@ scene.setReducedMotion(settings.reducedMotion);
 const store = createStore();
 const director = createDirector(scene);
 let unsubscribe: (() => void) | undefined;
+let mode: 'chain' | 'practice' = 'practice';
 const deps = {
   backend: null as unknown as GameBackend,
   scene, store, director,
-  toggleLedger: () => {}, // wired in C4
+  toggleLedger: () => ledger.toggle(),
   menu: () => openMenu(),
 };
 const ctl = createController(deps);
-mountHud(root, store, ctl, { onLedger: () => deps.toggleLedger() });
+mountHud(root, store, ctl, { onLedger: () => ledger.toggle() });
+const ledger = createLedger(root, store, () => (mode === 'chain' ? EXPLORER : null));
+const toasts = createToasts(root);
+// Pre-warm the burner, viem clients and Zama SDK on the title screen (GDD §10.2.7).
+const sled = chainReady ? createSepoliaBackend().catch((e) => { console.warn('sepolia init', e); return null; }) : null;
 
 scene.onItemClick((side, slot) => { if (side === 'player') void ctl.useItem(slot); });
 scene.onTargetClick((target) => void ctl.targetClick(target));
 mountSceneTip(root, store, scene);
 addEventListener('keydown', (e) => {
-  if (root.querySelector('.panel') || (e.target as HTMLElement).matches('input, textarea')) return;
+  if (root.querySelector('.panel') || (e.target as Element).matches?.('input, textarea')) return;
   void ctl.onKey(e.key);
 });
 
@@ -46,21 +55,51 @@ let overShown = false;
 store.subscribe((s) => {
   if (!s.over || overShown) return;
   overShown = true;
-  void director.idle().then(() => showGameOver(root, {
-    playerWon: s.over!.playerWon, rounds: s.view?.round ?? 0,
-    shots: store.get().ledger.filter((r) => r.kind !== 'load').length,
-    onLedger: () => deps.toggleLedger(), onAgain: () => void startMatch(deps.backend),
-  }));
+  void director.idle().then(async () => {
+    const chain = mode === 'chain' ? await sled : null;
+    showGameOver(root, {
+      playerWon: s.over!.playerWon, rounds: s.view?.round ?? 0,
+      shots: store.get().ledger.filter((r) => r.kind !== 'load').length,
+      onLedger: () => ledger.toggle(), onAgain: () => void runMatch(deps.backend, true),
+      cashOut: chain ? () => void cashOut(chain).then((h) => toasts.show(h ? 'Sled emptied back to your wallet.' : 'Nothing to cash out.', [], undefined, 6000))
+        .catch(() => toasts.show('Cash out failed. Try again in a moment.')) : undefined,
+    });
+  });
 });
 
-async function startMatch(backend: GameBackend) {
+function attach(backend: GameBackend) {
   unsubscribe?.();
   deps.backend = backend;
   overShown = false;
   store.reset();
-  unsubscribe = backend.onEvent((e) => { store.apply(e); director.handle(e); });
+  toasts.clear();
+  unsubscribe = backend.onEvent((e) => {
+    store.apply(e);
+    director.handle(e);
+    if (e.type === 'error') toastForError(toasts, e, {
+      topUp: () => void sled?.then((s) => s && showWallet(root, s, resumeNow, 'Top up your sled')),
+      resume: resumeNow,
+    });
+  });
+}
+
+async function busy(f: () => Promise<void>) {
   store.set({ busy: true });
-  try { await backend.start(); } finally { store.set({ busy: false }); }
+  try { await f(); } catch (e) { console.warn(e); } finally { store.set({ busy: false }); }
+}
+const resumeNow = () => void busy(() => deps.backend.resume());
+
+/** On-chain: a match in progress for this burner resumes (refresh mid-reveal included); otherwise start one. */
+function runMatch(backend: GameBackend, fresh = false) {
+  attach(backend);
+  return busy(async () => {
+    if (mode === 'chain' && !fresh) {
+      await backend.resume();
+      const v = store.get().view;
+      if (v && (v.phase === 'AWAIT_PLAYER' || v.phase === 'PENDING_REVEAL')) return;
+    }
+    await backend.start();
+  });
 }
 
 function withHowTo(go: () => void) {
@@ -78,11 +117,18 @@ function openMenu() {
   });
 }
 
+async function playChain() {
+  const s = await sled;
+  if (!s) { toasts.show('Could not reach Sepolia right now. Practice works offline.'); return title(); }
+  mode = 'chain';
+  showWallet(root, s, () => withHowTo(() => void runMatch(s.backend)));
+}
+
 function title() {
   showTitle(root, {
-    chainReady: false, // C4 wires the Sepolia flow
-    onChain: () => {},
-    onPractice: () => withHowTo(() => void startMatch(createMockBackend({ delayMs: 2000 }))),
+    chainReady,
+    onChain: () => void playChain(),
+    onPractice: () => { mode = 'practice'; withHowTo(() => void runMatch(createMockBackend({ delayMs: 2000 }))); },
     onHowTo: () => showHowTo(root, () => {}),
   });
 }
