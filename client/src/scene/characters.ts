@@ -15,8 +15,7 @@ export interface SantaRig {
   torso: THREE.Group;
   head: THREE.Group;
   hatTip: THREE.Group;
-  leftEyelid: THREE.Mesh;
-  rightEyelid: THREE.Mesh;
+  eyelids: THREE.Mesh;
   swirlEyes: THREE.Group;
   leftArm: THREE.Group;
   rightArm: THREE.Group;
@@ -225,6 +224,26 @@ export function buildSanta(mats: MaterialLibrary): SantaRig {
     // Eyes
     spherePart(0.028, 8, 6, 1, 1.15, 0.7, -0.092, 0.185, 0.242, 0x1b1e28),
     spherePart(0.028, 8, 6, 1, 1.15, 0.7, 0.092, 0.185, 0.242, 0x1b1e28),
+    // Droopy Santa hat base & cone (merged into headMesh)
+    {
+      geo: (() => {
+        const g = new THREE.TorusGeometry(0.255, 0.055, 7, 16);
+        g.rotateX(Math.PI / 2);
+        g.rotateZ(-0.14);
+        g.translate(-0.02, 0.34, -0.01);
+        return g;
+      })(),
+      color: 0xf7f8fc,
+    },
+    {
+      geo: (() => {
+        const g = new THREE.ConeGeometry(0.24, 0.36, 12);
+        g.rotateZ(-0.26);
+        g.translate(-0.07, 0.51, -0.04);
+        return g;
+      })(),
+      color: 0xc92531,
+    },
   ];
   const headMesh = new THREE.Mesh(trackGeo(mergeColoredParts(headParts)), mats.vertexToon);
   headMesh.castShadow = true;
@@ -240,16 +259,18 @@ export function buildSanta(mats: MaterialLibrary): SantaRig {
   noseMesh.scale.set(1.12, 0.92, 1.0);
   head.add(noseMesh);
 
-  // Half-lidded upper eyelids (pivoted so rotation.x opens/closes eyes)
-  const eyelidGeo = trackGeo(new THREE.SphereGeometry(0.034, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55));
-  const eyelidMat = mats.getToon(0xe8af8f);
-  const leftEyelid = new THREE.Mesh(eyelidGeo, eyelidMat);
-  leftEyelid.position.set(-0.092, 0.187, 0.244);
-  leftEyelid.rotation.x = 0.25; // half-lidded tipsy look by default
-  const rightEyelid = new THREE.Mesh(eyelidGeo, eyelidMat);
-  rightEyelid.position.set(0.092, 0.187, 0.244);
-  rightEyelid.rotation.x = 0.25;
-  head.add(leftEyelid, rightEyelid);
+  // Half-lidded upper eyelids merged into 1 draw call (pivoted around eye height)
+  const eyelidsGeo = trackGeo(
+    mergeColoredParts([-0.092, 0.092].map((sx) => {
+      const g = new THREE.SphereGeometry(0.034, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55);
+      g.translate(sx, 0, 0);
+      return { geo: g, color: 0xe8af8f };
+    })),
+  );
+  const eyelids = new THREE.Mesh(eyelidsGeo, mats.vertexToon);
+  eyelids.position.set(0, 0.187, 0.244);
+  eyelids.rotation.x = 0.25; // half-lidded tipsy look by default
+  head.add(eyelids);
 
   // KO swirl eye discs (hidden unless KO)
   const swirlTex = createSwirlEyeTexture();
@@ -264,34 +285,6 @@ export function buildSanta(mats: MaterialLibrary): SantaRig {
   swirlR.position.set(0.092, 0.185, 0.272);
   swirlEyes.add(swirlL, swirlR);
   head.add(swirlEyes);
-
-  // Droopy Santa hat (tilted slightly to the side so top of head has room for bump stack!)
-  const hatBaseGeo = trackGeo(
-    mergeColoredParts([
-      {
-        geo: (() => {
-          const g = new THREE.TorusGeometry(0.255, 0.055, 7, 16);
-          g.rotateX(Math.PI / 2);
-          g.rotateZ(-0.14);
-          g.translate(-0.02, 0.34, -0.01);
-          return g;
-        })(),
-        color: 0xf7f8fc,
-      },
-      {
-        geo: (() => {
-          const g = new THREE.ConeGeometry(0.24, 0.36, 12);
-          g.rotateZ(-0.26);
-          g.translate(-0.07, 0.51, -0.04);
-          return g;
-        })(),
-        color: 0xc92531,
-      },
-    ]),
-  );
-  const hatBaseMesh = new THREE.Mesh(hatBaseGeo, mats.vertexToon);
-  hatBaseMesh.castShadow = true;
-  head.add(hatBaseMesh);
 
   // Droopy floppy hat tip + fluffy pom-pom (pivots for bouncy wobble)
   const hatTip = new THREE.Group();
@@ -335,21 +328,22 @@ export function buildSanta(mats: MaterialLibrary): SantaRig {
     });
   }
 
-  // Orbiting KO stars above Santa's head
+  // Orbiting KO stars above Santa's head (merged into 1 draw call)
   const koStars = new THREE.Group();
   koStars.position.set(0, 0.62, 0.04);
   koStars.visible = false;
-  const starGeo = trackGeo(new THREE.OctahedronGeometry(0.042, 0));
   const starMat = trackMat(
     new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 1.5, 0.35), toneMapped: false }),
   );
+  const koStarParts: ColoredPart[] = [];
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2;
-    const sm = new THREE.Mesh(starGeo, starMat);
-    sm.position.set(Math.cos(a) * 0.34, Math.sin(a * 2) * 0.04, Math.sin(a) * 0.34);
-    sm.scale.set(1, 1.25, 0.5);
-    koStars.add(sm);
+    const g = new THREE.OctahedronGeometry(0.042, 0);
+    g.scale(1, 1.25, 0.5);
+    g.translate(Math.cos(a) * 0.34, Math.sin(a * 2) * 0.04, Math.sin(a) * 0.34);
+    koStarParts.push({ geo: g, color: 0xffffff });
   }
+  koStars.add(new THREE.Mesh(trackGeo(mergeColoredParts(koStarParts)), starMat));
   head.add(koStars);
 
   // Snore bubble & floating Zzz (for A06_santaAsleep)
@@ -498,8 +492,7 @@ export function buildSanta(mats: MaterialLibrary): SantaRig {
     torso,
     head,
     hatTip,
-    leftEyelid,
-    rightEyelid,
+    eyelids,
     swirlEyes,
     leftArm,
     rightArm,
@@ -544,8 +537,7 @@ export function buildSanta(mats: MaterialLibrary): SantaRig {
     setKoVisual(ko: boolean) {
       swirlEyes.visible = ko;
       koStars.visible = ko;
-      leftEyelid.visible = !ko;
-      rightEyelid.visible = !ko;
+      eyelids.visible = !ko;
     },
     updateIdleBumps(dt: number, elapsed: number, reducedMotion: boolean) {
       for (let i = 0; i < 4; i++) {
@@ -630,21 +622,22 @@ export function buildPlayerHands(mats: MaterialLibrary): PlayerHandsRig {
   heldItemAnchor.position.set(-0.04, 0.05, -0.10);
   rightHand.add(heldItemAnchor);
 
-  // Dizzy stars ring around upper camera edge (for D01_playerHitRock & bump edge cue)
+  // Dizzy stars ring around upper camera edge (merged into 1 draw call)
   const dizzyStars = new THREE.Group();
   dizzyStars.position.set(0, 0.20, -0.58);
   dizzyStars.visible = false;
-  const starGeo = trackGeo(new THREE.OctahedronGeometry(0.025, 0));
   const starMat = trackMat(
     new THREE.MeshBasicMaterial({ color: new THREE.Color(1.75, 1.45, 0.35), toneMapped: false }),
   );
+  const dizzyParts: ColoredPart[] = [];
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    const s = new THREE.Mesh(starGeo, starMat);
-    s.position.set(Math.cos(a) * 0.32, Math.sin(a) * 0.06, Math.sin(a) * 0.12);
-    s.scale.set(1, 1.25, 0.5);
-    dizzyStars.add(s);
+    const g = new THREE.OctahedronGeometry(0.025, 0);
+    g.scale(1, 1.25, 0.5);
+    g.translate(Math.cos(a) * 0.32, Math.sin(a) * 0.06, Math.sin(a) * 0.12);
+    dizzyParts.push({ geo: g, color: 0xffffff });
   }
+  dizzyStars.add(new THREE.Mesh(trackGeo(mergeColoredParts(dizzyParts)), starMat));
   root.add(dizzyStars);
 
   let heldMesh: THREE.Group | null = null;

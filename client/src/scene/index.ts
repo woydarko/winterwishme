@@ -12,6 +12,7 @@ import { buildEnvironment, type EnvironmentRig } from './environment';
 import { buildProps, type PropsRig } from './props';
 import { buildPlayerHands, buildSanta, type PlayerHandsRig, type SantaRig } from './characters';
 import { SceneAnimator } from './animation';
+import { SceneInteraction } from './interaction';
 
 export interface SceneStats {
   calls: number;
@@ -41,13 +42,19 @@ export const createScene: CreateScene = (): SceneAPI => {
   let santa: SantaRig | null = null;
   let hands: PlayerHandsRig | null = null;
   let animator: SceneAnimator | null = null;
+  let interaction: SceneInteraction | null = null;
   let resizeObserver: ResizeObserver | null = null;
   let onWindowResize: (() => void) | null = null;
 
   let rafId = 0;
   let disposed = false;
   let reducedMotion = false;
-  const clock = new THREE.Clock();
+  let startTimeMs = 0;
+  let lastFrameMs = 0;
+  const pendingItemCbs: Array<(side: 'player' | 'santa', slot: number) => void> = [];
+  const pendingTargetCbs: Array<(target: 'player' | 'santa') => void> = [];
+  const lookEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+  const lookQuat = new THREE.Quaternion();
 
   const baseCamPos = new THREE.Vector3(0, 1.52, 1.42);
   const baseLookTarget = new THREE.Vector3(0, 1.06, -0.35);
@@ -111,6 +118,19 @@ export const createScene: CreateScene = (): SceneAPI => {
       composer.addPass(new OutputPass());
 
       animator = new SceneAnimator(santa, hands, props, camera, fxPass.uniforms);
+      interaction = new SceneInteraction(
+        canvas,
+        camera,
+        mats,
+        props,
+        santa,
+        () => animator?.getAimTarget() ?? 'santa',
+      );
+      scene.add(interaction.group);
+      for (const cb of pendingItemCbs) interaction.onItemClick(cb);
+      for (const cb of pendingTargetCbs) interaction.onTargetClick(cb);
+      pendingItemCbs.length = 0;
+      pendingTargetCbs.length = 0;
 
       const handleResize = () => {
         if (!renderer || !camera || !composer || !bloomPass) return;
@@ -133,15 +153,19 @@ export const createScene: CreateScene = (): SceneAPI => {
         resizeObserver.observe(canvas);
       }
 
-      clock.start();
+      startTimeMs = performance.now();
+      lastFrameMs = startTimeMs;
       const tick = () => {
-        if (disposed || !renderer || !composer || !env || !props || !santa || !hands || !animator || !camera || !fxPass) return;
+        if (disposed || !renderer || !composer || !env || !props || !santa || !hands || !animator || !interaction || !camera || !fxPass) return;
         rafId = requestAnimationFrame(tick);
-        const dt = Math.min(clock.getDelta(), 0.1);
-        const elapsed = clock.elapsedTime;
+        const now = performance.now();
+        const dt = Math.min((now - lastFrameMs) / 1000, 0.1);
+        lastFrameMs = now;
+        const elapsed = (now - startTimeMs) / 1000;
         const pr = renderer.getPixelRatio();
 
         animator.update(dt, elapsed, reducedMotion);
+        interaction.update(dt, reducedMotion);
 
         // Subtle idle head-sway at seat (disabled under reduced motion) + clip offsets
         if (!reducedMotion) {
@@ -153,9 +177,14 @@ export const createScene: CreateScene = (): SceneAPI => {
         camera.position.z = baseCamPos.z;
         camera.position.add(animator.cameraOffsets.posOffset);
         camera.lookAt(baseLookTarget);
-        camera.rotation.x += animator.cameraOffsets.rotOffset.x;
-        camera.rotation.y += animator.cameraOffsets.rotOffset.y;
-        camera.rotation.z += animator.cameraOffsets.rotOffset.z;
+        lookEuler.set(
+          interaction.currentPitch + animator.cameraOffsets.rotOffset.x,
+          interaction.currentYaw + animator.cameraOffsets.rotOffset.y,
+          animator.cameraOffsets.rotOffset.z,
+          'YXZ',
+        );
+        lookQuat.setFromEuler(lookEuler);
+        camera.quaternion.multiply(lookQuat);
 
         const targetFov = 54 + animator.cameraOffsets.fovOffset;
         if (Math.abs(camera.fov - targetFov) > 0.01) {
@@ -184,6 +213,7 @@ export const createScene: CreateScene = (): SceneAPI => {
       props.updateSlate(state.remaining, state.remainingRocks);
       santa.setBumps(state.santaBumps);
       hands.setBumps(state.playerBumps);
+      interaction?.syncOccupancy(state.playerItems, state.santaItems);
       animator?.clearKoStates(state.santaBumps < 4, state.playerBumps < 4);
     },
 
@@ -197,12 +227,14 @@ export const createScene: CreateScene = (): SceneAPI => {
       return animator.loop(id, opts);
     },
 
-    onItemClick(_cb): void {
-      // Wired in S5
+    onItemClick(cb): void {
+      if (interaction) interaction.onItemClick(cb);
+      else pendingItemCbs.push(cb);
     },
 
-    onTargetClick(_cb): void {
-      // Wired in S5
+    onTargetClick(cb): void {
+      if (interaction) interaction.onTargetClick(cb);
+      else pendingTargetCbs.push(cb);
     },
 
     setReducedMotion(on: boolean): void {
@@ -216,6 +248,7 @@ export const createScene: CreateScene = (): SceneAPI => {
       if (onWindowResize) window.removeEventListener('resize', onWindowResize);
       resizeObserver?.disconnect();
 
+      interaction?.dispose();
       animator?.dispose();
       env?.dispose();
       props?.dispose();
@@ -227,6 +260,7 @@ export const createScene: CreateScene = (): SceneAPI => {
       composer?.dispose();
       renderer?.dispose();
 
+      interaction = null;
       animator = null;
       env = null;
       props = null;

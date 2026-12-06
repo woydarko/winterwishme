@@ -330,8 +330,7 @@ export class SceneAnimator {
     this.santa.torso.rotation.set(0, 0, 0);
     this.santa.head.rotation.set(0, 0, 0);
     this.santa.hatTip.rotation.set(0, 0, 0);
-    this.santa.leftEyelid.rotation.x = 0.25;
-    this.santa.rightEyelid.rotation.x = 0.25;
+    this.santa.eyelids.rotation.x = 0.25;
     this.santa.leftArm.rotation.set(0, 0, 0);
     this.santa.rightArm.rotation.set(0, 0, 0);
     this.santa.snoreBubble.visible = false;
@@ -385,8 +384,7 @@ export class SceneAnimator {
     const blinkCycle = elapsed % 3.6;
     if (blinkCycle > 3.45) {
       const blink = Math.sin(((blinkCycle - 3.45) / 0.15) * Math.PI);
-      this.santa.leftEyelid.rotation.x = THREE.MathUtils.lerp(0.25, 1.35, blink * w);
-      this.santa.rightEyelid.rotation.x = THREE.MathUtils.lerp(0.25, 1.35, blink * w);
+      this.santa.eyelids.rotation.x = THREE.MathUtils.lerp(0.25, 1.35, blink * w);
     }
 
     // Periodic eggnog sip & comic hiccup every ~6.5s
@@ -423,16 +421,14 @@ export class SceneAnimator {
           this.santa.leftArm.rotation.y += Math.sin(e * 7.5) * 0.12 * w;
         }
         // Squint eyes at cannon
-        this.santa.leftEyelid.rotation.x = THREE.MathUtils.lerp(0.25, 0.72, w);
-        this.santa.rightEyelid.rotation.x = THREE.MathUtils.lerp(0.25, 0.72, w);
+        this.santa.eyelids.rotation.x = THREE.MathUtils.lerp(0.25, 0.72, w);
         break;
       }
 
       case 'A06_santaAsleep': {
         this.santa.torso.rotation.x += 0.22 * w;
         this.santa.head.rotation.x += 0.34 * w;
-        this.santa.leftEyelid.rotation.x = THREE.MathUtils.lerp(0.25, 1.45, w);
-        this.santa.rightEyelid.rotation.x = THREE.MathUtils.lerp(0.25, 1.45, w);
+        this.santa.eyelids.rotation.x = THREE.MathUtils.lerp(0.25, 1.45, w);
         this.santa.snoreBubble.visible = true;
         this.santa.zzzGroup.visible = true;
         const breathe = 0.7 + 0.55 * (0.5 + 0.5 * Math.sin(e * 2.4));

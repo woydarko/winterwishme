@@ -259,6 +259,28 @@ export function buildEnvironment(mats: MaterialLibrary): EnvironmentRig {
     }
   }
 
+  // Snow drifts on picnic table & bench edges (merged with trays into 1 vertexToon draw call)
+  const addSnowCap = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+    const g = new THREE.BoxGeometry(w, h, d, 3, 1, 2);
+    const pAttr = g.getAttribute('position');
+    for (let i = 0; i < pAttr.count; i++) {
+      if (pAttr.getY(i) > 0) {
+        pAttr.setY(i, pAttr.getY(i) + Math.sin(pAttr.getX(i) * 5 + x) * 0.008);
+      }
+    }
+    g.computeVertexNormals();
+    g.translate(x, y, z);
+    trayParts.push({ geo: g, color: 0xe6f1ff });
+  };
+  addSnowCap(0.22, 0.032, 1.18, -0.92, 0.79, 0);
+  addSnowCap(0.22, 0.032, 1.18, 0.92, 0.79, 0);
+  addSnowCap(0.38, 0.026, 0.12, -0.58, 0.788, -0.56);
+  addSnowCap(0.38, 0.026, 0.12, 0.58, 0.788, -0.56);
+  addSnowCap(0.35, 0.026, 0.24, -0.82, 0.448, -0.98);
+  addSnowCap(0.35, 0.026, 0.24, 0.82, 0.448, -0.98);
+  addSnowCap(0.35, 0.026, 0.24, -0.82, 0.448, 0.98);
+  addSnowCap(0.35, 0.026, 0.24, 0.82, 0.448, 0.98);
+
   const tableWoodGeo = mergeGeometries(tableParts, false)!;
   for (const g of tableParts) g.dispose();
   const tableWoodMesh = new THREE.Mesh(tableWoodGeo, mats.woodTable);
@@ -272,36 +294,6 @@ export function buildEnvironment(mats: MaterialLibrary): EnvironmentRig {
   traysMesh.receiveShadow = true;
   group.add(traysMesh);
   geometries.push(traysGeo);
-
-  // Snow drifts on picnic table & bench edges (merged)
-  const snowEdges: THREE.BufferGeometry[] = [];
-  const addSnowCap = (w: number, h: number, d: number, x: number, y: number, z: number) => {
-    const g = new THREE.BoxGeometry(w, h, d, 3, 1, 2);
-    const pAttr = g.getAttribute('position');
-    for (let i = 0; i < pAttr.count; i++) {
-      if (pAttr.getY(i) > 0) {
-        pAttr.setY(i, pAttr.getY(i) + Math.sin(pAttr.getX(i) * 5 + x) * 0.008);
-      }
-    }
-    g.computeVertexNormals();
-    g.translate(x, y, z);
-    snowEdges.push(normalizeForMerge(g));
-  };
-  addSnowCap(0.22, 0.032, 1.18, -0.92, 0.79, 0);
-  addSnowCap(0.22, 0.032, 1.18, 0.92, 0.79, 0);
-  addSnowCap(0.38, 0.026, 0.12, -0.58, 0.788, -0.56);
-  addSnowCap(0.38, 0.026, 0.12, 0.58, 0.788, -0.56);
-  addSnowCap(0.35, 0.026, 0.24, -0.82, 0.448, -0.98);
-  addSnowCap(0.35, 0.026, 0.24, 0.82, 0.448, -0.98);
-  addSnowCap(0.35, 0.026, 0.24, -0.82, 0.448, 0.98);
-  addSnowCap(0.35, 0.026, 0.24, 0.82, 0.448, 0.98);
-
-  const tableSnowGeo = mergeGeometries(snowEdges, false)!;
-  for (const g of snowEdges) g.dispose();
-  const tableSnowMesh = new THREE.Mesh(tableSnowGeo, mats.snowMat);
-  tableSnowMesh.receiveShadow = true;
-  group.add(tableSnowMesh);
-  geometries.push(tableSnowGeo);
 
   // 6. Lighting (4 lights total: Hemisphere + Moonlight Directional + 2 Warm PointLights)
   const hemiLight = new THREE.HemisphereLight(0x6d8cc4, 0x3b4d6b, 0.78);

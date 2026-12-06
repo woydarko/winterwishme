@@ -126,8 +126,7 @@ export function createItemMesh(
         parts.push({ geo: rim, color: 0xd4a442 });
       }
 
-      // Glowing red-nose dome lenses (separate emissive mesh for cozy bloom pop)
-      const lensGeo = trackGeo(new THREE.SphereGeometry(0.025, 10, 8));
+      // Glowing red-nose dome lenses (merged into 1 emissive mesh)
       const lensMat = trackMat(
         mats.createUniqueToon({
           color: 0xff2b2b,
@@ -135,13 +134,15 @@ export function createItemMesh(
           emissiveIntensity: 0.75,
         }),
       );
-      for (const sx of [-0.038, 0.038]) {
-        const lens = new THREE.Mesh(lensGeo, lensMat);
-        lens.position.set(sx, 0.045, 0.072);
-        lens.scale.set(1, 1, 0.65);
-        lens.castShadow = true;
-        root.add(lens);
-      }
+      const lensParts: ColoredPart[] = [-0.038, 0.038].map((sx) => {
+        const g = new THREE.SphereGeometry(0.025, 10, 8);
+        g.scale(1, 1, 0.65);
+        g.translate(sx, 0.045, 0.072);
+        return { geo: g, color: 0xffffff };
+      });
+      const lensMesh = new THREE.Mesh(trackGeo(mergeColoredParts(lensParts)), lensMat);
+      lensMesh.castShadow = true;
+      root.add(lensMesh);
       break;
     }
 
@@ -183,8 +184,7 @@ export function createItemMesh(
         parts.push({ geo: leaf, color: 0x35a849 });
       }
 
-      // 3 floating golden sparkle octahedrons
-      const sparkGeo = trackGeo(new THREE.OctahedronGeometry(0.015, 0));
+      // 3 floating golden sparkle octahedrons merged into 1 draw call
       const sparkMat = trackMat(
         mats.createUniqueToon({
           color: 0xffe46b,
@@ -192,15 +192,15 @@ export function createItemMesh(
           emissiveIntensity: 0.9,
         }),
       );
-      const sparkHolder = new THREE.Group();
-      sparkHolder.name = 'magicSparkles';
-      for (let i = 0; i < 3; i++) {
-        const s = new THREE.Mesh(sparkGeo, sparkMat);
+      const sparkParts: ColoredPart[] = [0, 1, 2].map((i) => {
+        const g = new THREE.OctahedronGeometry(0.015, 0);
         const a = (i / 3) * Math.PI * 2;
-        s.position.set(Math.cos(a) * 0.075, 0.095 + (i % 2) * 0.025, Math.sin(a) * 0.065);
-        sparkHolder.add(s);
-      }
-      root.add(sparkHolder);
+        g.translate(Math.cos(a) * 0.075, 0.095 + (i % 2) * 0.025, Math.sin(a) * 0.065);
+        return { geo: g, color: 0xffffff };
+      });
+      const sparkMesh = new THREE.Mesh(trackGeo(mergeColoredParts(sparkParts)), sparkMat);
+      sparkMesh.name = 'magicSparkles';
+      root.add(sparkMesh);
       break;
     }
 
@@ -403,6 +403,15 @@ export function buildProps(
   boreDisk.rotateX(Math.PI / 2);
   boreDisk.translate(0, 0, 0.26);
 
+  // Coiled rope fuse sticking out the rear
+  const fuseCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.08, -0.15),
+    new THREE.Vector3(0.03, 0.15, -0.22),
+    new THREE.Vector3(-0.02, 0.20, -0.28),
+    new THREE.Vector3(0.02, 0.24, -0.33),
+  ]);
+  const fuseGeo = new THREE.TubeGeometry(fuseCurve, 14, 0.011, 6, false);
+
   const barrelGeo = trackGeo(
     mergeColoredParts([
       { geo: barrelLathe, color: 0xd99e38 },
@@ -412,35 +421,18 @@ export function buildProps(
       { geo: bowRight, color: 0xe6353f },
       { geo: bowKnot, color: 0xb81c26 },
       { geo: boreDisk, color: 0x1a1e28 },
+      // Brass funnel hopper on top of cannon
+      createCylPart(0.115, 0.048, 0.11, 12, 0, 0.145, -0.055, 0xe2ae48),
+      createCylPart(0.122, 0.122, 0.018, 12, 0, 0.202, -0.055, 0xc78d28),
+      createCylPart(0.092, 0.092, 0.012, 12, 0, 0.185, -0.055, 0x202530),
+      { geo: fuseGeo, color: 0xcab694 },
     ]),
   );
   const barrelMesh = new THREE.Mesh(barrelGeo, mats.vertexToon);
   barrelMesh.castShadow = true;
   barrelMesh.receiveShadow = true;
   barrelGroup.add(barrelMesh);
-
-  // Brass funnel hopper on top of cannon
-  const hopperGeo = trackGeo(
-    mergeColoredParts([
-      createCylPart(0.115, 0.048, 0.11, 12, 0, 0.145, -0.055, 0xe2ae48),
-      createCylPart(0.122, 0.122, 0.018, 12, 0, 0.202, -0.055, 0xc78d28),
-      createCylPart(0.092, 0.092, 0.012, 12, 0, 0.185, -0.055, 0x202530),
-    ]),
-  );
-  const hopperMesh = new THREE.Mesh(hopperGeo, mats.vertexToon);
-  hopperMesh.castShadow = true;
-  barrelGroup.add(hopperMesh);
-
-  // Coiled rope fuse sticking out the rear
-  const fuseCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0.08, -0.15),
-    new THREE.Vector3(0.03, 0.15, -0.22),
-    new THREE.Vector3(-0.02, 0.20, -0.28),
-    new THREE.Vector3(0.02, 0.24, -0.33),
-  ]);
-  const fuseGeo = trackGeo(new THREE.TubeGeometry(fuseCurve, 14, 0.011, 6, false));
-  const fuseMesh = new THREE.Mesh(fuseGeo, mats.getToon(0xcab694));
-  barrelGroup.add(fuseMesh);
+  const hopperMesh = barrelMesh;
 
   const emberGeo = trackGeo(new THREE.SphereGeometry(0.02, 8, 6));
   const emberMat = trackMat(
