@@ -13,6 +13,7 @@
     "noImplicitAny": true,
     "removeComments": true,
     "resolveJsonModule": true,
+    "skipLibCheck": true, // viem types reference DOM-only names
     "sourceMap": true,
     "strict": true,
     "target": "es2022" // get error cause (ErrorOptions)

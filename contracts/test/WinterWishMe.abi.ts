@@ -2,7 +2,7 @@ import { expect } from "chai";
 import fs from "node:fs";
 import path from "node:path";
 import { artifacts } from "hardhat";
-import { type Abi, type AbiItem, formatAbiItem } from "abitype"; // viem dependency
+import { type Abi, formatAbiItem } from "abitype"; // viem dependency
 import { parseAbi } from "viem";
 
 // Lead-owned viem mirror of shared/IWinterWishMe.sol; read as text so its `viem` import needs no client install.
@@ -15,7 +15,7 @@ function clientAbi(): Abi {
   return parseAbi(sigs) as Abi;
 }
 
-const key = (i: AbiItem) => formatAbiItem(i as never);
+const key = (i: Abi[number]) => formatAbiItem(i);
 
 describe("WinterWishMe ABI", function () {
   // formatAbiItem covers names, indexed flags, tuple components, outputs and mutability
