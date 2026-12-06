@@ -65,16 +65,28 @@ contract WinterWishMe is IWinterWishMe, ZamaEthereumConfig {
     /// @notice Fires the cannon at Santa (`atSanta`) or at yourself, after applying queued instant items.
     function fire(uint8[] calldata slots, bool atSanta) external {
         Game storage g = _playerTurn();
-        if (slots.length != 0) revert BadSlot(); // queued items: K4
+        _applyQueued(g, slots);
         _shoot(g, msg.sender, PendingKind.FIRE, atSanta, SantaMode.NONE);
     }
 
-    function useGoggles(uint8[] calldata, uint8) external pure {
-        revert ItemNotUsable(); // K4
+    /// @notice Applies queued items, then lets the caller user-decrypt the chambered snowball. Turn continues.
+    function useGoggles(uint8[] calldata slots, uint8 gogglesSlot) external {
+        Game storage g = _playerTurn();
+        _applyQueued(g, slots);
+        _take(g.playerItems, gogglesSlot, Item.GOGGLES);
+        if (g.nextKnown) revert ItemNotUsable(); // nothing secret to see
+        emit ItemUsed(msg.sender, Actor.PLAYER, uint8(Item.GOGGLES), gogglesSlot);
+        FHE.allow(g.next, msg.sender);
+        emit GogglesUsed(msg.sender, Actor.PLAYER, FHE.toBytes32(g.next));
     }
 
-    function useHairDryer(uint8[] calldata, uint8) external pure {
-        revert ItemNotUsable(); // K4
+    /// @notice Applies queued items, then ejects the chambered snowball publicly (not a shot). Turn continues.
+    function useHairDryer(uint8[] calldata slots, uint8 dryerSlot) external {
+        Game storage g = _playerTurn();
+        _applyQueued(g, slots);
+        _take(g.playerItems, dryerSlot, Item.HAIR_DRYER);
+        emit ItemUsed(msg.sender, Actor.PLAYER, uint8(Item.HAIR_DRYER), dryerSlot);
+        _shoot(g, msg.sender, PendingKind.EJECT, false, SantaMode.NONE);
     }
 
     /// @notice Verifies the KMS proof for `player`'s pending reveal and applies it. Callable by anyone.
@@ -167,7 +179,7 @@ contract WinterWishMe is IWinterWishMe, ZamaEthereumConfig {
     ///      last one, which waits for the next round's seed.
     function _shoot(Game storage g, address player, PendingKind kind, bool atSanta, SantaMode mode) internal {
         g.atSanta = atSanta;
-        g.aimPublic = true;
+        g.aimPublic = kind == PendingKind.FIRE;
         g.santaMode = mode;
         if (g.nextKnown) {
             if (g.remaining > 1) {
@@ -232,7 +244,8 @@ contract WinterWishMe is IWinterWishMe, ZamaEthereumConfig {
         g.atSanta = false;
 
         if (kind == PendingKind.FIRE) {
-            uint8 damage = o.isRock ? 1 : 0;
+            uint8 damage = o.isRock ? (g.mittenArmed ? 2 : 1) : 0;
+            g.mittenArmed = false; // consumed by the fired shot, wasted on plain
             emit Resolved(player, g.nonce, kind, actor, o.atSanta, o.isRock, damage);
             if (damage > 0 && _bump(g, player, !o.atSanta, damage)) return;
             _passTurn(g, actor, o.atSanta == (actor == Actor.SANTA) && !o.isRock);
@@ -274,6 +287,54 @@ contract WinterWishMe is IWinterWishMe, ZamaEthereumConfig {
             if (g.playerAsleep) g.playerAsleep = false;
             else g.turn = Actor.PLAYER;
         }
+    }
+
+    // ================================================================ internal: items
+
+    /// @dev Instant items queued by the client, applied in click order before the chain action.
+    function _applyQueued(Game storage g, uint8[] calldata slots) internal {
+        for (uint256 i; i < slots.length; ++i) {
+            uint8 s = slots[i];
+            if (s >= MAX_ITEM_SLOTS || g.playerItems[s] == 0) revert BadSlot();
+            Item item = Item(g.playerItems[s]);
+            g.playerItems[s] = 0;
+            if (item == Item.COMPRESS) {
+                if (g.playerBumps > 0) {
+                    g.playerBumps--;
+                    emit BumpsChanged(msg.sender, g.playerBumps, g.santaBumps);
+                }
+            } else if (item == Item.CARROT) {
+                _flip(g);
+                g.flippedPublic = !g.flippedPublic;
+            } else if (item == Item.MUSIC_BOX) {
+                if (g.santaAsleep) revert ItemNotUsable();
+                g.santaAsleep = true;
+                emit Asleep(msg.sender, Actor.SANTA);
+            } else if (item == Item.MITTEN) {
+                if (g.mittenArmed) revert ItemNotUsable();
+                g.mittenArmed = true;
+            } else {
+                revert ItemNotUsable(); // Goggles / Hair Dryer have their own tx
+            }
+            emit ItemUsed(msg.sender, Actor.PLAYER, uint8(item), s);
+        }
+    }
+
+    /// @dev Swaps the chambered snowball's content without revealing it.
+    function _flip(Game storage g) internal {
+        if (g.nextKnown) {
+            g.nextKnownIsRock = !g.nextKnownIsRock;
+        } else {
+            g.next = FHE.not(g.next);
+            FHE.allowThis(g.next);
+        }
+    }
+
+    /// @dev Consumes `want` from `slot`: BadSlot when out of range or empty, ItemNotUsable when another item.
+    function _take(uint8[4] storage items, uint8 slot, Item want) internal {
+        if (slot >= MAX_ITEM_SLOTS || items[slot] == 0) revert BadSlot();
+        if (items[slot] != uint8(want)) revert ItemNotUsable();
+        items[slot] = 0;
     }
 
     // ================================================================ internal: Santa
