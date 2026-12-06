@@ -231,3 +231,17 @@ export interface SceneAPI {
   dispose(): void;
 }
 ```
+
+---
+
+## Revision 1 (2026-12-07, lead, after docs/reviews/00-plan-review.md) — overrides earlier text where they conflict
+
+1. **Frozen contract interface:** `shared/IWinterWishMe.sol` (lead-owned). K copies it to `contracts/contracts/IWinterWishMe.sol` and `WinterWishMe is IWinterWishMe, ZamaEthereumConfig`. `client/src/chain/abi.ts` is lead-owned (viem `parseAbi` mirror). K6's export script must NOT write `abi.ts`; it writes only `client/src/chain/address.json` `{ "sepolia": "0x..." }` and a test that the compiled ABI matches `parseAbi` signatures.
+2. **`resolve(address player, uint64 expectedNonce, bytes clear, bytes proof)`:** reverts `StaleNonce()` before `checkSignatures` when the nonce moved. Replace K3 test "second resolve reverts NoPendingReveal" with `second resolve with stale nonce reverts StaleNonce`. Client treats `StaleNonce` as "someone else resolved": refresh, no error UI.
+3. **Eager draw (replaces lazy draw):** the chambered snowball is drawn **at the start of every turn** — at the end of SETUP resolve and of every resolve that leaves `remaining > 0` — so it already exists encrypted on-chain while the player decides. Goggles/Carrot/Hair Dryer/fire act on that existing handle. Draw rule unchanged.
+4. **Certain outcomes are plaintext:** when `r == 0` or `r == n`, set `nextKnown = true`, `nextKnownIsRock = (r == n)`, no FHE handle, and a fire/eject of it reveals only `[seed]` (if last) or nothing (resolve immediately in the same tx, no PENDING_REVEAL). Avoids publicly decrypting trivial ciphertexts.
+5. **New task K1b (today, before K2):** deploy the template's `FHECounter` to Sepolia, run one encrypt→tx→publicDecrypt/userDecrypt round trip with `@zama-fhe/sdk` from a Node script, record p50/p90 tx inclusion and decrypt latency in `docs/hackathon/DEPLOYMENTS.md`. Blocked only on owner keys (`npx hardhat vars set MNEMONIC`, `INFURA_API_KEY`). Gate: `startGame` + SETUP `resolve` from the browser on Sepolia by **2026-12-09**.
+6. **Client tx queue:** all txs from the burner go through one FIFO queue with explicit nonce. A tx queued behind a pending `resolve` uses an explicit `gas` limit (skip estimation, which would revert with `WrongPhase`). Goggles peek result persisted in `localStorage` keyed by `(player, nonce)` so it survives reload.
+7. **Shared types extended (additive):** `GameView` + `mittenArmed`, `flipped`, `pendingKind`; `roundLoaded.txHash`; `reveal.actionTx`/`resolveTx` (Fairness Ledger shows both). `SceneAPI`: `B06_eject`, `C09_gogglesReveal`, `ClipOpts.n/r`, frozen `CreateScene` factory.
+8. **Lead tasks added (Phase 6):** L1 `docs/FAIRNESS.md`; L2 `LICENSE` (MIT) + `ASSETS.md` merge; L3 read submission form pages 2–6 into `docs/hackathon/SUBMISSION.md`; L4 3-min real-person video script + recording checklist (`docs/DEMO.md`); L5 X thread draft.
+9. **Match length:** tune after K1b numbers (target ≤ 12 min). Levers: `ITEMS_PER_ROUND`, `N` range, `MAX_BUMPS`.

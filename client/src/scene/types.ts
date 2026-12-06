@@ -3,8 +3,8 @@ import type { ItemId, Side } from '../game/types';
 
 export type ClipId =
   | 'A03_santaUseItem' | 'A04_santaHitRock' | 'A05_santaHitPlain' | 'A07_santaKO' | 'A08_santaVictory' | 'A09_santaIntro'
-  | 'B01_aim' | 'B03_fire' | 'B04_flight' | 'B05_reload'
-  | 'C_playerUseItem' | 'D01_playerHitRock' | 'D02_playerHitPlain' | 'D04_playerKO';
+  | 'B01_aim' | 'B03_fire' | 'B04_flight' | 'B05_reload' | 'B06_eject'
+  | 'C_playerUseItem' | 'C09_gogglesReveal' | 'D01_playerHitRock' | 'D02_playerHitPlain' | 'D04_playerKO';
 export type LoopId =
   | 'A01_santaIdle' | 'A02_santaThinking' | 'A06_santaAsleep'
   | 'B01b_wildSpin' | 'B02_fuse' | 'C07_gogglesFog' | 'C08_hairDryer' | 'D03_playerAsleep';
@@ -15,7 +15,9 @@ export interface TableState {
   playerBumps: number; santaBumps: number;
 }
 
-export interface ClipOpts { target?: Side; item?: ItemId; isRock?: boolean; slot?: number; side?: Side }
+// B05_reload uses n/r for the lineup. B06_eject (hair dryer pops the snowball out) and C09_gogglesReveal use isRock.
+// Secret aim: caller stops the B01b_wildSpin loop, then plays B01_aim with opts.target to land on the target.
+export interface ClipOpts { target?: Side; item?: ItemId; isRock?: boolean; slot?: number; side?: Side; n?: number; r?: number }
 
 export interface SceneAPI {
   mount(canvas: HTMLCanvasElement): Promise<void>;
@@ -27,3 +29,6 @@ export interface SceneAPI {
   setReducedMotion(on: boolean): void;
   dispose(): void;
 }
+
+/** Frozen factory: client/src/scene/index.ts must export `createScene: CreateScene`. */
+export type CreateScene = () => SceneAPI;
