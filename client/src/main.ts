@@ -31,6 +31,16 @@ const audio = createAudio();
 audio.setMuted(settings.muted);
 addEventListener('pointerdown', () => audio.unlock(), { once: true });
 addEventListener('keydown', () => audio.unlock(), { once: true });
+// UI sounds: button clicks/hovers and panels opening/closing, all delegated from the UI root.
+root.addEventListener('click', (e) => { if ((e.target as Element).closest('button')) audio.play('ui_click'); });
+root.addEventListener('pointerover', (e) => {
+  const b = (e.target as Element).closest('button');
+  if (b && !b.contains(e.relatedTarget as Node | null)) audio.play('ui_hover');
+});
+new MutationObserver((ms) => ms.forEach((m) => {
+  if ([...m.addedNodes].some((n) => (n as Element).classList?.contains('panel'))) audio.play('panel_open');
+  if ([...m.removedNodes].some((n) => (n as Element).classList?.contains('panel'))) audio.play('panel_close');
+})).observe(root, { childList: true });
 
 const store = createStore();
 const director = createDirector(scene);
@@ -135,10 +145,11 @@ async function playChain() {
   const s = await sled;
   if (!s) { toasts.show('Could not reach Sepolia right now. Practice works offline.'); return title(); }
   mode = 'chain';
-  showWallet(root, s, () => withHowTo(() => void runMatch(s.backend)));
+  showWallet(root, s, () => { audio.play('funded_chime'); withHowTo(() => void runMatch(s.backend)); });
 }
 
 function title() {
+  audio.music('menu_theme');
   showTitle(root, {
     chainReady,
     onChain: () => void playChain(),
