@@ -616,7 +616,7 @@ export function buildProps(
 
   const slateFaceGeo = trackGeo(new THREE.PlaneGeometry(0.32, 0.20));
   const chalkSlateMesh = new THREE.Mesh(slateFaceGeo, mats.slateMat);
-  chalkSlateMesh.position.set(0, 0.138, 0.014);
+  chalkSlateMesh.position.set(0, 0.138, 0.016);
   chalkSlateMesh.rotation.x = -0.24;
   slateGroup.add(chalkSlateMesh);
 
@@ -632,7 +632,7 @@ export function buildProps(
   const plaqueFaceGeo = trackGeo(new THREE.PlaneGeometry(0.22, 0.078));
   plaqueFaceGeo.rotateX(-Math.PI / 2);
   const myselfPlaque = new THREE.Mesh(plaqueFaceGeo, mats.myselfMat);
-  myselfPlaque.position.set(0, 0.023, 0);
+  myselfPlaque.position.set(0, 0.025, 0);
   myselfGroup.add(myselfPlaque);
 
   // =========================================================================
@@ -709,7 +709,7 @@ export function buildProps(
 
   const signFaceGeo = trackGeo(new THREE.PlaneGeometry(0.86, 0.41));
   const signFace = new THREE.Mesh(signFaceGeo, mats.northPoleMat);
-  signFace.position.set(0, 1.05, 0.072);
+  signFace.position.set(0, 1.05, 0.075);
   signGroup.add(signFace);
 
   let lastRemaining = -1;

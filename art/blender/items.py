@@ -61,7 +61,7 @@ def build_goggles(out_dir):
             (0.026, 0.014),
             (0.021, 0.008),
         ]
-        cup = lathe_profile(f"Cup_{sx}", cup_rz, mat_brass, segments=22)
+        cup = lathe_profile(f"Cup_{sx}", cup_rz, mat_brass, segments=16, closed_loop=True)
         cup.rotation_euler = (math.pi / 2, 0.0, 0.0)
         cup.location = (sx, -0.062, 0.046)
         apply_transforms(cup)
@@ -185,9 +185,10 @@ def build_carrot(out_dir):
     for k in range(5):
         ang = (k / 5) * math.tau
         dx, dz = math.cos(ang) * 0.028, math.sin(ang) * 0.028
+        ox, oz = math.cos(ang) * 0.008, math.sin(ang) * 0.008
         leaf = curve_tube(
             f"Leaf_{k}",
-            [(0.0, 0.068, 0.046), (dx * 0.8, 0.105, 0.058 + dz * 0.5), (dx * 1.6, 0.132, 0.068 + dz * 1.1)],
+            [(ox, 0.068, 0.046 + oz), (dx * 0.8, 0.105, 0.058 + dz * 0.5), (dx * 1.6, 0.132, 0.068 + dz * 1.1)],
             [0.008, 0.011, 0.003],
             mat_green,
             bevel_res=2,
@@ -310,7 +311,7 @@ def build_musicbox(out_dir):
     # Curved brass WindKey pivoted on right side (+X = 0.065, z = 0.034)
     key_pivot = make_empty("WindKey", loc=(0.065, 0.0, 0.034))
     shaft = curve_tube("KeyShaft", [(0.0, 0.0, 0.0), (0.024, 0.0, 0.0)], [0.005, 0.005], mat_brass, bevel_res=3, res_u=4)
-    loop1 = curve_tube("KeyLoop", [(0.024, 0.0, 0.0), (0.042, 0.0, 0.016), (0.048, 0.0, 0.0), (0.042, 0.0, -0.016), (0.024, 0.0, 0.0)], [0.004] * 5, mat_brass, bevel_res=3, res_u=8, closed=True)
+    loop1 = curve_tube("KeyLoop", [(0.024, 0.0, 0.0), (0.042, 0.0, 0.016), (0.048, 0.0, 0.0), (0.042, 0.0, -0.016)], [0.004] * 4, mat_brass, bevel_res=3, res_u=8, closed=True)
     key_mesh = join_objects("WindKeyMesh", [shaft, loop1])
     key_mesh.parent = key_pivot
 

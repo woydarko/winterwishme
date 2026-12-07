@@ -13,3 +13,5 @@ contracts/deployments/localhost/
 contracts/deployments/hardhat/
 *.log
 .DS_Store
+art/renders/
+**/__pycache__/

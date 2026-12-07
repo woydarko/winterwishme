@@ -76,9 +76,10 @@ def build_cannon():
     platter = lathe_profile("PlatterCeramic", platter_rz, mat_ceramic, segments=32)
     gold_ring = lathe_profile(
         "PlatterGoldRim",
-        [(0.236, 0.016), (0.246, 0.020), (0.246, 0.027), (0.235, 0.029)],
+        [(0.235, 0.016), (0.246, 0.020), (0.246, 0.027), (0.234, 0.029)],
         mat_gold,
-        segments=32,
+        segments=28,
+        closed_loop=True,
     )
     platter_joined = join_objects("PlatterMesh", [platter, gold_ring])
 
@@ -153,6 +154,7 @@ def build_cannon():
 
     # Flared brass funnel hopper on top of breech (compact so Santa trays remain visible)
     hopper_rz = [
+        (0.0, 0.085),
         (0.036, 0.085),
         (0.046, 0.105),
         (0.108, 0.175),

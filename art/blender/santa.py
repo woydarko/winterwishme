@@ -243,7 +243,7 @@ def build_santa():
     add_displace(fur_collar, strength=0.010, noise_scale=0.10)
 
     # Leather belt & gold buckle
-    belt = lathe_profile("Belt", [(0.39, 0.34), (0.435, 0.35), (0.435, 0.44), (0.39, 0.45)], mat_belt, segments=28)
+    belt = lathe_profile("Belt", [(0.385, 0.34), (0.435, 0.35), (0.435, 0.44), (0.385, 0.45)], mat_belt, segments=24, closed_loop=True)
     belt.location = (0.0, -0.05, 0.0)
     apply_transforms(belt)
     buckle_pts = [
@@ -251,9 +251,8 @@ def build_santa():
         (0.075, -0.48, 0.34),
         (0.075, -0.48, 0.45),
         (-0.075, -0.48, 0.45),
-        (-0.075, -0.48, 0.34),
     ]
-    buckle = curve_tube("BeltBuckle", buckle_pts, [0.018] * 5, mat_gold, bevel_res=3, res_u=4, closed=True)
+    buckle = curve_tube("BeltBuckle", buckle_pts, [0.018] * 4, mat_gold, bevel_res=3, res_u=4, closed=True)
 
     torso_mesh = join_objects("SantaTorso", [belly, fur_hem, fur_strip, fur_collar, belt, buckle])
     assign_smooth_weights_by_z(torso_mesh, [("Root", 0.16, 0.18), ("Spine", 0.36, 0.22), ("Chest", 0.66, 0.22), ("Neck", 0.82, 0.12)])
@@ -359,25 +358,6 @@ def build_santa():
         [head_base, cheek_l, cheek_r, nose, beard, stache_l, stache_r, brow_l, brow_r] + eye_parts + [hat_cuff, hat_cone],
     )
     assign_single_bone_weights(head_mesh, "Head")
-
-    # Separate half-lidded Eyelids mesh parented to Head bone so code can animate blink/squint/sleep!
-    lid_parts = []
-    for sx in (-0.088, 0.088):
-        bm = bmesh.new()
-        bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=0.033)
-        for v in list(bm.verts):
-            if v.co.z < -0.002:
-                bm.verts.remove(v)
-        l = create_bmesh_object(f"Lid_{sx}", bm, mat=mat_skin)
-        l.location = (sx, 0.0, 0.0)
-        apply_transforms(l)
-        lid_parts.append(l)
-    eyelids_mesh = join_objects("Eyelids", lid_parts)
-    eyelids_mesh.parent = arm_obj
-    eyelids_mesh.parent_type = "BONE"
-    eyelids_mesh.parent_bone = "Head"
-    # In bone space: head bone starts at (0, -0.04, 0.90), points +Z; bone tail is +0.34 along bone Y!
-    eyelids_mesh.location = (0.0, -0.172, 0.222)
 
     # Droopy Hat Tip & Fluffy Pom-Pom (weighted to HatTip bone)
     tip_cone = curve_tube(

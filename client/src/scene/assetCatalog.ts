@@ -74,6 +74,7 @@ export function applyStylizedMaterials(
     rimStrength?: number;
     allowPhysical?: boolean;
     sparkle?: number;
+    flatShading?: boolean;
   } = {},
 ): void {
   const castShadow = opts.castShadow ?? false;
@@ -81,6 +82,7 @@ export function applyStylizedMaterials(
   const rimStrength = opts.rimStrength ?? 0.25;
   const allowPhysical = opts.allowPhysical ?? false;
   const sparkle = opts.sparkle ?? 0;
+  const flatShading = opts.flatShading ?? true;
 
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
@@ -104,6 +106,8 @@ export function applyStylizedMaterials(
           roughness: matName.includes('Lens') ? 0.12 : 0.26,
           clearcoat: 0.85,
           clearcoatRoughness: 0.12,
+          flatShading,
+          side: THREE.FrontSide,
           emissive: std.emissive ? std.emissive.clone() : new THREE.Color(0x000000),
           emissiveIntensity: std.emissiveIntensity ?? 0,
         });
@@ -115,6 +119,7 @@ export function applyStylizedMaterials(
         map: std.map ?? null,
         vertexColors: hasVertexColors,
         gradientMap: mats.gradientMap,
+        side: THREE.FrontSide,
         emissive: std.emissive ? std.emissive.clone() : new THREE.Color(0x000000),
         emissiveIntensity: std.emissiveIntensity ?? 0,
         bumpMap: std.bumpMap ?? null,

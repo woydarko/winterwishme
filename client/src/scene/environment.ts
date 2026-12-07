@@ -276,14 +276,14 @@ export function buildEnvironment(mats: MaterialLibrary, catalog?: LoadedAssetCat
   moonLight.castShadow = true;
   moonLight.shadow.mapSize.set(1024, 1024);
   moonLight.shadow.camera.near = 2;
-  moonLight.shadow.camera.far = 28;
-  moonLight.shadow.camera.left = -5.5;
-  moonLight.shadow.camera.right = 5.5;
-  moonLight.shadow.camera.top = 5.5;
-  moonLight.shadow.camera.bottom = -5.5;
-  moonLight.shadow.bias = -0.0004;
-  moonLight.shadow.normalBias = 0.025;
-  moonLight.shadow.radius = 2.5;
+  moonLight.shadow.camera.far = 26;
+  moonLight.shadow.camera.left = -5.0;
+  moonLight.shadow.camera.right = 5.0;
+  moonLight.shadow.camera.top = 5.0;
+  moonLight.shadow.camera.bottom = -5.0;
+  moonLight.shadow.bias = -0.00025;
+  moonLight.shadow.normalBias = 0.018;
+  moonLight.shadow.radius = 2.0;
   group.add(moonLight);
 
   const stringLightsPoint = new THREE.PointLight(0xffb45c, 2.5, 13, 1.45);

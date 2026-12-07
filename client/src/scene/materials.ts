@@ -330,18 +330,31 @@ export class MaterialLibrary {
     drawChalkSlate(this.slateCtx, 0, 0);
     this.slateTexture = new THREE.CanvasTexture(this.slateCanvas);
     this.slateTexture.colorSpace = THREE.SRGBColorSpace;
-    this.slateMat = new THREE.MeshBasicMaterial({ map: this.slateTexture });
+    this.slateMat = new THREE.MeshBasicMaterial({
+      map: this.slateTexture,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
 
     const signTex = createNorthPoleSignTexture();
     this.extraTextures.push(signTex);
     this.northPoleMat = new THREE.MeshToonMaterial({
       map: signTex,
       gradientMap: this.gradientMap,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     });
 
     const myselfTex = createMyselfBadgeTexture();
     this.extraTextures.push(myselfTex);
-    this.myselfMat = new THREE.MeshBasicMaterial({ map: myselfTex });
+    this.myselfMat = new THREE.MeshBasicMaterial({
+      map: myselfTex,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
   }
 
   /** Gets or creates a cached MeshToonMaterial for flat-colored parts. */
