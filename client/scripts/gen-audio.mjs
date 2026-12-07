@@ -45,6 +45,7 @@ const SPECS = [
   ['item_mitten', 'sfx', 'Woolen mitten squishing and firmly packing a snowball, crunchy snow compression', 1.2],
   ['item_coal_pickup', 'sfx', 'Lump of coal picked up from a wooden tray, crunchy gritty stone scrape and a dry hollow clink', 1],
   ['item_coal_press', 'sfx', 'Short breath blowing on a glowing ember, then a hot coal pressed into packed snow with a sharp steamy sizzle and a soft puff', 1.6],
+  ['musicbox_lullaby', 'sfx', 'Gentle music box slowly playing a sleepy original lullaby melody, delicate tinkling steel comb notes, simple tune in a major key, soft and dreamy, steady tempo, continuous, no winding, no clicks', 7, true],
   ['peek_reveal', 'sfx', 'Soft magical lens focus ping with a small sparkle, short', 1],
   ['zzz_chime', 'sfx', 'Soft dreamy descending chime, sleepy magical twinkle', 1.5],
   ['round_bell', 'sfx', 'Single bright boxing ring bell ding for a round start, with a sleigh bell shimmer', 1.5],
@@ -92,7 +93,8 @@ function encode([name, kind, , , loop]) {
   const src = join(raw, `${name}.mp3`);
   const wav = join(raw, `${name}.wav`);
   const isMusic = kind !== 'sfx' || name === 'suspense_loop';
-  const trim = 'silenceremove=start_periods=1:start_threshold=-55dB,areverse,silenceremove=start_periods=1:start_threshold=-55dB,areverse';
+  // Head trimmed at -55 dB; the tail only below -70 dB with a 60 ms fade, so short decays (hiccup, swish) are kept.
+  const trim = 'silenceremove=start_periods=1:start_threshold=-55dB,areverse,silenceremove=start_periods=1:start_threshold=-70dB,afade=t=in:d=0.06,areverse';
   if (kind === 'loop-music') {
     // body = [XFADE, end]; its last XFADE s fade into the song's first XFADE s, so the end flows into body's start.
     ff(['-i', src, '-filter_complex',
