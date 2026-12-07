@@ -1,12 +1,55 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { createScene } from './index';
-import { computeLookOffsets, MAX_LOOK_PITCH_RAD, MAX_LOOK_YAW_RAD } from './interaction';
+import { computeLookOffsets, MAX_LOOK_PITCH_RAD, MAX_LOOK_YAW_RAD, SceneInteraction } from './interaction';
 import { MaterialLibrary, mergeColoredParts } from './materials';
 import { buildEnvironment } from './environment';
 import { buildProps } from './props';
 import { buildPlayerHands, buildSanta } from './characters';
+import { SceneAnimator } from './animation';
+import { TABLE_LAYOUT } from './assetCatalog';
+import { buildPickupCurve, getItemUseDuration, ITEM_USE_DURATIONS } from './itemChoreography';
 import { Spring } from './spring';
+
+function installFakeDoc() {
+  const noop = () => {};
+  const fakeCtx = {
+    canvas: { width: 512, height: 320 },
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    lineCap: 'round',
+    font: '',
+    textAlign: 'center',
+    textBaseline: 'middle',
+    fillRect: noop,
+    strokeRect: noop,
+    clearRect: noop,
+    beginPath: noop,
+    closePath: noop,
+    moveTo: noop,
+    lineTo: noop,
+    bezierCurveTo: noop,
+    quadraticCurveTo: noop,
+    arc: noop,
+    ellipse: noop,
+    fill: noop,
+    stroke: noop,
+    fillText: noop,
+    strokeText: noop,
+    save: noop,
+    restore: noop,
+    translate: noop,
+    createRadialGradient: () => ({ addColorStop: noop }),
+  };
+  const origDoc = globalThis.document;
+  (globalThis as unknown as { document: unknown }).document = {
+    createElement: () => ({ width: 512, height: 320, getContext: () => fakeCtx }),
+  };
+  return () => {
+    (globalThis as unknown as { document: unknown }).document = origDoc;
+  };
+}
 
 describe('scene helpers and API contract', () => {
   it('clamps mouse look-around to +/-30 deg yaw and +/-15 deg pitch', () => {
@@ -73,47 +116,14 @@ describe('scene helpers and API contract', () => {
     expect(typeof api.loop).toBe('function');
     expect(typeof api.onItemClick).toBe('function');
     expect(typeof api.onTargetClick).toBe('function');
+    expect(typeof api.onItemHover).toBe('function');
     expect(typeof api.setReducedMotion).toBe('function');
     expect(typeof api.dispose).toBe('function');
     api.dispose();
   });
 
-  it('stays strictly within triangle (<=150k) and draw-call (<=60) budgets', () => {
-    const noop = () => {};
-    const fakeGrad = { addColorStop: noop };
-    const fakeCtx = {
-      canvas: { width: 512, height: 320 },
-      fillStyle: '',
-      strokeStyle: '',
-      lineWidth: 1,
-      lineCap: 'round',
-      font: '',
-      textAlign: 'center',
-      textBaseline: 'middle',
-      fillRect: noop,
-      strokeRect: noop,
-      clearRect: noop,
-      beginPath: noop,
-      closePath: noop,
-      moveTo: noop,
-      lineTo: noop,
-      bezierCurveTo: noop,
-      quadraticCurveTo: noop,
-      arc: noop,
-      fill: noop,
-      stroke: noop,
-      fillText: noop,
-      strokeText: noop,
-      save: noop,
-      restore: noop,
-      translate: noop,
-      createRadialGradient: () => fakeGrad,
-    };
-    const origDoc = globalThis.document;
-    (globalThis as unknown as { document: unknown }).document = {
-      createElement: () => ({ width: 512, height: 320, getContext: () => fakeCtx }),
-    };
-
+  it('stays within V2 triangle (<=200k) and draw-call (<=120) budgets', () => {
+    const restoreDoc = installFakeDoc();
     try {
       const mats = new MaterialLibrary();
       const env = buildEnvironment(mats);
@@ -147,8 +157,8 @@ describe('scene helpers and API contract', () => {
       });
 
       console.info(`Scene budget check: drawCalls=${drawCalls}, triangles=${Math.round(triangles)}`);
-      expect(drawCalls).toBeLessThanOrEqual(60);
-      expect(triangles).toBeLessThanOrEqual(150_000);
+      expect(drawCalls).toBeLessThanOrEqual(120);
+      expect(triangles).toBeLessThanOrEqual(200_000);
 
       hands.dispose();
       santa.dispose();
@@ -156,7 +166,145 @@ describe('scene helpers and API contract', () => {
       env.dispose();
       mats.dispose();
     } finally {
-      (globalThis as unknown as { document: unknown }).document = origDoc;
+      restoreDoc();
     }
+  });
+
+  it('resolves play() on fallback timer even without frame updates', async () => {
+    vi.useFakeTimers();
+    const restoreDoc = installFakeDoc();
+    try {
+      const mats = new MaterialLibrary();
+      const env = buildEnvironment(mats);
+      const props = buildProps(mats, env.slotPositions);
+      const santa = buildSanta(mats);
+      const hands = buildPlayerHands(mats);
+      const cam = new THREE.PerspectiveCamera(54, 16 / 9, 0.08, 95);
+      const fxUniforms: Record<string, THREE.IUniform<unknown>> = {
+        uGoggles: { value: 0 },
+        uGogglesWipe: { value: 0 },
+        uSnowSplat: { value: 0 },
+        uSleep: { value: 0 },
+        uHitFlash: { value: 0 },
+        uWhiteout: { value: 0 },
+      };
+      const animator = new SceneAnimator(santa, hands, props, cam, fxUniforms);
+      let done = false;
+      const p = animator.play('B03_fire').then(() => {
+        done = true;
+      });
+      // B03_fire nominal duration = 0.7s -> timer at 950ms
+      vi.advanceTimersByTime(960);
+      await p;
+      expect(done).toBe(true);
+
+      animator.dispose();
+      hands.dispose();
+      santa.dispose();
+      props.dispose();
+      env.dispose();
+      mats.dispose();
+    } finally {
+      vi.useRealTimers();
+      restoreDoc();
+    }
+  });
+
+  it('emits onItemHover with screen coords and clears on leave, plus debounces target clicks', () => {
+    const listeners = new Map<string, (e: unknown) => void>();
+    const fakeCanvas = {
+      style: { cursor: 'default' },
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+      addEventListener: (ev: string, cb: (e: unknown) => void) => listeners.set(ev, cb),
+      removeEventListener: (ev: string) => listeners.delete(ev),
+    } as unknown as HTMLCanvasElement;
+
+    const restoreDoc = installFakeDoc();
+    try {
+      const mats = new MaterialLibrary();
+      const env = buildEnvironment(mats);
+      const props = buildProps(mats, env.slotPositions);
+      const santa = buildSanta(mats);
+      const cam = new THREE.PerspectiveCamera(52, 800 / 600, 0.08, 95);
+      cam.position.copy(TABLE_LAYOUT.camPos);
+      cam.lookAt(TABLE_LAYOUT.camLookTarget);
+      cam.updateMatrixWorld(true);
+
+      const interaction = new SceneInteraction(fakeCanvas, cam, mats, props, santa, () => 'santa');
+      interaction.syncOccupancy([1, 0, 0, 0], [0, 0, 0, 0]);
+      interaction.group.updateMatrixWorld(true);
+
+      // Project slot 0 hitbox center to screen pixels
+      const slotPos = props.slotGroups.player[0].position.clone().add(new THREE.Vector3(0, 0.08, 0));
+      slotPos.project(cam);
+      const cx = ((slotPos.x + 1) / 2) * 800;
+      const cy = (-(slotPos.y - 1) / 2) * 600;
+
+      const hovers: Array<[string, number, { x: number; y: number } | null]> = [];
+      interaction.onItemHover((side, slot, scr) => hovers.push([side, slot, scr]));
+
+      const origNow = performance.now;
+      let tMs = 1000;
+      vi.spyOn(performance, 'now').mockImplementation(() => tMs);
+      try {
+        listeners.get('pointermove')?.({ clientX: cx, clientY: cy });
+        expect(hovers.length).toBe(1);
+        expect(hovers[0][0]).toBe('player');
+        expect(hovers[0][1]).toBe(0);
+        expect(hovers[0][2]).toEqual({ x: cx, y: cy });
+
+        listeners.get('pointerleave')?.({});
+        expect(hovers.length).toBe(2);
+        expect(hovers[1][2]).toBeNull();
+
+        // Double-click debounce on Santa center
+        const santaPos = santa.basePos.clone().add(new THREE.Vector3(0, 0.56, 0.06));
+        santaPos.project(cam);
+        const sx = ((santaPos.x + 1) / 2) * 800;
+        const sy = (-(santaPos.y - 1) / 2) * 600;
+        const targets: string[] = [];
+        interaction.onTargetClick((tgt) => targets.push(tgt));
+
+        listeners.get('pointerdown')?.({ clientX: sx, clientY: sy });
+        listeners.get('pointerup')?.({ clientX: sx, clientY: sy });
+        listeners.get('pointerdown')?.({ clientX: sx, clientY: sy });
+        listeners.get('pointerup')?.({ clientX: sx, clientY: sy });
+        expect(targets).toEqual(['santa']);
+
+        tMs = 1600;
+        listeners.get('pointerdown')?.({ clientX: sx, clientY: sy });
+        listeners.get('pointerup')?.({ clientX: sx, clientY: sy });
+        expect(targets).toEqual(['santa', 'santa']);
+      } finally {
+        vi.restoreAllMocks();
+        void origNow;
+      }
+
+      interaction.dispose();
+      santa.dispose();
+      props.dispose();
+      env.dispose();
+      mats.dispose();
+    } finally {
+      restoreDoc();
+    }
+  });
+
+  it('keeps all 6 item choreography durations in [1.5, 3.0] s and builds curved pickup paths', () => {
+    for (const id of [1, 2, 3, 4, 5, 6] as const) {
+      const dur = getItemUseDuration(id);
+      expect(ITEM_USE_DURATIONS[id]).toBe(dur);
+      expect(dur).toBeGreaterThanOrEqual(1.5);
+      expect(dur).toBeLessThanOrEqual(3.0);
+    }
+    const start = new THREE.Vector3(-0.6, 0.79, 0.76);
+    const end = new THREE.Vector3(0.2, 1.54, 1.63);
+    const curve = buildPickupCurve(start, end, 0.24);
+    const p0 = curve.getPoint(0);
+    const pMid = curve.getPoint(0.5);
+    const p1 = curve.getPoint(1);
+    expect(p0.distanceTo(start)).toBeLessThan(1e-4);
+    expect(p1.distanceTo(end)).toBeLessThan(1e-4);
+    expect(pMid.y).toBeGreaterThan((start.y + end.y) * 0.5);
   });
 });

@@ -4,6 +4,7 @@ import type { MaterialLibrary } from './materials';
 import type { PropsRig } from './props';
 import type { SantaRig } from './characters';
 import { smoothDamp } from './spring';
+import { TABLE_LAYOUT } from './assetCatalog';
 
 export const MAX_LOOK_YAW_RAD = THREE.MathUtils.degToRad(30);
 export const MAX_LOOK_PITCH_RAD = THREE.MathUtils.degToRad(15);
@@ -41,6 +42,8 @@ export class SceneInteraction {
 
   private itemClickCbs: Array<(side: Side, slot: number) => void> = [];
   private targetClickCbs: Array<(target: Side) => void> = [];
+  private itemHoverCbs: Array<(side: Side, slot: number, screen: { x: number; y: number } | null) => void> = [];
+  private outlineTargetCb: ((target: THREE.Object3D | null) => void) | null = null;
 
   private targetYaw = 0;
   private targetPitch = 0;
@@ -50,6 +53,9 @@ export class SceneInteraction {
   private readonly pitchState = { velocity: 0 };
 
   private lastHoverCheckMs = 0;
+  private lastHoveredItem: { side: Side; slot: number } | null = null;
+  private lastHoverGlowObj: THREE.Object3D | null = null;
+  private lastTargetClickMs = 0;
   private downX = 0;
   private downY = 0;
 
@@ -107,16 +113,20 @@ export class SceneInteraction {
       santa: makeSlotHits('santa'),
     };
 
-    // Santa target hitbox (torso + head area)
-    makeHitBox(0.92, 1.28, 0.72, this.santa.basePos.x, this.santa.basePos.y + 0.68, this.santa.basePos.z + 0.05, {
+    // Explicit Santa torso/chest target hitbox (excludes limbs, hat tip, and bumps)
+    makeHitBox(0.72, 0.84, 0.62, this.santa.basePos.x, this.santa.basePos.y + 0.56, this.santa.basePos.z + 0.06, {
       kind: 'santa',
     });
 
     // Cannon hitbox (triggers 'player' only when cannon is aimed at 'player')
-    makeHitBox(0.54, 0.44, 0.62, 0, 1.02, -0.04, { kind: 'cannon' });
+    makeHitBox(0.56, 0.44, 0.64, TABLE_LAYOUT.cannonPos.x, TABLE_LAYOUT.cannonPos.y + 0.24, TABLE_LAYOUT.cannonPos.z, {
+      kind: 'cannon',
+    });
 
     // Dedicated "MYSELF" plaque hitbox (always triggers 'player')
-    makeHitBox(0.28, 0.14, 0.16, 0, 0.81, 0.25, { kind: 'myself' });
+    makeHitBox(0.28, 0.14, 0.16, TABLE_LAYOUT.myselfPos.x, TABLE_LAYOUT.myselfPos.y + 0.025, TABLE_LAYOUT.myselfPos.z, {
+      kind: 'myself',
+    });
 
     this.onPointerMoveBound = (e) => this.handlePointerMove(e);
     this.onPointerDownBound = (e) => this.handlePointerDown(e);
@@ -125,6 +135,8 @@ export class SceneInteraction {
       this.targetYaw = 0;
       this.targetPitch = 0;
       this.props.setItemHighlight(null, -1);
+      this.clearItemHover();
+      this.setHoverGlow(null);
       this.canvas.style.cursor = 'default';
     };
 
@@ -140,6 +152,47 @@ export class SceneInteraction {
 
   onTargetClick(cb: (target: Side) => void): void {
     this.targetClickCbs.push(cb);
+  }
+
+  onItemHover(cb: (side: Side, slot: number, screen: { x: number; y: number } | null) => void): void {
+    this.itemHoverCbs.push(cb);
+  }
+
+  setOutlineTargetCallback(cb: (target: THREE.Object3D | null) => void): void {
+    this.outlineTargetCb = cb;
+  }
+
+  private applyGlowToObj(obj: THREE.Object3D, glow: number): void {
+    obj.traverse((child) => {
+      const m = child as THREE.Mesh;
+      if (!m.isMesh) return;
+      const matList = Array.isArray(m.material) ? m.material : [m.material];
+      for (const mat of matList) {
+        const shader = mat?.userData?.rimShader as { uniforms?: { uHoverGlow?: { value: number } } } | undefined;
+        if (shader?.uniforms?.uHoverGlow) {
+          shader.uniforms.uHoverGlow.value = glow;
+        }
+      }
+    });
+  }
+
+  private setHoverGlow(nextTarget: THREE.Object3D | null): void {
+    if (this.lastHoverGlowObj === nextTarget) return;
+    if (this.lastHoverGlowObj) {
+      this.applyGlowToObj(this.lastHoverGlowObj, 0);
+    }
+    this.lastHoverGlowObj = nextTarget;
+    if (nextTarget) {
+      this.applyGlowToObj(nextTarget, 1);
+    }
+    this.outlineTargetCb?.(nextTarget);
+  }
+
+  private clearItemHover(): void {
+    if (!this.lastHoveredItem) return;
+    const prev = this.lastHoveredItem;
+    this.lastHoveredItem = null;
+    for (const cb of this.itemHoverCbs) cb(prev.side, prev.slot, null);
   }
 
   syncOccupancy(playerItems: ItemId[], santaItems: ItemId[]): void {
@@ -198,12 +251,25 @@ export class SceneInteraction {
       this.canvas.style.cursor = 'pointer';
       if (hit.kind === 'item') {
         this.props.setItemHighlight(hit.side, hit.slot);
+        if (this.lastHoveredItem && (this.lastHoveredItem.side !== hit.side || this.lastHoveredItem.slot !== hit.slot)) {
+          this.clearItemHover();
+        }
+        this.lastHoveredItem = { side: hit.side, slot: hit.slot };
+        const screen = { x: e.clientX, y: e.clientY };
+        for (const cb of this.itemHoverCbs) cb(hit.side, hit.slot, screen);
+        this.setHoverGlow(this.props.getSlotItemRoot(hit.side, hit.slot));
       } else {
         this.props.setItemHighlight(null, -1);
+        this.clearItemHover();
+        if (hit.kind === 'santa') this.setHoverGlow(this.santa.root);
+        else if (hit.kind === 'myself') this.setHoverGlow(this.props.myselfGroup);
+        else if (hit.kind === 'cannon') this.setHoverGlow(this.props.cannon.barrelGroup);
       }
     } else {
       this.canvas.style.cursor = 'default';
       this.props.setItemHighlight(null, -1);
+      this.clearItemHover();
+      this.setHoverGlow(null);
     }
   }
 
@@ -222,14 +288,18 @@ export class SceneInteraction {
 
     if (hit.kind === 'item') {
       for (const cb of this.itemClickCbs) cb(hit.side, hit.slot);
-    } else if (hit.kind === 'santa') {
-      for (const cb of this.targetClickCbs) cb('santa');
-    } else if (hit.kind === 'cannon' || hit.kind === 'myself') {
-      for (const cb of this.targetClickCbs) cb('player');
+    } else if (hit.kind === 'santa' || hit.kind === 'cannon' || hit.kind === 'myself') {
+      const now = performance.now();
+      if (now - this.lastTargetClickMs < 450) return;
+      this.lastTargetClickMs = now;
+      const target: Side = hit.kind === 'santa' ? 'santa' : 'player';
+      for (const cb of this.targetClickCbs) cb(target);
     }
   }
 
   dispose(): void {
+    this.clearItemHover();
+    this.setHoverGlow(null);
     this.canvas.removeEventListener('pointermove', this.onPointerMoveBound);
     this.canvas.removeEventListener('pointerdown', this.onPointerDownBound);
     this.canvas.removeEventListener('pointerup', this.onPointerUpBound);
@@ -237,6 +307,7 @@ export class SceneInteraction {
     this.canvas.style.cursor = 'default';
     this.itemClickCbs.length = 0;
     this.targetClickCbs.length = 0;
+    this.itemHoverCbs.length = 0;
     for (const g of this.geometries) g.dispose();
   }
 }

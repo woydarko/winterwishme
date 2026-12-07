@@ -7,6 +7,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import type { ClipId, ClipOpts, CreateScene, LoopId, SceneAPI, TableState } from './types';
 import { MaterialLibrary } from './materials';
 import { AssetLoader } from './loaders';
+import { loadAssetCatalog, TABLE_LAYOUT } from './assetCatalog';
 import { ScreenFxVignetteShader } from './shaders';
 import { buildEnvironment, type EnvironmentRig } from './environment';
 import { buildProps, type PropsRig } from './props';
@@ -51,13 +52,20 @@ export const createScene: CreateScene = (): SceneAPI => {
   let reducedMotion = false;
   let startTimeMs = 0;
   let lastFrameMs = 0;
+  let pendingTableState: TableState | null = null;
   const pendingItemCbs: Array<(side: 'player' | 'santa', slot: number) => void> = [];
   const pendingTargetCbs: Array<(target: 'player' | 'santa') => void> = [];
+  const pendingHoverCbs: Array<(side: 'player' | 'santa', slot: number, screen: { x: number; y: number } | null) => void> = [];
   const lookEuler = new THREE.Euler(0, 0, 0, 'YXZ');
   const lookQuat = new THREE.Quaternion();
 
-  const baseCamPos = new THREE.Vector3(0, 1.52, 1.42);
-  const baseLookTarget = new THREE.Vector3(0, 1.06, -0.35);
+  const baseCamPos = TABLE_LAYOUT.camPos.clone();
+  const baseLookTarget = TABLE_LAYOUT.camLookTarget.clone();
+
+  function computeBaseFov(aspect: number): number {
+    // Keep Santa, both trays, cannon, and slate readable at both 16:9 and 4:3
+    return aspect < 1.55 ? THREE.MathUtils.clamp(52 * (1.55 / aspect), 52, 62) : 52;
+  }
 
   const api: SceneAPI = {
     async mount(canvas: HTMLCanvasElement): Promise<void> {
@@ -77,28 +85,35 @@ export const createScene: CreateScene = (): SceneAPI => {
       renderer.toneMappingExposure = 1.05;
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
+      renderer.info.autoReset = false;
 
       scene = new THREE.Scene();
       scene.background = new THREE.Color(0x0c1428);
       scene.fog = new THREE.FogExp2(0x162238, 0.028);
 
-      camera = new THREE.PerspectiveCamera(54, width / height, 0.08, 95);
+      const initAspect = width / height;
+      const initFov = computeBaseFov(initAspect);
+      camera = new THREE.PerspectiveCamera(initFov, initAspect, 0.08, 95);
       camera.position.copy(baseCamPos);
       camera.lookAt(baseLookTarget);
 
       mats = new MaterialLibrary();
       loader = new AssetLoader();
-      env = buildEnvironment(mats);
+      loader.setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
+      const catalog = await loadAssetCatalog(loader);
+      if (disposed) return;
+
+      env = buildEnvironment(mats, catalog);
       scene.add(env.group);
 
-      props = buildProps(mats, env.slotPositions);
+      props = buildProps(mats, env.slotPositions, catalog);
       scene.add(props.group);
 
-      santa = buildSanta(mats);
+      santa = buildSanta(mats, catalog);
       scene.add(santa.root);
 
-      hands = buildPlayerHands(mats);
+      hands = buildPlayerHands(mats, catalog);
       hands.root.position.copy(baseCamPos);
       scene.add(hands.root);
 
@@ -117,7 +132,7 @@ export const createScene: CreateScene = (): SceneAPI => {
       composer.addPass(fxPass);
       composer.addPass(new OutputPass());
 
-      animator = new SceneAnimator(santa, hands, props, camera, fxPass.uniforms);
+      animator = new SceneAnimator(santa, hands, props, camera, fxPass.uniforms, catalog);
       interaction = new SceneInteraction(
         canvas,
         camera,
@@ -129,8 +144,16 @@ export const createScene: CreateScene = (): SceneAPI => {
       scene.add(interaction.group);
       for (const cb of pendingItemCbs) interaction.onItemClick(cb);
       for (const cb of pendingTargetCbs) interaction.onTargetClick(cb);
+      for (const cb of pendingHoverCbs) interaction.onItemHover(cb);
       pendingItemCbs.length = 0;
       pendingTargetCbs.length = 0;
+      pendingHoverCbs.length = 0;
+
+      if (pendingTableState) {
+        const queued = pendingTableState;
+        pendingTableState = null;
+        api.setTable(queued);
+      }
 
       const handleResize = () => {
         if (!renderer || !camera || !composer || !bloomPass) return;
@@ -143,6 +166,7 @@ export const createScene: CreateScene = (): SceneAPI => {
         composer.setSize(w, h);
         bloomPass.resolution.set(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2)));
         camera.aspect = w / h;
+        camera.fov = computeBaseFov(camera.aspect);
         camera.updateProjectionMatrix();
       };
 
@@ -186,7 +210,7 @@ export const createScene: CreateScene = (): SceneAPI => {
         lookQuat.setFromEuler(lookEuler);
         camera.quaternion.multiply(lookQuat);
 
-        const targetFov = 54 + animator.cameraOffsets.fovOffset;
+        const targetFov = computeBaseFov(camera.aspect) + animator.cameraOffsets.fovOffset;
         if (Math.abs(camera.fov - targetFov) > 0.01) {
           camera.fov = targetFov;
           camera.updateProjectionMatrix();
@@ -202,17 +226,21 @@ export const createScene: CreateScene = (): SceneAPI => {
         fxPass.uniforms.uTime.value = elapsed;
         fxPass.uniforms.uReducedMotion.value = reducedMotion ? 1 : 0;
 
+        renderer.info.reset();
         composer.render();
       };
       tick();
     },
 
     setTable(state: TableState): void {
-      if (!props || !santa || !hands) return;
+      if (!props || !santa || !hands) {
+        pendingTableState = state;
+        return;
+      }
       props.syncItems(state.playerItems, state.santaItems);
       props.updateSlate(state.remaining, state.remainingRocks);
-      santa.setBumps(state.santaBumps);
-      hands.setBumps(state.playerBumps);
+      santa.queueBumps(state.santaBumps);
+      hands.queueBumps(state.playerBumps);
       interaction?.syncOccupancy(state.playerItems, state.santaItems);
       animator?.clearKoStates(state.santaBumps < 4, state.playerBumps < 4);
     },
@@ -235,6 +263,11 @@ export const createScene: CreateScene = (): SceneAPI => {
     onTargetClick(cb): void {
       if (interaction) interaction.onTargetClick(cb);
       else pendingTargetCbs.push(cb);
+    },
+
+    onItemHover(cb): void {
+      if (interaction) interaction.onItemHover(cb);
+      else pendingHoverCbs.push(cb);
     },
 
     setReducedMotion(on: boolean): void {

@@ -245,3 +245,118 @@ export const ScreenFxVignetteShader = {
     }
   `,
 };
+
+/**
+ * Injects cool moonlight Fresnel rim-lighting and optional snow-sparkle glints
+ * into a MeshToonMaterial via onBeforeCompile.
+ */
+export function injectToonRimAndSparkle(
+  mat: THREE.MeshToonMaterial,
+  opts: { rimColor?: THREE.ColorRepresentation; rimStrength?: number; sparkle?: number } = {},
+): THREE.ShaderMaterial | null {
+  const rimCol = new THREE.Color(opts.rimColor ?? 0x8cb8ff);
+  const rimStrength = opts.rimStrength ?? 0.28;
+  const sparkle = opts.sparkle ?? 0.0;
+  let shaderRef: THREE.ShaderMaterial | null = null;
+
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uRimColor = { value: rimCol };
+    shader.uniforms.uRimStrength = { value: rimStrength };
+    shader.uniforms.uHoverGlow = { value: 0 };
+    shader.uniforms.uSparkle = { value: sparkle };
+    shader.uniforms.uTime = { value: 0 };
+    mat.userData.rimShader = shader;
+    shaderRef = shader as unknown as THREE.ShaderMaterial;
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         varying vec3 vCustomWorldPos;`,
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+         vCustomWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         uniform vec3 uRimColor;
+         uniform float uRimStrength;
+         uniform float uHoverGlow;
+         uniform float uSparkle;
+         uniform float uTime;
+         varying vec3 vCustomWorldPos;
+         float snowHash(vec3 p) {
+           p = fract(p * 0.3183099 + 0.1);
+           p *= 17.0;
+           return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+         }`,
+      )
+      .replace(
+        '#include <dithering_fragment>',
+        `vec3 viewDirCustom = normalize(vViewPosition);
+         float ndotv = max(0.0, dot(viewDirCustom, normalize(normal)));
+         float rimFactor = pow(1.0 - ndotv, 3.0);
+         gl_FragColor.rgb += uRimColor * rimFactor * uRimStrength;
+         if (uHoverGlow > 0.01) {
+           float hoverRim = pow(1.0 - ndotv, 2.0);
+           gl_FragColor.rgb += vec3(1.0, 0.85, 0.42) * hoverRim * uHoverGlow * 0.95;
+         }
+         if (uSparkle > 0.01) {
+           vec3 cell = floor(vCustomWorldPos * 22.0);
+           float rnd = snowHash(cell);
+           if (rnd > 0.92) {
+             float glint = pow(max(0.0, sin(uTime * 3.2 + rnd * 45.0)), 8.0);
+             gl_FragColor.rgb += vec3(0.9, 0.96, 1.0) * glint * uSparkle;
+           }
+         }
+         #include <dithering_fragment>`,
+      );
+  };
+  return shaderRef;
+}
+
+/**
+ * Custom GLSL heat-haze plume ShaderMaterial for Hair Dryer jet & snow melt.
+ */
+export function createHeatHazeMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uIntensity: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      uniform float uTime;
+      uniform float uIntensity;
+      void main() {
+        vUv = uv;
+        vec3 p = position;
+        float shimmer = sin(p.y * 18.0 - uTime * 22.0) * 0.018 * uv.y * uIntensity;
+        p.x += shimmer;
+        p.z += cos(p.y * 16.0 - uTime * 19.0) * 0.018 * uv.y * uIntensity;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv;
+      uniform float uTime;
+      uniform float uIntensity;
+      void main() {
+        float bands = 0.5 + 0.5 * sin(vUv.y * 26.0 - uTime * 24.0);
+        float fade = (1.0 - vUv.y) * smoothstep(0.0, 0.15, vUv.y);
+        float alpha = fade * (0.28 + 0.42 * bands) * uIntensity;
+        vec3 col = mix(vec3(1.0, 0.62, 0.24), vec3(1.0, 0.92, 0.72), bands);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
+}
