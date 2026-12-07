@@ -28,6 +28,12 @@ export interface SceneAPI {
   onTargetClick(cb: (target: Side) => void): void;
   /** Optional (added Rev 2): hovered item slot with its screen position in CSS px, or null when hover ends. */
   onItemHover?(cb: (side: Side, slot: number, screen: { x: number; y: number } | null) => void): void;
+  /**
+   * Optional (added Rev 3): animation-timed audio cues. The scene calls cb at the exact frame a sound belongs to
+   * (e.g. 'cannon.fire', 'impact.rock', 'item.musicbox.wind'), and with 'loopStart:<LoopId>' / 'loopStop:<LoopId>'
+   * when a loop starts/stops. Cue names are owned by the scene (exported list in scene/cues.ts).
+   */
+  onCue?(cb: (cue: string, opts?: ClipOpts) => void): void;
   setReducedMotion(on: boolean): void;
   dispose(): void;
 }
