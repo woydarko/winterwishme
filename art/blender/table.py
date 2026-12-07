@@ -17,6 +17,7 @@ from common import (
     make_material,
     parse_out_arg,
     reset_scene,
+    swept_tube,
     unify_vertex_colored_mesh,
 )
 
@@ -112,19 +113,36 @@ def build_table():
                     fill_vertex_color(pin, PALETTE["gold"])
                     iron_parts.append(pin)
 
-    # Crisp faceted low-poly snow pillows clinging along table edges & bench corners
+    # Continuous lumpy snow drift draped along each table end (one swept roll, no bead gaps) + icicles
     snow_parts = []
-    for side_x in (-1.05, 1.05):
-        for k in range(5):
-            yy = -0.88 + k * 0.44
-            r = 0.115 + (k % 2) * 0.025
-            main_s = faceted_ellipsoid(f"SnowEdge_{side_x}_{k}", r, (1.15, 1.45, 0.48), (side_x, yy, 0.790), mat_snow, subdivisions=2, noise_amp=0.10, seed=30 + k + (10 if side_x > 0 else 0))
-            sub_s = faceted_ellipsoid(f"SnowEdgeSub_{side_x}_{k}", r * 0.72, (1.1, 1.2, 0.52), (side_x * 0.94, yy + 0.09, 0.786), mat_snow, subdivisions=1, noise_amp=0.08, seed=70 + k)
-            snow_parts.extend([main_s, sub_s])
+    for side_x in (-1.0, 1.0):
+        pts, rads = [], []
+        for k in range(9):
+            yy = -1.02 + k * 0.255
+            pts.append((side_x * (1.02 + 0.02 * math.sin(k * 1.7)), yy, 0.79))
+            rads.append(0.075 + 0.028 * ((k * 5) % 3) / 2.0)
+        drift = swept_tube(f"SnowDrift_{side_x}", pts, rads, mat_snow, sides=8, subdiv_per_seg=2, aspect_xy=(1.55, 0.55))
+        snow_parts.append(drift)
+        for k in range(7):
+            yy = -0.90 + k * 0.30 + 0.05 * math.sin(k * 2.3)
+            length = 0.05 + 0.035 * ((k * 3) % 4) / 3.0
+            ice = faceted_prism(f"Icicle_{side_x}_{k}", 5, 0.016, 0.002, length, (side_x * 1.105, yy, 0.716 - length * 0.5), mat_snow, bevel_w=0.0)
+            fill_vertex_color(ice, PALETTE["ice"])
+            snow_parts.append(ice)
     for bx in (-0.92, 0.92):
         for by in (-1.55, 1.55):
             sb = faceted_ellipsoid(f"BenchSnow_{bx}_{by}", 0.125, (1.25, 1.15, 0.46), (bx, by, 0.446), mat_snow, subdivisions=2, noise_amp=0.10, seed=120 + int(bx * 10 + by * 10))
             snow_parts.append(sb)
+
+    # Diagonal braces from the centre beam up to each apron (classic picnic-table bracing)
+    for sx in (-1.0, 1.0):
+        brace = faceted_box(f"Brace_{sx}", 0.07, 0.07, 0.62, (sx * 0.56, 0.0, 0.50), mat_dark_wood, rot=(0.0, -sx * 0.95, 0.0), bevel_w=0.008)
+        frame_parts.append(brace)
+    # Carriage bolts where legs meet aprons and stringers
+    for sx in (-0.84, 0.84):
+        for by, bz in ((-0.18, 0.66), (0.18, 0.66), (-0.62, 0.34), (0.62, 0.34)):
+            bolt = faceted_prism(f"LegBolt_{sx}_{by}", 6, 0.017, 0.015, 0.012, (sx + (0.054 if sx > 0 else -0.054), by, bz), mat_iron, rot=(0.0, math.pi / 2, 0.0), bevel_w=0.002)
+            iron_parts.append(bolt)
 
     wood_joined = join_objects("TablePlanks", wood_parts, mat=mat_wood)
     bake_vertical_gradient(wood_joined, (0.30, 0.17, 0.09, 1.0), (0.54, 0.34, 0.20, 1.0))
@@ -134,8 +152,10 @@ def build_table():
 
     felts_joined = join_objects("TrayFelts", felt_parts, mat=mat_felt)
     bolts_joined = join_objects("TableBolts", iron_parts, mat=mat_iron)
+    for sp in snow_parts:
+        if "Col" not in sp.data.color_attributes:
+            bake_vertical_gradient(sp, PALETTE["snow_shadow"], PALETTE["snow"])
     snow_joined = join_objects("TableSnowDrifts", snow_parts, mat=mat_snow)
-    bake_vertical_gradient(snow_joined, PALETTE["snow_shadow"], PALETTE["snow"])
 
     unify_vertex_colored_mesh("TableMesh", [wood_joined, frame_joined, felts_joined, bolts_joined, snow_joined], mat_name="TableToonVertex", roughness=0.78)
 
