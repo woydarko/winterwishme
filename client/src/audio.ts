@@ -1,6 +1,10 @@
 // Game audio: ElevenLabs-generated files in public/audio (see AUDIO_SOURCES.md) played on Web Audio buses.
-// A tiny synth stands in for any one-shot whose file fails to load.
-import type { GameEvent, ItemId } from './game/types';
+// Game SFX are triggered only by the scene's animation cues (scene/cues.ts via scene.onCue), so they land on the
+// frame the animation moves, in practice and on-chain alike. Outside the scene: UI sounds, the music bus
+// (menu / match BGM via handle()) and the error blip. A tiny synth stands in for a one-shot whose file fails to load.
+import type { GameEvent } from './game/types';
+import type { LoopId } from './scene/types';
+import type { Cue, LoopCue } from './scene/cues';
 
 export const SFX = [
   'ui_click', 'ui_hover', 'panel_open', 'panel_close', 'cannon_fire', 'stand_spin', 'whoosh', 'snow_hit', 'rock_bonk',
@@ -9,7 +13,7 @@ export const SFX = [
   'item_mitten', 'peek_reveal', 'zzz_chime', 'round_bell', 'funded_chime', 'error_blip', 'victory', 'defeat',
 ] as const;
 export type Sfx = (typeof SFX)[number];
-export const LOOPS = ['fuse_loop', 'dryer_loop', 'santa_snore_loop'] as const;
+export const LOOPS = ['fuse_loop', 'dryer_loop', 'santa_snore_loop', 'musicbox_lullaby'] as const;
 export type Loop = (typeof LOOPS)[number];
 export const MUSIC = ['menu_theme', 'match_bgm', 'suspense_loop'] as const;
 export type Music = Exclude<(typeof MUSIC)[number], 'suspense_loop'>;
@@ -19,58 +23,89 @@ type Name = Sfx | Loop | (typeof MUSIC)[number];
 const IN_MUSIC_DIR: Name[] = [...MUSIC, 'victory', 'defeat'];
 export const audioPath = (n: Name) => `${IN_MUSIC_DIR.includes(n) ? 'music' : 'sfx'}/${n}`;
 
-export const ITEM_SFX: Record<Exclude<ItemId, 0>, Sfx | Loop> = {
-  1: 'item_goggles', 2: 'item_compress', 3: 'item_carrot', 4: 'dryer_loop', 5: 'item_musicbox', 6: 'item_mitten',
+/** One playback: from `at` s into the file, for `dur` s, `delay` s from now; loop = whole file or [start, end] s. */
+export interface Spec { n: Name; at?: number; dur?: number; gain?: number; delay?: number; loop?: true | [number, number] }
+
+/** One-shot cue -> sound. null = covered by another cue's sound (kept explicit so every cue is mapped). */
+export const CUE_SFX: Record<Cue, Spec | null> = {
+  'stand.spinStart': { n: 'stand_spin', at: 0.15, dur: 0.7 },
+  'stand.spinStop': { n: 'ui_click', gain: 0.8 }, // wooden clunk as the stand settles on its target
+  'cannon.fire': { n: 'cannon_fire' },
+  'cannon.recoil': null, // inside cannon_fire's thump
+  'cannon.fuseLight': null, // the fuse channel starts on loopStart:B02_fuse
+  'snowball.whoosh': { n: 'whoosh' },
+  'impact.rock': { n: 'rock_bonk' },
+  'impact.snow': { n: 'snow_hit' },
+  'bump.pop': { n: 'bump_boing' },
+  'player.hurt': { n: 'player_hurt' },
+  'player.ko': null, // ends loops + music; the thud is ko.thud
+  'santa.oof': { n: 'santa_oof' },
+  'santa.laugh': { n: 'santa_laugh' },
+  'santa.chuckle': { n: 'santa_chuckle' },
+  'santa.hiccup': { n: 'santa_hiccup', gain: 0.7 },
+  'santa.ko': null, // ends loops + music
+  'ko.thud': { n: 'ko_thud' },
+  'round.bell': { n: 'round_bell' },
+  'reload.rattle': { n: 'reload_rattle' },
+  'eject.pop': { n: 'whoosh', gain: 0.8 },
+  'eject.reveal': { n: 'peek_reveal', gain: 0.6 },
+  'melt.sizzle': { n: 'melt_sizzle' },
+  'goggles.reveal': { n: 'peek_reveal' },
+  'jingle.victory': { n: 'victory' },
+  'jingle.defeat': { n: 'defeat' },
+  'item.goggles.on': { n: 'item_goggles' },
+  'item.goggles.fog': null, // item_goggles ends in the fogging hiss
+  'item.compress.press': { n: 'item_compress' },
+  'item.compress.hiss': null, // item_compress ends in the icy hiss
+  'item.carrot.bite': { n: 'item_carrot' },
+  'item.carrot.sparkle': { n: 'peek_reveal', gain: 0.6 },
+  'item.dryer.start': null, // holds the dryer channel
+  'item.dryer.melt': { n: 'melt_sizzle', gain: 0.8 },
+  'item.dryer.stop': null, // releases the dryer channel
+  'item.musicbox.wind': { n: 'item_musicbox', at: 0, dur: 0.85 }, // the crank clicks are the head of this file
+  'item.musicbox.lidOpen': { n: 'ui_hover', gain: 0.7 },
+  'item.musicbox.lullabyStart': null, // holds the lullaby channel
+  'item.musicbox.lullabyStop': null, // releases it
+  'item.mitten.pull': { n: 'item_mitten', at: 0, dur: 0.3, gain: 0.7 },
+  'item.mitten.pack': { n: 'item_mitten' },
+  'item.mitten.throw': { n: 'whoosh', gain: 0.7 },
+  'item.mitten.slam': { n: 'snow_hit' },
 };
 
-/** Seconds after the event at which a sound starts, so a shot reads as fire -> flight -> impact -> reaction. */
-const AT: Partial<Record<Sfx | Loop, number>> = {
-  whoosh: 0.1, snow_hit: 0.35, rock_bonk: 0.35, bump_boing: 0.6, santa_oof: 0.45, player_hurt: 0.45,
-  santa_chuckle: 1.1, santa_hiccup: 0.9, santa_snore_loop: 1.8, ko_thud: 0.3, santa_laugh: 0.7, victory: 1.2, defeat: 1.2,
+/** Sustained sounds. Each plays while at least one holder (a scene loop or an item beat) keeps it on. */
+export const CHANNELS = {
+  fuse: [{ n: 'fuse_loop', loop: true }],
+  dryer: [{ n: 'dryer_loop', loop: true }],
+  spin: [{ n: 'stand_spin', loop: [0.35, 1.6] }], // the whirring middle of the spin, without its start/stop
+  think: [{ n: 'santa_think' }],
+  sleep: [{ n: 'santa_yawn' }, { n: 'santa_snore_loop', loop: true, delay: 2 }],
+  dream: [{ n: 'zzz_chime' }],
+  lullaby: [{ n: 'musicbox_lullaby', loop: true }],
+} satisfies Record<string, Spec[]>;
+export type Channel = keyof typeof CHANNELS;
+export const LOOP_CHANNEL: Partial<Record<LoopId, Channel>> = {
+  A02_santaThinking: 'think', A06_santaAsleep: 'sleep', B01b_wildSpin: 'spin', B02_fuse: 'fuse',
+  C08_hairDryer: 'dryer', D03_playerAsleep: 'dream',
+};
+/** The director's suspense loops: the drum-roll layer plays while any of them runs. */
+export const SUSPENSE_LOOPS: LoopId[] = ['A02_santaThinking', 'B01b_wildSpin', 'B02_fuse', 'C07_gogglesFog', 'C08_hairDryer'];
+const ITEM_HOLD: Partial<Record<Cue, [Channel, boolean]>> = {
+  'item.dryer.start': ['dryer', true], 'item.dryer.stop': ['dryer', false],
+  'item.musicbox.lullabyStart': ['lullaby', true], 'item.musicbox.lullabyStop': ['lullaby', false],
 };
 
-export interface Cues { play?: Sfx[]; loop?: Loop; stop?: Loop[]; music?: Music | null; suspense?: boolean }
-const SHOT_LOOPS: Loop[] = ['fuse_loop', 'dryer_loop'];
+export interface CueAction { play?: Spec; channel?: Channel; on?: boolean; suspense?: boolean; end?: boolean }
 
-/** GameEvent -> what to play. Pure, so it is testable without an AudioContext. */
-export function cuesFor(e: GameEvent): Cues {
-  switch (e.type) {
-    case 'state': return e.view.phase === 'AWAIT_PLAYER' || e.view.phase === 'PENDING_REVEAL' ? { music: 'match_bgm' } : {};
-    case 'roundLoaded': return { music: 'match_bgm', play: ['round_bell', 'reload_rattle'] };
-    case 'waiting':
-      if (e.kind === 'setup') return {};
-      if (e.kind === 'eject') return { loop: 'dryer_loop', suspense: true };
-      if (e.kind === 'goggles') return { suspense: true };
-      if (e.kind === 'santa') return { loop: 'fuse_loop', suspense: true, stop: ['santa_snore_loop'], play: e.secretAim ? ['santa_think', 'stand_spin'] : ['santa_think'] };
-      return e.secretAim ? { loop: 'fuse_loop', suspense: true, play: ['stand_spin'] } : { loop: 'fuse_loop', suspense: true };
-    case 'aim': return { play: ['stand_spin'] };
-    case 'reveal': {
-      const calm = { stop: e.shooter === 'santa' ? [...SHOT_LOOPS, 'santa_snore_loop' as const] : SHOT_LOOPS, suspense: false };
-      if (e.kind === 'eject') return { ...calm, play: ['melt_sizzle'] };
-      const play: Sfx[] = ['cannon_fire', 'whoosh'];
-      if (e.isRock) {
-        play.push('rock_bonk', 'bump_boing', e.target === 'santa' ? 'santa_oof' : 'player_hurt');
-        if (e.shooter === 'santa' && e.target === 'player') play.push('santa_chuckle');
-      } else {
-        play.push('snow_hit');
-        if (e.shooter === 'santa' && e.target === 'santa') play.push('santa_hiccup');
-      }
-      return { ...calm, play };
-    }
-    case 'itemUsed': {
-      if (e.item === 0) return {};
-      const s = ITEM_SFX[e.item];
-      return s === 'dryer_loop' ? { loop: s } : { play: [s as Sfx] };
-    }
-    case 'peek': return { play: ['peek_reveal'] };
-    case 'asleep': return e.side === 'santa' ? { play: ['santa_yawn'], loop: 'santa_snore_loop' } : { play: ['zzz_chime'] };
-    case 'gameOver': return {
-      stop: [...LOOPS], suspense: false, music: null,
-      play: e.playerWon ? ['santa_oof', 'ko_thud', 'victory'] : ['ko_thud', 'santa_laugh', 'defeat'],
-    };
-    case 'error': return { stop: SHOT_LOOPS, suspense: false, play: ['error_blip'] };
-    default: return {};
+/** Scene cue -> what the mixer does. Pure, so it is testable without an AudioContext. */
+export function actionFor(cue: Cue | LoopCue | string): CueAction {
+  const m = /^loop(Start|Stop):(.+)$/.exec(cue);
+  if (m) {
+    const id = m[2] as LoopId, on = m[1] === 'Start';
+    return { channel: LOOP_CHANNEL[id], on, suspense: SUSPENSE_LOOPS.includes(id) ? on : undefined };
   }
+  const hold = ITEM_HOLD[cue as Cue];
+  if (hold) return { channel: hold[0], on: hold[1] };
+  return { play: CUE_SFX[cue as Cue] ?? undefined, end: cue === 'santa.ko' || cue === 'player.ko' };
 }
 
 const VOL = { master: 0.8, music: 0.45, duck: 0.3, sfx: 1 };
@@ -81,8 +116,8 @@ export function createAudio(base = `${import.meta.env.BASE_URL}audio/`) {
   let muted = false;
   let wantMusic: Music | null = null;
   let playing: { name: Music; stop(): void } | null = null;
-  let suspenseOn = false, suspenseStarted = false;
-  const loops = new Map<Loop, () => void>();
+  let suspenseOn = false, suspenseStarted = false, suspenseHolders = 0;
+  const held = new Map<Channel, { count: number; stops: (() => void)[] }>();
 
   // Preload on the title screen: fetch every file now, decode once the context exists (first gesture).
   const ext = typeof Audio !== 'undefined' && new Audio().canPlayType('audio/ogg; codecs=opus') ? 'ogg' : 'mp3';
@@ -122,36 +157,67 @@ export function createAudio(base = `${import.meta.env.BASE_URL}audio/`) {
     void ctx.resume();
   }
 
-  /** Starts a buffer (looped or not) on a bus; the returned stop() fades it out, even if it has not started yet. */
-  function start(n: Name, bus: AudioNode, loop: boolean, delay = 0, fadeIn = 0, onMissing?: () => void) {
+  /** Starts a buffer on a bus; the returned stop() fades it out, even if it has not started yet. */
+  function start(s: Spec, bus: AudioNode, fadeIn = 0, onMissing?: () => void) {
     const c = ctx!;
+    const { at = 0, dur, gain = 1, loop } = s;
     const g = c.createGain();
+    g.gain.value = gain;
     g.connect(bus);
     let src: AudioBufferSourceNode | null = null, stopped = false;
-    const at = c.currentTime + delay;
-    void buffer(n).then((b) => {
+    const t0 = c.currentTime + (s.delay ?? 0);
+    void buffer(s.n).then((b) => {
       if (stopped) return;
       if (!b) return onMissing?.();
       src = c.createBufferSource();
       src.buffer = b;
-      src.loop = loop;
+      src.loop = !!loop;
+      if (Array.isArray(loop)) [src.loopStart, src.loopEnd] = loop;
       src.connect(g);
-      const t = Math.max(at, c.currentTime);
-      if (fadeIn) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + fadeIn); }
-      src.start(t);
+      const t = Math.max(t0, c.currentTime);
+      if (fadeIn) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + fadeIn); }
+      if (dur) g.gain.setTargetAtTime(0, t + dur - 0.08, 0.03); // soft end for a cut-out segment
+      src.start(t, Array.isArray(loop) ? loop[0] : at, loop ? undefined : dur);
     });
     return () => {
       stopped = true;
       if (!src) return;
       g.gain.cancelScheduledValues(c.currentTime);
-      g.gain.setTargetAtTime(0, c.currentTime, 0.15);
-      src.stop(c.currentTime + 0.8);
+      g.gain.setTargetAtTime(0, c.currentTime, 0.06);
+      src.stop(c.currentTime + 0.4);
     };
   }
 
-  function play(n: Sfx) {
-    if (!ctx) return;
-    start(n, sfxBus, false, AT[n] ?? 0, 0, () => synth(n, AT[n] ?? 0));
+  function playSpec(s: Spec) {
+    if (ctx) start(s, sfxBus, 0, () => synth(s.n as Sfx, s.delay ?? 0));
+  }
+  /** UI sounds (clicks, panels, funded chime); game SFX come only from cue(). */
+  const play = (n: Sfx) => playSpec({ n });
+
+  function hold(ch: Channel, on: boolean) {
+    const h = held.get(ch) ?? { count: 0, stops: [] };
+    held.set(ch, h);
+    if (on && h.count++ === 0 && ctx) h.stops = CHANNELS[ch].map((s: Spec) => start(s, sfxBus, 0.05));
+    if (!on && h.count > 0 && --h.count === 0) { h.stops.forEach((f) => f()); h.stops = []; }
+  }
+
+  /** Stops every sustained sound and the drum roll (game over, quit, new match). */
+  function stopLoops() {
+    for (const h of held.values()) { h.stops.forEach((f) => f()); h.stops = []; h.count = 0; }
+    suspenseHolders = 0;
+    setSuspense(false);
+  }
+
+  /** Animation cue from the scene (SceneAPI.onCue): the only trigger for game SFX. */
+  function cue(name: string) {
+    const a = actionFor(name);
+    if (a.end) { stopLoops(); music(null); }
+    if (a.channel) hold(a.channel, !!a.on);
+    if (a.suspense !== undefined) {
+      suspenseHolders = Math.max(0, suspenseHolders + (a.suspense ? 1 : -1));
+      setSuspense(suspenseHolders > 0);
+    }
+    if (a.play) playSpec(a.play);
   }
 
   /** Switches the background track with a short crossfade; null stops it. Remembered until unlock. */
@@ -160,14 +226,14 @@ export function createAudio(base = `${import.meta.env.BASE_URL}audio/`) {
     wantMusic = n;
     if (!ctx) return;
     playing?.stop();
-    playing = n ? { name: n, stop: start(n, duck, true, 0, 1.5) } : null;
+    playing = n ? { name: n, stop: start({ n, loop: true }, duck, 1.5) } : null;
   }
 
-  /** Drum roll layer for reveals; it ducks the background music while it plays. */
+  /** Drum roll layer while the director's suspense loops run; it ducks the background music. */
   function setSuspense(on: boolean) {
     if (!ctx || on === suspenseOn) return;
     suspenseOn = on;
-    if (on && !suspenseStarted) { suspenseStarted = true; start('suspense_loop', suspense, true); }
+    if (on && !suspenseStarted) { suspenseStarted = true; start({ n: 'suspense_loop', loop: true }, suspense); }
     const t = ctx.currentTime;
     suspense.gain.setTargetAtTime(on ? 1 : 0, t, on ? 0.4 : 0.15);
     duck.gain.setTargetAtTime(on ? VOL.duck : 1, t, 0.3);
@@ -200,21 +266,19 @@ export function createAudio(base = `${import.meta.env.BASE_URL}audio/`) {
   };
   const synth = (n: Sfx, d: number) => (SYNTH[n] ?? ((t: number) => tone('triangle', 880, 1320, 0.08, 0.1, t)))(d);
 
+  /** Backend events drive only the music bus and the error blip; game SFX follow the animation (cue). */
   function handle(e: GameEvent) {
-    const c = cuesFor(e);
-    if (c.music !== undefined) music(c.music);
-    if (!ctx) return;
-    c.stop?.forEach((l) => { loops.get(l)?.(); loops.delete(l); });
-    if (c.loop && !loops.has(c.loop)) loops.set(c.loop, start(c.loop, sfxBus, true, AT[c.loop] ?? 0, 0.2));
-    if (c.suspense !== undefined) setSuspense(c.suspense);
-    c.play?.forEach(play);
+    if (e.type === 'state' && (e.view.phase === 'AWAIT_PLAYER' || e.view.phase === 'PENDING_REVEAL')) music('match_bgm');
+    if (e.type === 'error') play('error_blip');
   }
 
   return {
     unlock,
     handle,
+    cue,
     play,
     music,
+    stopLoops,
     setMuted(on: boolean) {
       muted = on;
       if (ctx) master.gain.setTargetAtTime(on ? 0 : VOL.master, ctx.currentTime, 0.05);

@@ -6,6 +6,7 @@ import type { PropsRig } from './props';
 import { lerpAngle, Spring } from './spring';
 import { TABLE_LAYOUT, type LoadedAssetCatalog } from './assetCatalog';
 import { aimHeatHaze, getItemUseDuration, ItemChoreographyRunner, type ItemChoreographyState } from './itemChoreography';
+import { clipBeats, isStopCue } from './cues';
 
 interface ActiveLoop {
   uid: number;
@@ -31,6 +32,8 @@ interface ActiveClip {
   burstFired: boolean;
   extraTriggered: boolean;
   choreo?: ItemChoreographyState;
+  /** Audio cue beats in seconds from clip start, emitted from update() on the frame they are reached. */
+  beats: { at: number; cue: string; fired: boolean }[];
 }
 
 const CLIP_DURATIONS: Record<ClipId, number> = {
@@ -79,6 +82,9 @@ export class SceneAnimator {
   private santaKoHeld = false;
   private playerKoHeld = false;
   private idleTime = 0;
+  private idleHiccupCycle = -1;
+  /** Set by the scene: receives animation-timed audio cues (scene/cues.ts). */
+  onCue: (cue: string, opts?: ClipOpts) => void = () => {};
 
   // AnimationMixer for keyframed belly-laugh & cannon recoil tracks
   private readonly cannonMixer: THREE.AnimationMixer;
@@ -251,6 +257,7 @@ export class SceneAnimator {
         burstFired: false,
         extraTriggered: false,
         choreo,
+        beats: clipBeats(clip, opts).map(([f, cue]) => ({ at: f * duration, cue, fired: false })),
       };
       // Guarantee clip promises resolve even in hidden tabs or very low fps (nominal + 250ms)
       entry.timeoutId = setTimeout(() => {
@@ -278,6 +285,8 @@ export class SceneAnimator {
       stopTimer: 0,
     };
     this.loops.push(entry);
+    this.onCue(`loopStart:${id}`, opts);
+    if (id === 'B02_fuse') this.onCue('cannon.fuseLight', opts);
     if (id === 'A02_santaThinking') {
       this.santa.playAction('Thinking', { loop: true, fadeSec: 0.22 });
     } else if (id === 'A06_santaAsleep') {
@@ -289,6 +298,7 @@ export class SceneAnimator {
       if (stopped) return;
       stopped = true;
       entry.stopping = true;
+      this.onCue(`loopStop:${id}`, opts);
       if (id === 'A02_santaThinking') this.santa.stopAction('Thinking', 0.22);
       else if (id === 'A06_santaAsleep') this.santa.stopAction('Doze', 0.22);
     };
@@ -359,6 +369,12 @@ export class SceneAnimator {
     for (let i = this.clips.length - 1; i >= 0; i--) {
       const c = this.clips[i];
       c.elapsed += dt;
+      for (const b of c.beats) {
+        if (!b.fired && c.elapsed >= b.at) {
+          b.fired = true;
+          this.onCue(b.cue, this.cueOpts(c));
+        }
+      }
       const t = Math.min(1, c.elapsed / c.duration);
       this.applyClip(c, t, dt, reducedMotion);
       if (c.elapsed >= c.duration) {
@@ -465,6 +481,11 @@ export class SceneAnimator {
       } else if (!reducedMotion && sipCycle > 2.4 && sipCycle < 2.46 && this.clips.length === 0 && this.loops.length <= 1) {
         this.santa.playAction('Hiccup', { loop: false, fadeSec: 0.12 });
         this.santa.impulseSecondary(0.32, 0.26, 0.30);
+        const cycle = Math.floor(elapsed / 7.5);
+        if (cycle !== this.idleHiccupCycle) {
+          this.idleHiccupCycle = cycle;
+          this.onCue('santa.hiccup');
+        }
       } else if (sipCycle > 3.6 && sipCycle < 3.66 && this.clips.length === 0 && this.loops.length <= 1) {
         this.santa.playAction('Idle', { loop: true, fadeSec: 0.3 });
       }
@@ -485,6 +506,11 @@ export class SceneAnimator {
       this.santa.rightArm.rotation.y += 0.28 * sip * w;
       this.santa.head.rotation.x -= 0.12 * sip * w;
     } else if (!reducedMotion && sipCycle > 2.2 && sipCycle < 2.55) {
+      const cycle = Math.floor(elapsed / 6.5);
+      if (cycle !== this.idleHiccupCycle) {
+        this.idleHiccupCycle = cycle;
+        this.onCue('santa.hiccup');
+      }
       const hic = Math.sin(((sipCycle - 2.2) / 0.35) * Math.PI);
       this.santa.torso.rotation.x -= 0.1 * hic * w;
       this.santa.head.rotation.x -= 0.14 * hic * w;
@@ -904,6 +930,14 @@ export class SceneAnimator {
           c.extraTriggered = true;
           this.hands.commitPendingBumps();
         }
+        if (t >= 0.5 && !c.burstFired) { // Santa chuckles at the bonk
+          c.burstFired = true;
+          if (this.getLoopWeight('A06_santaAsleep') < 0.01) {
+            this.santa.playAction('Laugh', { loop: false, fadeSec: 0.12 });
+            this.santa.impulseSecondary(0.2, 0.15, 0.15);
+            this.onCue('santa.chuckle');
+          }
+        }
         this.hands.dizzyStars.visible = true;
         if (!reducedMotion) {
           this.cameraOffsets.posOffset.set(
@@ -945,10 +979,21 @@ export class SceneAnimator {
     }
   }
 
+  private cueOpts(c: ActiveClip): ClipOpts {
+    return c.choreo ? { ...c.opts, side: c.choreo.side, item: c.choreo.item } : c.opts;
+  }
+
   private finishClip(c: ActiveClip): void {
     if (c.timeoutId !== null) {
       clearTimeout(c.timeoutId);
       c.timeoutId = null;
+    }
+    // A clip cut short (timeout at very low fps) still ends its sustained sounds
+    for (const b of c.beats) {
+      if (!b.fired && isStopCue(b.cue)) {
+        b.fired = true;
+        this.onCue(b.cue, this.cueOpts(c));
+      }
     }
     if (c.choreo) {
       this.choreoRunner.finish();

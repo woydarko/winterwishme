@@ -55,6 +55,7 @@ export const createScene: CreateScene = (): SceneAPI => {
   let pendingTableState: TableState | null = null;
   const pendingItemCbs: Array<(side: 'player' | 'santa', slot: number) => void> = [];
   const pendingTargetCbs: Array<(target: 'player' | 'santa') => void> = [];
+  const cueCbs: Array<(cue: string, opts?: ClipOpts) => void> = [];
   const pendingHoverCbs: Array<(side: 'player' | 'santa', slot: number, screen: { x: number; y: number } | null) => void> = [];
   const lookEuler = new THREE.Euler(0, 0, 0, 'YXZ');
   const lookQuat = new THREE.Quaternion();
@@ -133,6 +134,9 @@ export const createScene: CreateScene = (): SceneAPI => {
       composer.addPass(new OutputPass());
 
       animator = new SceneAnimator(santa, hands, props, camera, fxPass.uniforms, catalog);
+      animator.onCue = (cue, opts) => {
+        for (const cb of cueCbs) cb(cue, opts);
+      };
       interaction = new SceneInteraction(
         canvas,
         camera,
@@ -268,6 +272,10 @@ export const createScene: CreateScene = (): SceneAPI => {
     onItemHover(cb): void {
       if (interaction) interaction.onItemHover(cb);
       else pendingHoverCbs.push(cb);
+    },
+
+    onCue(cb): void {
+      cueCbs.push(cb);
     },
 
     setReducedMotion(on: boolean): void {

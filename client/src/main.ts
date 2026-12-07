@@ -42,6 +42,19 @@ new MutationObserver((ms) => ms.forEach((m) => {
   if ([...m.removedNodes].some((n) => (n as Element).classList?.contains('panel'))) audio.play('panel_close');
 })).observe(root, { childList: true });
 
+// Game SFX follow the animation: the scene emits a cue on the frame a sound belongs to (scene/cues.ts).
+const CUELOG = import.meta.env.DEV && new URLSearchParams(location.search).has('cuelog');
+if (CUELOG) {
+  const t = () => performance.now().toFixed(0);
+  const { play, loop } = scene;
+  scene.play = (clip, o) => { console.log('[clip]', t(), clip); return play(clip, o); };
+  scene.loop = (id, o) => { console.log('[loop]', t(), id); return loop(id, o); };
+}
+scene.onCue?.((cue) => {
+  if (CUELOG) console.log('[cue]', performance.now().toFixed(0), cue);
+  audio.cue(cue);
+});
+
 const store = createStore();
 const director = createDirector(scene);
 let unsubscribe: (() => void) | undefined;
@@ -72,6 +85,7 @@ store.subscribe((s) => {
   if (!s.over || overShown) return;
   overShown = true;
   void director.idle().then(async () => {
+    audio.stopLoops();
     const chain = mode === 'chain' ? await sled : null;
     showGameOver(root, {
       playerWon: s.over!.playerWon, rounds: s.view?.round ?? 0,
@@ -90,6 +104,7 @@ function attach(backend: GameBackend) {
   if (LATENCY) backend = withLatencyLog(backend);
   deps.backend = backend;
   overShown = false;
+  audio.stopLoops();
   store.reset();
   toasts.clear();
   unsubscribe = backend.onEvent((e) => {
@@ -137,7 +152,7 @@ function openMenu() {
     onMotion: (on) => { settings.reducedMotion = on; },
     onMute: (on) => { settings.muted = on; },
     onHowTo: () => showHowTo(root, () => {}),
-    onQuit: () => { unsubscribe?.(); store.reset(); store.set({ view: null }); title(); },
+    onQuit: () => { unsubscribe?.(); audio.stopLoops(); store.reset(); store.set({ view: null }); title(); },
   });
 }
 

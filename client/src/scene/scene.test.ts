@@ -211,6 +211,65 @@ describe('scene helpers and API contract', () => {
     }
   });
 
+  it('emits audio cues on the animation frame and loopStart/loopStop with each loop', async () => {
+    vi.useFakeTimers();
+    const restoreDoc = installFakeDoc();
+    try {
+      const mats = new MaterialLibrary();
+      const env = buildEnvironment(mats);
+      const props = buildProps(mats, env.slotPositions);
+      const santa = buildSanta(mats);
+      const hands = buildPlayerHands(mats);
+      const cam = new THREE.PerspectiveCamera(54, 16 / 9, 0.08, 95);
+      const fxUniforms: Record<string, THREE.IUniform<unknown>> = {
+        uGoggles: { value: 0 }, uGogglesWipe: { value: 0 }, uSnowSplat: { value: 0 },
+        uSleep: { value: 0 }, uHitFlash: { value: 0 }, uWhiteout: { value: 0 },
+      };
+      const animator = new SceneAnimator(santa, hands, props, cam, fxUniforms);
+      const cues: [number, string][] = [];
+      let clock = 0;
+      animator.onCue = (c) => cues.push([+clock.toFixed(3), c]);
+      const step = (sec: number) => {
+        for (let i = 0; i < Math.round(sec / 0.01); i++) { clock += 0.01; animator.update(0.01, clock, false); }
+      };
+
+      const stop = animator.loop('A06_santaAsleep');
+      expect(cues.map((c) => c[1])).toEqual(['loopStart:A06_santaAsleep']);
+      step(0.5);
+      stop();
+      stop(); // idempotent
+      expect(cues.map((c) => c[1])).toEqual(['loopStart:A06_santaAsleep', 'loopStop:A06_santaAsleep']);
+
+      // Rock flight (0.9 s): whoosh at once, BONK on the impact frame (t = 0.78 -> 0.702 s)
+      cues.length = 0;
+      clock = 0;
+      void animator.play('B04_flight', { target: 'santa', isRock: true });
+      step(1.0);
+      const impact = cues.find((c) => c[1] === 'impact.rock')!;
+      expect(cues.map((c) => c[1])).toEqual(['snowball.whoosh', 'impact.rock']);
+      expect(impact[0]).toBeGreaterThanOrEqual(0.702);
+      expect(impact[0]).toBeLessThan(0.702 + 0.011);
+
+      // A use clip cut short by its timeout still ends its lullaby
+      cues.length = 0;
+      void animator.play('C_playerUseItem', { side: 'player', item: 5, slot: 0 });
+      step(2.2); // past lid open (0.509 * 3.9 s)
+      expect(cues.map((c) => c[1])).toContain('item.musicbox.lullabyStart');
+      vi.advanceTimersByTime(5000);
+      expect(cues.map((c) => c[1])).toContain('item.musicbox.lullabyStop');
+
+      animator.dispose();
+      hands.dispose();
+      santa.dispose();
+      props.dispose();
+      env.dispose();
+      mats.dispose();
+    } finally {
+      vi.useRealTimers();
+      restoreDoc();
+    }
+  });
+
   it('emits onItemHover with screen coords and clears on leave, plus debounces target clicks', () => {
     const listeners = new Map<string, (e: unknown) => void>();
     const fakeCanvas = {
