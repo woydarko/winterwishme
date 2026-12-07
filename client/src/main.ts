@@ -11,6 +11,7 @@ import { createLedger } from './ui/ledger';
 import { createToasts, toastForError } from './ui/toast';
 import { cashOut, showWallet } from './ui/wallet';
 import { chainReady, createSepoliaBackend, EXPLORER } from './chain/sepolia';
+import { createAudio } from './audio';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const root = document.getElementById('ui')!;
@@ -22,9 +23,13 @@ const settings = {
   get reducedMotion() { return (localStorage.getItem('wwm.reducedMotion') ?? String(matchMedia('(prefers-reduced-motion: reduce)').matches)) === 'true'; },
   set reducedMotion(on: boolean) { localStorage.setItem('wwm.reducedMotion', String(on)); scene.setReducedMotion(on); },
   get muted() { return localStorage.getItem('wwm.muted') === 'true'; },
-  set muted(on: boolean) { localStorage.setItem('wwm.muted', String(on)); },
+  set muted(on: boolean) { localStorage.setItem('wwm.muted', String(on)); audio.setMuted(on); },
 };
 scene.setReducedMotion(settings.reducedMotion);
+const audio = createAudio();
+audio.setMuted(settings.muted);
+addEventListener('pointerdown', () => audio.unlock(), { once: true });
+addEventListener('keydown', () => audio.unlock(), { once: true });
 
 const store = createStore();
 const director = createDirector(scene);
@@ -76,6 +81,7 @@ function attach(backend: GameBackend) {
   unsubscribe = backend.onEvent((e) => {
     store.apply(e);
     director.handle(e);
+    audio.handle(e);
     if (e.type === 'error') toastForError(toasts, e, {
       topUp: () => void sled?.then((s) => s && showWallet(root, s, resumeNow, 'Top up your sled')),
       resume: resumeNow,

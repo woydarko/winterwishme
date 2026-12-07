@@ -13,8 +13,10 @@ export const CONTRACT = (files['./address.json']?.sepolia ?? WWM_ADDRESS_SEPOLIA
 export const chainReady = !/^0x0+$/.test(CONTRACT);
 export const EXPLORER = 'https://sepolia.etherscan.io';
 
-// shortcut: fixed gas limits used only when a tx is queued behind an unconfirmed one; replace with K6 gas profile numbers.
+// shortcut: fixed gas limits until the contracts workstream reports measured worst case. Used when queued behind an
+// unconfirmed tx; fire/useHairDryer/resolve always use them (one tx may apply several certain shots, DEVIATIONS 4).
 const GAS: Record<WriteFn, bigint> = { startGame: 800_000n, useGoggles: 800_000n, useHairDryer: 2_000_000n, fire: 3_000_000n, resolve: 6_000_000n };
+const ALWAYS_EXPLICIT: WriteFn[] = ['fire', 'useHairDryer', 'resolve'];
 
 export function sepoliaClients(account: Account) {
   const transport = http(import.meta.env.VITE_SEPOLIA_RPC || undefined);
@@ -35,7 +37,8 @@ export async function createSepoliaBackend(storage: Storage = localStorage) {
     getPendingHandles: () => read('getPendingHandles') as Promise<readonly Hex[]>,
     getNextHandle: () => read('getNextHandle') as Promise<Hex>,
     send: (functionName, args) => queue.enqueue((nonce, gas) =>
-      walletClient.writeContract({ address: CONTRACT, abi, functionName, args, nonce, gas } as Parameters<typeof walletClient.writeContract>[0]), GAS[functionName]),
+      walletClient.writeContract({ address: CONTRACT, abi, functionName, args, nonce,
+        gas: gas ?? (ALWAYS_EXPLICIT.includes(functionName) ? GAS[functionName] : undefined) } as Parameters<typeof walletClient.writeContract>[0]), GAS[functionName]),
     async wait(hash) {
       const r = await publicClient.waitForTransactionReceipt({ hash });
       const mine = r.logs.filter((l) => l.address.toLowerCase() === CONTRACT.toLowerCase());

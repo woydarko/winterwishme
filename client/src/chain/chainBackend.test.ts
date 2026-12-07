@@ -132,6 +132,19 @@ describe('ChainBackend', () => {
     expect(events.find((e) => e.type === 'reveal')).toEqual({ type: 'reveal', kind: 'fire', shooter: 'player', target: 'santa', isRock: true, damage: 1, actionTx: '0xfire' });
   });
 
+  it("santa's whole certain turn inside the player's action tx is emitted in log order", async () => {
+    const f = fake({ remaining: 3, remainingRocks: 0 });
+    const { b, events } = backend(f);
+    await b.resume();
+    events.length = 0;
+    f.onWait['0xfire'] = () => { Object.assign(f.raw, { remaining: 1, nonce: 7n }); return [
+      { eventName: 'Resolved', args: { nonce: 6n, kind: 2, actor: 0, targetIsSanta: true, isRock: false, damage: 0 } },
+      { eventName: 'ItemUsed', args: { actor: 1, item: 2, slot: 0 } },
+      { eventName: 'Resolved', args: { nonce: 7n, kind: 2, actor: 1, targetIsSanta: true, isRock: false, damage: 0 } }]; };
+    await b.fire([], true);
+    expect(events.map((e) => e.type === 'reveal' ? `reveal:${e.shooter}` : e.type)).toEqual(['reveal:player', 'itemUsed', 'reveal:santa', 'state']);
+  });
+
   it('goggles peek is persisted by (player, nonce) and restored after reload', async () => {
     const f = fake();
     const first = backend(f);
