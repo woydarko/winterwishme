@@ -582,6 +582,9 @@ Mouse primary. Keyboard: `1–4` use item slot, `S` blast Santa, `M` blast mysel
 | Carrot/Mitten queued, then Hair Dryer | Queue flushed first. Carrot flips the ejected snowball. Mitten stays armed for the next fired shot |
 | Sleep when the cannon empties | Sleep is cleared at reload. The player starts the new round |
 | Item use on the opponent's turn | Not allowed. Items are own-turn only |
+| Second Packing Mitten while one is armed | Reverts `ItemNotUsable` (one mitten per shot) |
+| Goggles on a certain snowball (all rocks or all plain left) | Reverts `ItemNotUsable`; the outcome is already public. UI disables Goggles |
+| `startGame` while a match is in play | Allowed (escape hatch if a relayer stalls), but records the abandoned match as a loss (`GameOver(false)`) |
 | Goggles then Carrot (player) | Client flips local knowledge |
 | Hair Dryer on the last snowball | Cannon empty → reload. Player keeps the turn (player always starts a round anyway) |
 | Item overflow at reload | Slots full → newly dealt items are discarded (visual: item tumbles off the table) |

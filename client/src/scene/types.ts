@@ -26,6 +26,8 @@ export interface SceneAPI {
   loop(id: LoopId, opts?: ClipOpts): () => void; // returns stop()
   onItemClick(cb: (side: Side, slot: number) => void): void;
   onTargetClick(cb: (target: Side) => void): void;
+  /** Optional (added Rev 2): hovered item slot with its screen position in CSS px, or null when hover ends. */
+  onItemHover?(cb: (side: Side, slot: number, screen: { x: number; y: number } | null) => void): void;
   setReducedMotion(on: boolean): void;
   dispose(): void;
 }
