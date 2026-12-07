@@ -99,30 +99,41 @@ export class ItemChoreographyRunner {
     const safeSlot = THREE.MathUtils.clamp(slot, 0, 3);
     this.cleanupItem();
 
+    if (side === 'player') {
+      this.hands.setHeldItem(0);
+    } else {
+      this.santa.setHeldItem(0);
+    }
+
     this.activeSlot = { side, slot: safeSlot };
-    this.props.setSlotSuppressed(side, safeSlot, true);
+    const taken = item !== 0 ? this.props.takeSlotItem(side, safeSlot, item) : null;
 
     if (item !== 0) {
-      this.itemMesh = createItemMesh(
-        item,
-        this.mats,
-        (g) => {
-          this.choreoGeos.push(g);
-          return g;
-        },
-        (m) => {
-          this.choreoMats.push(m);
-          return m;
-        },
-        this.catalog,
-      );
+      if (taken) {
+        this.itemMesh = taken;
+      } else {
+        this.itemMesh = createItemMesh(
+          item,
+          this.mats,
+          (g) => {
+            this.choreoGeos.push(g);
+            return g;
+          },
+          (m) => {
+            this.choreoMats.push(m);
+            return m;
+          },
+          this.catalog,
+        );
+      }
       this.activeRoot.add(this.itemMesh);
     }
-    this.activeRoot.visible = true;
+    const trayPos = this.props.slotGroups[side][safeSlot].position;
+    this.activeRoot.position.copy(trayPos);
+    this.activeRoot.visible = item !== 0;
     this.activeRoot.scale.setScalar(1);
     this.activeRoot.rotation.set(0, side === 'santa' ? Math.PI : 0, 0);
 
-    const trayPos = this.props.slotGroups[side][safeSlot].position;
     const handPos = new THREE.Vector3();
     if (side === 'player') {
       handPos.copy(this.camera.position).add(new THREE.Vector3(0.20, -0.22, -0.45));
@@ -611,7 +622,7 @@ export class ItemChoreographyRunner {
 
   private cleanupItem(): void {
     if (this.activeSlot) {
-      this.props.setSlotSuppressed(this.activeSlot.side, this.activeSlot.slot, false);
+      this.props.releaseChoreoSlot(this.activeSlot.side, this.activeSlot.slot, true);
       this.activeSlot = null;
     }
     if (this.itemMesh) {

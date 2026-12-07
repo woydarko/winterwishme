@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
+import type { ItemId } from '../game/types';
 import { createScene } from './index';
 import { computeLookOffsets, MAX_LOOK_PITCH_RAD, MAX_LOOK_YAW_RAD, SceneInteraction } from './interaction';
 import { MaterialLibrary, mergeColoredParts } from './materials';
@@ -306,5 +307,97 @@ describe('scene helpers and API contract', () => {
     expect(p0.distanceTo(start)).toBeLessThan(1e-4);
     expect(p1.distanceTo(end)).toBeLessThan(1e-4);
     expect(pMid.y).toBeGreaterThan((start.y + end.y) * 0.5);
+  });
+
+  it('keeps strictly one visible mesh per item across every phase of C_playerUseItem and A03_santaUseItem', () => {
+    function countVisibleItemMeshes(roots: THREE.Object3D[], itemId: ItemId): number {
+      let count = 0;
+      const walk = (obj: THREE.Object3D) => {
+        if (!obj.visible) return;
+        if (obj.userData.itemId === itemId) {
+          count += 1;
+        }
+        for (const child of obj.children) {
+          walk(child);
+        }
+      };
+      for (const r of roots) walk(r);
+      return count;
+    }
+
+    const restoreDoc = installFakeDoc();
+    try {
+      const mats = new MaterialLibrary();
+      const env = buildEnvironment(mats);
+      const props = buildProps(mats, env.slotPositions);
+      const santa = buildSanta(mats);
+      const hands = buildPlayerHands(mats);
+      const cam = new THREE.PerspectiveCamera(54, 16 / 9, 0.08, 95);
+      const fxUniforms: Record<string, THREE.IUniform<unknown>> = {
+        uGoggles: { value: 0 },
+        uGogglesWipe: { value: 0 },
+        uSnowSplat: { value: 0 },
+        uSleep: { value: 0 },
+        uHitFlash: { value: 0 },
+        uWhiteout: { value: 0 },
+      };
+      const animator = new SceneAnimator(santa, hands, props, cam, fxUniforms);
+      const roots = [props.group, santa.root, hands.root];
+
+      for (const side of ['player', 'santa'] as const) {
+        for (const item of [1, 2, 3, 4, 5, 6] as const) {
+          const slot = (item - 1) % 4;
+          const playerTray: ItemId[] = [0, 0, 0, 0];
+          const santaTray: ItemId[] = [0, 0, 0, 0];
+          if (side === 'player') playerTray[slot] = item;
+          else santaTray[slot] = item;
+
+          props.syncItems(playerTray, santaTray);
+          expect(countVisibleItemMeshes(roots, item)).toBe(1);
+
+          // Optionally start concurrent loops (goggles fog / hair dryer) that could double-spawn held items
+          let stopExtraLoop: (() => void) | null = null;
+          if (side === 'player' && item === 1) stopExtraLoop = animator.loop('C07_gogglesFog');
+          if (item === 4) stopExtraLoop = animator.loop('C08_hairDryer', { side });
+
+          const clip = side === 'player' ? 'C_playerUseItem' : 'A03_santaUseItem';
+          const dur = getItemUseDuration(item);
+          void animator.play(clip, { side, item, slot });
+
+          // Immediately at t = 0 (frame 0) and across pickup -> action -> follow-through -> consume
+          animator.update(0.001, 0.001, false);
+          expect(countVisibleItemMeshes(roots, item)).toBe(1);
+
+          // Simulate mid-clip setTable/syncItems state updates (both pre-consume and post-consume tray)
+          props.syncItems(playerTray, santaTray);
+          animator.update(dur * 0.15, dur * 0.15, false);
+          expect(countVisibleItemMeshes(roots, item)).toBe(1);
+
+          animator.update(dur * 0.35, dur * 0.50, false);
+          expect(countVisibleItemMeshes(roots, item)).toBe(1);
+
+          props.syncItems([0, 0, 0, 0], [0, 0, 0, 0]);
+          animator.update(dur * 0.30, dur * 0.80, false);
+          expect(countVisibleItemMeshes(roots, item)).toBe(1);
+
+          animator.update(dur * 0.15, dur * 0.95, false);
+          expect(countVisibleItemMeshes(roots, item)).toBe(1);
+
+          // Finish clip -> consumed, zero copies remain
+          stopExtraLoop?.();
+          animator.update(dur * 0.2, dur * 1.15, false);
+          expect(countVisibleItemMeshes(roots, item)).toBe(0);
+        }
+      }
+
+      animator.dispose();
+      hands.dispose();
+      santa.dispose();
+      props.dispose();
+      env.dispose();
+      mats.dispose();
+    } finally {
+      restoreDoc();
+    }
   });
 });

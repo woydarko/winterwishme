@@ -403,7 +403,8 @@ export class SceneAnimator {
     this.santa.zzzGroup.visible = false;
     this.santa.snowFacePuff.visible = false;
     this.santa.eggnogSplash.visible = false;
-    if (!this.hasClip('A03_santaUseItem')) {
+    const santaDryerLoop = this.loops.some((l) => l.id === 'C08_hairDryer' && l.opts.side === 'santa' && l.weight >= 0.01);
+    if (this.hasClip('A03_santaUseItem') || !santaDryerLoop) {
       this.santa.setHeldItem(0);
     }
 
@@ -411,7 +412,7 @@ export class SceneAnimator {
     this.hands.leftHand.rotation.set(0.18, 0.24, 0.08);
     this.hands.rightHand.position.set(0.34, -0.21, -0.48);
     this.hands.rightHand.rotation.set(0.18, -0.24, -0.08);
-    if (!this.hasClip('C_playerUseItem') && this.getLoopWeight('C07_gogglesFog') < 0.01 && this.getLoopWeight('C08_hairDryer') < 0.01) {
+    if (this.hasClip('C_playerUseItem') || (this.getLoopWeight('C07_gogglesFog') < 0.01 && this.getLoopWeight('C08_hairDryer') < 0.01)) {
       this.hands.setHeldItem(0);
     }
 
@@ -548,42 +549,54 @@ export class SceneAnimator {
         const wipeCycle = e % 2.4;
         const wipe = wipeCycle < 1.2 ? easeInOutQuad(wipeCycle / 1.2) : 1 - easeInOutQuad((wipeCycle - 1.2) / 1.2) * 0.4;
         this.fxUniforms.uGogglesWipe.value = wipe * w;
-        this.hands.setHeldItem(1);
-        this.scratchVecA.set(0.06, -0.05, -0.28);
-        this.hands.rightHand.position.lerp(this.scratchVecA, w);
-        this.hands.rightHand.rotation.set(0.55 * w, -0.1, 0);
+        if (this.hasClip('C_playerUseItem')) {
+          this.hands.setHeldItem(0);
+        } else {
+          this.hands.setHeldItem(1);
+          this.scratchVecA.set(0.06, -0.05, -0.28);
+          this.hands.rightHand.position.lerp(this.scratchVecA, w);
+          this.hands.rightHand.rotation.set(0.55 * w, -0.1, 0);
+        }
         break;
       }
 
       case 'C08_hairDryer': {
+        const useClipOwnsDryer =
+          l.opts.side === 'santa' ? this.hasClip('A03_santaUseItem') : this.hasClip('C_playerUseItem');
         if (l.opts.side === 'santa') {
-          this.santa.setHeldItem(4);
-          this.santa.leftArm.rotation.x -= 0.72 * w;
-          this.santa.leftArm.rotation.y -= 0.2 * w;
-          if (!reducedMotion) {
-            this.santa.leftArm.rotation.z += Math.sin(e * 28) * 0.03 * w;
+          this.santa.setHeldItem(useClipOwnsDryer ? 0 : 4);
+          if (!useClipOwnsDryer) {
+            this.santa.leftArm.rotation.x -= 0.72 * w;
+            this.santa.leftArm.rotation.y -= 0.2 * w;
+            if (!reducedMotion) {
+              this.santa.leftArm.rotation.z += Math.sin(e * 28) * 0.03 * w;
+            }
           }
         } else {
-          this.hands.setHeldItem(4);
-          this.scratchVecA.set(0.18, -0.14, -0.35);
-          this.hands.rightHand.position.lerp(this.scratchVecA, w);
-          this.hands.rightHand.rotation.set(0.32 * w, 0.28 * w, 0);
-          if (!reducedMotion) {
-            this.hands.rightHand.position.x += Math.sin(e * 34) * 0.006 * w;
+          this.hands.setHeldItem(useClipOwnsDryer ? 0 : 4);
+          if (!useClipOwnsDryer) {
+            this.scratchVecA.set(0.18, -0.14, -0.35);
+            this.hands.rightHand.position.lerp(this.scratchVecA, w);
+            this.hands.rightHand.rotation.set(0.32 * w, 0.28 * w, 0);
+            if (!reducedMotion) {
+              this.hands.rightHand.position.x += Math.sin(e * 34) * 0.006 * w;
+            }
           }
         }
         // Periodic melt droplet puff from muzzle + heat-haze plume
-        this.props.heatHazeMesh.visible = w > 0.05;
-        if (this.props.heatHazeMesh.visible) {
-          if (l.opts.side === 'santa') {
-            this.santa.heldItemAnchor.getWorldPosition(this.scratchVecC);
-          } else {
-            this.hands.heldItemAnchor.getWorldPosition(this.scratchVecC);
+        if (!useClipOwnsDryer) {
+          this.props.heatHazeMesh.visible = w > 0.05;
+          if (this.props.heatHazeMesh.visible) {
+            if (l.opts.side === 'santa') {
+              this.santa.heldItemAnchor.getWorldPosition(this.scratchVecC);
+            } else {
+              this.hands.heldItemAnchor.getWorldPosition(this.scratchVecC);
+            }
+            this.props.heatHazeMesh.position.copy(this.scratchVecC);
+            this.scratchVecD.copy(TABLE_LAYOUT.cannonPos).add(this.scratchVecB.set(0, 0.24, 0)).sub(this.scratchVecC).normalize();
+            this.props.heatHazeMesh.quaternion.setFromUnitVectors(this.scratchVecB.set(0, 1, 0), this.scratchVecD);
+            this.props.heatHazeMat.uniforms.uIntensity.value = w * 0.9;
           }
-          this.props.heatHazeMesh.position.copy(this.scratchVecC);
-          this.scratchVecD.copy(TABLE_LAYOUT.cannonPos).add(this.scratchVecB.set(0, 0.24, 0)).sub(this.scratchVecC).normalize();
-          this.props.heatHazeMesh.quaternion.setFromUnitVectors(this.scratchVecB.set(0, 1, 0), this.scratchVecD);
-          this.props.heatHazeMat.uniforms.uIntensity.value = w * 0.9;
         }
         if (Math.floor((e - dt) * 4) !== Math.floor(e * 4)) {
           this.props.cannon.muzzleAnchor.getWorldPosition(this.scratchVecB);

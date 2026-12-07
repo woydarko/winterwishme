@@ -56,6 +56,8 @@ export interface PropsRig {
   };
   getSlotItemRoot(side: Side, slot: number): THREE.Object3D | null;
   setSlotSuppressed(side: Side, slot: number, suppressed: boolean): void;
+  takeSlotItem(side: Side, slot: number, expectedItem: ItemId): THREE.Group | null;
+  releaseChoreoSlot(side: Side, slot: number, consumed: boolean): void;
   syncItems(playerItems: ItemId[], santaItems: ItemId[]): void;
   updateSlate(remaining: number, remainingRocks: number): void;
   setItemHighlight(side: Side | null, slot: number): void;
@@ -561,6 +563,10 @@ export function buildProps(
     player: [false, false, false, false],
     santa: [false, false, false, false],
   };
+  const activeChoreoSlot: Record<Side, { slot: number; item: ItemId } | null> = {
+    player: null,
+    santa: null,
+  };
 
   const currentIds: { player: ItemId[]; santa: ItemId[] } = {
     player: [0, 0, 0, 0],
@@ -574,14 +580,41 @@ export function buildProps(
   let highlightedSide: Side | null = null;
   let highlightedSlot = -1;
 
+  function clearHoverUniform(root: THREE.Object3D): void {
+    root.traverse((child) => {
+      const m = child as THREE.Mesh;
+      if (!m.isMesh) return;
+      const matList = Array.isArray(m.material) ? m.material : [m.material];
+      for (const mat of matList) {
+        const shader = mat?.userData?.rimShader as { uniforms?: { uHoverGlow?: { value: number } } } | undefined;
+        if (shader?.uniforms?.uHoverGlow) {
+          shader.uniforms.uHoverGlow.value = 0;
+        }
+      }
+    });
+  }
+
   function syncSideItems(side: Side, items: ItemId[]) {
+    const active = activeChoreoSlot[side];
     for (let i = 0; i < 4; i++) {
       const nextId = items[i] ?? 0;
-      slotSuppressed[side][i] = false;
-      if (slotItemMeshes[side][i]) {
-        slotItemMeshes[side][i]!.visible = true;
+
+      // Never respawn or unhide a slot currently being animated in choreography
+      if (active && active.slot === i) {
+        if (nextId === 0 || nextId === active.item) {
+          if (slotItemMeshes[side][i]) {
+            slotItemMeshes[side][i]!.visible = false;
+          }
+          continue;
+        }
       }
-      if (currentIds[side][i] === nextId) continue;
+
+      if (currentIds[side][i] === nextId) {
+        if (slotItemMeshes[side][i]) {
+          slotItemMeshes[side][i]!.visible = !slotSuppressed[side][i];
+        }
+        continue;
+      }
       currentIds[side][i] = nextId;
 
       const oldMesh = slotItemMeshes[side][i];
@@ -592,6 +625,7 @@ export function buildProps(
 
       if (nextId !== 0) {
         const mesh = createItemMesh(nextId, mats, trackGeo, trackMat, catalog);
+        mesh.visible = !slotSuppressed[side][i];
         slotGroups[side][i].add(mesh);
         slotItemMeshes[side][i] = mesh;
       }
@@ -742,6 +776,37 @@ export function buildProps(
       slotSuppressed[side][slot] = suppressed;
       const m = slotItemMeshes[side][slot];
       if (m) m.visible = !suppressed;
+    },
+    takeSlotItem(side: Side, slot: number, expectedItem: ItemId): THREE.Group | null {
+      activeChoreoSlot[side] = { slot, item: expectedItem };
+      const existing = slotItemMeshes[side][slot];
+      if (!existing) return null;
+      clearHoverUniform(existing);
+      if (existing.userData.itemId === expectedItem) {
+        slotGroups[side][slot].remove(existing);
+        existing.position.set(0, 0, 0);
+        existing.rotation.set(0, 0, 0);
+        existing.scale.setScalar(1);
+        existing.visible = true;
+        slotItemMeshes[side][slot] = null;
+        currentIds[side][slot] = 0;
+        slotSuppressed[side][slot] = false;
+        return existing;
+      }
+      // Sandbox preview clicked a mismatched item for this slot: hide tray item while clip runs
+      slotSuppressed[side][slot] = true;
+      existing.visible = false;
+      return null;
+    },
+    releaseChoreoSlot(side: Side, slot: number, consumed: boolean): void {
+      if (activeChoreoSlot[side]?.slot === slot) {
+        activeChoreoSlot[side] = null;
+      }
+      if (slotSuppressed[side][slot]) {
+        slotSuppressed[side][slot] = false;
+        const m = slotItemMeshes[side][slot];
+        if (m) m.visible = !consumed;
+      }
     },
     syncItems: (playerItems, santaItems) => {
       syncSideItems('player', playerItems);
