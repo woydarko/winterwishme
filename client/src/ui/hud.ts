@@ -16,7 +16,7 @@ function slot(item: ItemId, i: number, why: string | null) {
     <kbd>${i + 1}</kbd><span class="name">${it.name}</span><span class="tip">${tip}<em>${it.flavor}</em></span></button>`;
 }
 
-export function mountHud(root: HTMLElement, store: Store, ctl: Controller, opts: { onLedger(): void }) {
+export function mountHud(root: HTMLElement, store: Store, ctl: Controller, opts: { onLedger(): void; onMenu(): void }) {
   const el = document.createElement('div');
   el.className = 'hud';
   el.hidden = true;
@@ -49,7 +49,7 @@ export function mountHud(root: HTMLElement, store: Store, ctl: Controller, opts:
         <button class="fire self" data-fire="self" ${mine ? '' : 'disabled'}>Blast myself <kbd>M</kbd></button>
       </section>
       <p class="ticker" role="status" aria-live="polite">${s.status}</p>
-      <button class="ledger-btn" data-ledger>Fairness Ledger <kbd>L</kbd></button>`;
+      <div class="corner"><button data-ledger>Fairness Ledger <kbd>L</kbd></button><button data-menu>Menu <kbd>Esc</kbd></button></div>`;
   }
 
   el.addEventListener('click', (e) => {
@@ -58,6 +58,7 @@ export function mountHud(root: HTMLElement, store: Store, ctl: Controller, opts:
     if (t.dataset.slot) void ctl.useItem(Number(t.dataset.slot));
     else if (t.dataset.fire) void ctl.fire(t.dataset.fire === 'santa');
     else if ('ledger' in t.dataset) opts.onLedger();
+    else if ('menu' in t.dataset) opts.onMenu();
   });
   store.subscribe(render);
   render(store.get());

@@ -37,7 +37,7 @@ const deps = {
   menu: () => openMenu(),
 };
 const ctl = createController(deps);
-mountHud(root, store, ctl, { onLedger: () => ledger.toggle() });
+mountHud(root, store, ctl, { onLedger: () => ledger.toggle(), onMenu: () => openMenu() });
 const ledger = createLedger(root, store, () => (mode === 'chain' ? EXPLORER : null));
 const toasts = createToasts(root);
 // Pre-warm the burner, viem clients and Zama SDK on the title screen (GDD §10.2.7).
@@ -89,11 +89,11 @@ async function busy(f: () => Promise<void>) {
 }
 const resumeNow = () => void busy(() => deps.backend.resume());
 
-/** On-chain: a match in progress for this burner resumes (refresh mid-reveal included); otherwise start one. */
+/** A match in progress resumes (refresh mid-reveal included; on-chain or saved practice); otherwise start one. */
 function runMatch(backend: GameBackend, fresh = false) {
   attach(backend);
   return busy(async () => {
-    if (mode === 'chain' && !fresh) {
+    if (!fresh) {
       await backend.resume();
       const v = store.get().view;
       if (v && (v.phase === 'AWAIT_PLAYER' || v.phase === 'PENDING_REVEAL')) return;
@@ -128,7 +128,7 @@ function title() {
   showTitle(root, {
     chainReady,
     onChain: () => void playChain(),
-    onPractice: () => { mode = 'practice'; withHowTo(() => void runMatch(createMockBackend({ delayMs: 2000 }))); },
+    onPractice: () => { mode = 'practice'; withHowTo(() => void runMatch(createMockBackend({ delayMs: 2000, storage: localStorage }))); },
     onHowTo: () => showHowTo(root, () => {}),
   });
 }

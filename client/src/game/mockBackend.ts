@@ -8,13 +8,19 @@ export const cryptoRng: Rng = {
   seed: () => crypto.getRandomValues(new BigUint64Array(1))[0],
 };
 
-export interface MockOptions { delayMs?: number; rng?: Rng }
+export interface MockOptions { delayMs?: number; rng?: Rng; storage?: Pick<Storage, 'getItem' | 'setItem'> }
+const KEY = 'wwm.practice';
+const toJson = (s: State) => JSON.stringify(s, (_, v) => (typeof v === 'bigint' ? { $big: v.toString() } : v));
+const fromJson = (j: string): State => JSON.parse(j, (_, v) => (v && typeof v === 'object' && '$big' in v ? BigInt(v.$big) : v));
 
-export function createMockBackend({ delayMs = 0, rng = cryptoRng }: MockOptions = {}): GameBackend {
-  const s: State = newState();
+export function createMockBackend({ delayMs = 0, rng = cryptoRng, storage }: MockOptions = {}): GameBackend {
+  const saved = storage?.getItem(KEY);
+  const s: State = saved ? fromJson(saved) : newState();
+  // Practice games survive a reload like on-chain ones (state lives in localStorage instead of Sepolia).
+  const save = () => storage?.setItem(KEY, toJson(s));
   const listeners = new Set<(e: GameEvent) => void>();
   const emit = (e: GameEvent) => listeners.forEach((cb) => cb(e));
-  const emitState = () => emit({ type: 'state', view: toView(s) });
+  const emitState = () => { save(); emit({ type: 'state', view: toView(s) }); };
   const wait = () => (delayMs ? new Promise<void>((r) => setTimeout(r, delayMs)) : Promise.resolve());
 
   // decrypt -> show the reveal -> resolve (which may queue Santa's next reveal), until the player's turn.

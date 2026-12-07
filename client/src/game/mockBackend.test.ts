@@ -75,3 +75,35 @@ describe('MockBackend', () => {
     }
   });
 });
+
+describe('MockBackend persistence (C5)', () => {
+  const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }; };
+
+  it('resumes pending reveal after reload', async () => {
+    const storage = mem();
+    const first = createMockBackend({ storage, delayMs: 50 });
+    await first.start();
+    void first.fire([], true); // "page reload" while the reveal is pending
+    await new Promise((r) => setTimeout(r, 5));
+    const saved = JSON.parse(storage.getItem('wwm.practice')!);
+    expect(saved.phase).toBe('PENDING_REVEAL');
+
+    const second = createMockBackend({ storage });
+    const r = record(second);
+    await second.resume();
+    const types = r.events.map((e) => e.type);
+    expect(types[0]).toBe('state');
+    expect(types).toContain('reveal');
+    expect(r.view()).toMatchObject({ phase: expect.stringMatching(/AWAIT_PLAYER|OVER/) });
+  });
+
+  it('keeps bigint seeds across the round trip', async () => {
+    const storage = mem();
+    const a = createMockBackend({ storage, delayMs: 50 });
+    void a.start();
+    const b = createMockBackend({ storage });
+    const r = record(b);
+    await b.resume();
+    expect(r.events.some((e) => e.type === 'roundLoaded')).toBe(true);
+  });
+});

@@ -84,7 +84,7 @@ kbd { font: 600 0.7rem var(--sans); border: 1px solid currentColor; border-radiu
 .ticker { position: fixed; top: 1rem; left: 50%; transform: translateX(-50%); max-width: min(36rem, 90vw); text-align: center;
   background: rgb(18 27 37 / 0.82); padding: 0.45rem 0.9rem; border-radius: 6px; font: italic 1rem var(--serif); pointer-events: none; }
 .ticker:empty { display: none; }
-.ledger-btn { position: fixed; top: 1rem; right: 1rem; }
+.corner { position: fixed; top: 1rem; right: 1rem; display: flex; gap: 0.5rem; }
 
 /* Ledger drawer + toasts (C4) */
 .drawer { position: fixed; top: 0; right: 0; height: 100%; width: min(30rem, 100vw); background: var(--cream); color: var(--cream-ink); padding: 1.2rem; overflow: auto; box-shadow: -10px 0 30px rgb(0 0 0 / 0.3); }
