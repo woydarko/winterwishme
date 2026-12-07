@@ -7,7 +7,48 @@ import { buildEnvironment } from './environment';
 import { buildProps } from './props';
 import { buildPlayerHands, buildSanta } from './characters';
 import { SceneAnimator } from './animation';
+import { TABLE_LAYOUT } from './assetCatalog';
 import { Spring } from './spring';
+
+function installFakeDoc() {
+  const noop = () => {};
+  const fakeCtx = {
+    canvas: { width: 512, height: 320 },
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    lineCap: 'round',
+    font: '',
+    textAlign: 'center',
+    textBaseline: 'middle',
+    fillRect: noop,
+    strokeRect: noop,
+    clearRect: noop,
+    beginPath: noop,
+    closePath: noop,
+    moveTo: noop,
+    lineTo: noop,
+    bezierCurveTo: noop,
+    quadraticCurveTo: noop,
+    arc: noop,
+    ellipse: noop,
+    fill: noop,
+    stroke: noop,
+    fillText: noop,
+    strokeText: noop,
+    save: noop,
+    restore: noop,
+    translate: noop,
+    createRadialGradient: () => ({ addColorStop: noop }),
+  };
+  const origDoc = globalThis.document;
+  (globalThis as unknown as { document: unknown }).document = {
+    createElement: () => ({ width: 512, height: 320, getContext: () => fakeCtx }),
+  };
+  return () => {
+    (globalThis as unknown as { document: unknown }).document = origDoc;
+  };
+}
 
 describe('scene helpers and API contract', () => {
   it('clamps mouse look-around to +/-30 deg yaw and +/-15 deg pitch', () => {
@@ -80,42 +121,8 @@ describe('scene helpers and API contract', () => {
     api.dispose();
   });
 
-  it('stays strictly within triangle (<=150k) and draw-call (<=60) budgets', () => {
-    const noop = () => {};
-    const fakeGrad = { addColorStop: noop };
-    const fakeCtx = {
-      canvas: { width: 512, height: 320 },
-      fillStyle: '',
-      strokeStyle: '',
-      lineWidth: 1,
-      lineCap: 'round',
-      font: '',
-      textAlign: 'center',
-      textBaseline: 'middle',
-      fillRect: noop,
-      strokeRect: noop,
-      clearRect: noop,
-      beginPath: noop,
-      closePath: noop,
-      moveTo: noop,
-      lineTo: noop,
-      bezierCurveTo: noop,
-      quadraticCurveTo: noop,
-      arc: noop,
-      fill: noop,
-      stroke: noop,
-      fillText: noop,
-      strokeText: noop,
-      save: noop,
-      restore: noop,
-      translate: noop,
-      createRadialGradient: () => fakeGrad,
-    };
-    const origDoc = globalThis.document;
-    (globalThis as unknown as { document: unknown }).document = {
-      createElement: () => ({ width: 512, height: 320, getContext: () => fakeCtx }),
-    };
-
+  it('stays within V2 triangle (<=200k) and draw-call (<=120) budgets', () => {
+    const restoreDoc = installFakeDoc();
     try {
       const mats = new MaterialLibrary();
       const env = buildEnvironment(mats);
@@ -149,8 +156,8 @@ describe('scene helpers and API contract', () => {
       });
 
       console.info(`Scene budget check: drawCalls=${drawCalls}, triangles=${Math.round(triangles)}`);
-      expect(drawCalls).toBeLessThanOrEqual(60);
-      expect(triangles).toBeLessThanOrEqual(150_000);
+      expect(drawCalls).toBeLessThanOrEqual(120);
+      expect(triangles).toBeLessThanOrEqual(200_000);
 
       hands.dispose();
       santa.dispose();
@@ -158,45 +165,13 @@ describe('scene helpers and API contract', () => {
       env.dispose();
       mats.dispose();
     } finally {
-      (globalThis as unknown as { document: unknown }).document = origDoc;
+      restoreDoc();
     }
   });
 
   it('resolves play() on fallback timer even without frame updates', async () => {
     vi.useFakeTimers();
-    const origDoc = globalThis.document;
-    const fakeCtx = {
-      canvas: { width: 512, height: 320 },
-      fillStyle: '',
-      strokeStyle: '',
-      lineWidth: 1,
-      lineCap: 'round',
-      font: '',
-      textAlign: 'center',
-      textBaseline: 'middle',
-      fillRect: () => {},
-      strokeRect: () => {},
-      clearRect: () => {},
-      beginPath: () => {},
-      closePath: () => {},
-      moveTo: () => {},
-      lineTo: () => {},
-      bezierCurveTo: () => {},
-      quadraticCurveTo: () => {},
-      arc: () => {},
-      fill: () => {},
-      stroke: () => {},
-      fillText: () => {},
-      strokeText: () => {},
-      save: () => {},
-      restore: () => {},
-      translate: () => {},
-      createRadialGradient: () => ({ addColorStop: () => {} }),
-    };
-    (globalThis as unknown as { document: unknown }).document = {
-      createElement: () => ({ width: 512, height: 320, getContext: () => fakeCtx }),
-    };
-
+    const restoreDoc = installFakeDoc();
     try {
       const mats = new MaterialLibrary();
       const env = buildEnvironment(mats);
@@ -230,7 +205,7 @@ describe('scene helpers and API contract', () => {
       mats.dispose();
     } finally {
       vi.useRealTimers();
-      (globalThis as unknown as { document: unknown }).document = origDoc;
+      restoreDoc();
     }
   });
 
@@ -243,47 +218,15 @@ describe('scene helpers and API contract', () => {
       removeEventListener: (ev: string) => listeners.delete(ev),
     } as unknown as HTMLCanvasElement;
 
-    const fakeCtx = {
-      canvas: { width: 512, height: 320 },
-      fillStyle: '',
-      strokeStyle: '',
-      lineWidth: 1,
-      lineCap: 'round',
-      font: '',
-      textAlign: 'center',
-      textBaseline: 'middle',
-      fillRect: () => {},
-      strokeRect: () => {},
-      clearRect: () => {},
-      beginPath: () => {},
-      closePath: () => {},
-      moveTo: () => {},
-      lineTo: () => {},
-      bezierCurveTo: () => {},
-      quadraticCurveTo: () => {},
-      arc: () => {},
-      fill: () => {},
-      stroke: () => {},
-      fillText: () => {},
-      strokeText: () => {},
-      save: () => {},
-      restore: () => {},
-      translate: () => {},
-      createRadialGradient: () => ({ addColorStop: () => {} }),
-    };
-    const origDoc = globalThis.document;
-    (globalThis as unknown as { document: unknown }).document = {
-      createElement: () => ({ width: 512, height: 320, getContext: () => fakeCtx }),
-    };
-
+    const restoreDoc = installFakeDoc();
     try {
       const mats = new MaterialLibrary();
       const env = buildEnvironment(mats);
       const props = buildProps(mats, env.slotPositions);
       const santa = buildSanta(mats);
-      const cam = new THREE.PerspectiveCamera(54, 800 / 600, 0.08, 95);
-      cam.position.set(0, 1.52, 1.42);
-      cam.lookAt(0, 1.06, -0.35);
+      const cam = new THREE.PerspectiveCamera(52, 800 / 600, 0.08, 95);
+      cam.position.copy(TABLE_LAYOUT.camPos);
+      cam.lookAt(TABLE_LAYOUT.camLookTarget);
       cam.updateMatrixWorld(true);
 
       const interaction = new SceneInteraction(fakeCanvas, cam, mats, props, santa, () => 'santa');
@@ -314,7 +257,7 @@ describe('scene helpers and API contract', () => {
         expect(hovers[1][2]).toBeNull();
 
         // Double-click debounce on Santa center
-        const santaPos = santa.basePos.clone().add(new THREE.Vector3(0, 0.52, 0.06));
+        const santaPos = santa.basePos.clone().add(new THREE.Vector3(0, 0.56, 0.06));
         santaPos.project(cam);
         const sx = ((santaPos.x + 1) / 2) * 800;
         const sy = (-(santaPos.y - 1) / 2) * 600;
@@ -342,7 +285,7 @@ describe('scene helpers and API contract', () => {
       env.dispose();
       mats.dispose();
     } finally {
-      (globalThis as unknown as { document: unknown }).document = origDoc;
+      restoreDoc();
     }
   });
 });

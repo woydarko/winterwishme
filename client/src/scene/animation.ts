@@ -4,6 +4,7 @@ import type { ClipId, ClipOpts, LoopId } from './types';
 import type { PlayerHandsRig, SantaRig } from './characters';
 import type { PropsRig } from './props';
 import { lerpAngle, Spring } from './spring';
+import { TABLE_LAYOUT, type LoadedAssetCatalog } from './assetCatalog';
 
 interface ActiveLoop {
   uid: number;
@@ -103,13 +104,15 @@ export class SceneAnimator {
     private readonly props: PropsRig,
     private readonly camera: THREE.PerspectiveCamera,
     private readonly fxUniforms: Record<string, THREE.IUniform<unknown>>,
+    private readonly catalog?: LoadedAssetCatalog,
   ) {
     // Keyframed cannon barrel recoil clip
+    const ry = this.props.cannon.barrelRestY;
     this.cannonMixer = new THREE.AnimationMixer(this.props.cannon.barrelGroup);
     const recoilTrack = new THREE.VectorKeyframeTrack(
       '.position',
       [0, 0.08, 0.28, 0.7],
-      [0, 0.17, 0, 0, 0.17, -0.11, 0, 0.19, -0.03, 0, 0.17, 0],
+      [0, ry, 0, 0, ry, -0.11, 0, ry + 0.02, -0.03, 0, ry, 0],
     );
     const recoilClip = new THREE.AnimationClip('B03_recoil', 0.7, [recoilTrack]);
     this.fireRecoilAction = this.cannonMixer.clipAction(recoilClip);
@@ -181,10 +184,18 @@ export class SceneAnimator {
       const muzzlePos = new THREE.Vector3();
       this.props.cannon.muzzleAnchor.getWorldPosition(muzzlePos);
       this.props.burst.spawn(muzzlePos, 12, 0xe8f2ff, 2.2, 3.0);
+    } else if (clip === 'A04_santaHitRock' || clip === 'A05_santaHitPlain') {
+      this.santa.playAction('HitStagger', { loop: false, fadeSec: 0.08 });
+    } else if (clip === 'A07_santaKO') {
+      this.santa.playAction('FallKO', { loop: false, fadeSec: 0.12 });
     } else if (clip === 'A08_santaVictory') {
       this.victoryLaughAction.reset().play();
+      this.santa.playAction('Laugh', { loop: false, fadeSec: 0.12 });
     } else if (clip === 'A09_santaIntro') {
       this.clearKoStates(true, true);
+      this.santa.playAction('SipMug', { loop: false, fadeSec: 0.15 });
+    } else if (clip === 'A03_santaUseItem') {
+      this.santa.playAction('ItemReach', { loop: false, fadeSec: 0.12 });
     }
 
     const muzzleWorld = new THREE.Vector3();
@@ -193,7 +204,7 @@ export class SceneAnimator {
     if (targetSide === 'player') {
       impactWorld.copy(this.camera.position).add(new THREE.Vector3(0, -0.08, -0.35));
     } else {
-      impactWorld.set(0, 1.38, -0.92);
+      impactWorld.copy(TABLE_LAYOUT.santaImpactPos);
     }
 
     return new Promise<void>((resolve) => {
@@ -243,12 +254,19 @@ export class SceneAnimator {
       stopTimer: 0,
     };
     this.loops.push(entry);
+    if (id === 'A02_santaThinking') {
+      this.santa.playAction('Thinking', { loop: true, fadeSec: 0.22 });
+    } else if (id === 'A06_santaAsleep') {
+      this.santa.playAction('Doze', { loop: true, fadeSec: 0.22 });
+    }
 
     let stopped = false;
     return () => {
       if (stopped) return;
       stopped = true;
       entry.stopping = true;
+      if (id === 'A02_santaThinking') this.santa.stopAction('Thinking', 0.22);
+      else if (id === 'A06_santaAsleep') this.santa.stopAction('Doze', 0.22);
     };
   }
 
@@ -256,6 +274,7 @@ export class SceneAnimator {
     this.idleTime += dt;
     this.cannonMixer.update(dt);
     this.santaMixer.update(dt);
+    this.santa.updateMixer(dt, reducedMotion);
 
     // Advance loops & blend weights (<= 250ms blend-out)
     for (let i = this.loops.length - 1; i >= 0; i--) {
@@ -350,12 +369,15 @@ export class SceneAnimator {
       this.santa.root.position.copy(this.santa.basePos);
       this.santa.root.rotation.set(0, 0, 0);
     }
-    this.santa.torso.rotation.set(0, 0, 0);
-    this.santa.head.rotation.set(0, 0, 0);
-    this.santa.hatTip.rotation.set(0, 0, 0);
+    // Skeletal rig bones are driven by AnimationMixer; only zero procedural fallback joints
+    if (!this.santa.hasSkeletalRig) {
+      this.santa.torso.rotation.set(0, 0, 0);
+      this.santa.head.rotation.set(0, 0, 0);
+      this.santa.hatTip.rotation.set(0, 0, 0);
+      this.santa.leftArm.rotation.set(0, 0, 0);
+      this.santa.rightArm.rotation.set(0, 0, 0);
+    }
     this.santa.eyelids.rotation.x = 0.25;
-    this.santa.leftArm.rotation.set(0, 0, 0);
-    this.santa.rightArm.rotation.set(0, 0, 0);
     this.santa.snoreBubble.visible = false;
     this.santa.zzzGroup.visible = false;
     this.santa.snowFacePuff.visible = false;
@@ -364,9 +386,9 @@ export class SceneAnimator {
       this.santa.setHeldItem(0);
     }
 
-    this.hands.leftHand.position.set(-0.34, -0.26, -0.42);
+    this.hands.leftHand.position.set(-0.34, -0.26, -0.44);
     this.hands.leftHand.rotation.set(0.18, 0.24, 0.08);
-    this.hands.rightHand.position.set(0.34, -0.26, -0.42);
+    this.hands.rightHand.position.set(0.34, -0.26, -0.44);
     this.hands.rightHand.rotation.set(0.18, -0.24, -0.08);
     if (!this.hasClip('C_playerUseItem') && this.getLoopWeight('C07_gogglesFog') < 0.01 && this.getLoopWeight('C08_hairDryer') < 0.01) {
       this.hands.setHeldItem(0);
@@ -396,6 +418,26 @@ export class SceneAnimator {
   }
 
   private applySantaIdle(w: number, elapsed: number, reducedMotion: boolean): void {
+    // Periodic blink every ~3.6s (always procedural on eyelids mesh)
+    const blinkCycle = elapsed % 3.6;
+    if (blinkCycle > 3.45) {
+      const blink = Math.sin(((blinkCycle - 3.45) / 0.15) * Math.PI);
+      this.santa.eyelids.rotation.x = THREE.MathUtils.lerp(0.25, 1.35, blink * w);
+    }
+
+    if (this.santa.hasSkeletalRig) {
+      // Trigger periodic SipMug / Hiccup skeletal clips cleanly
+      const sipCycle = elapsed % 7.5;
+      if (sipCycle < 0.05 && this.clips.length === 0 && this.loops.length <= 1) {
+        this.santa.playAction('SipMug', { loop: false, fadeSec: 0.2 });
+      } else if (!reducedMotion && sipCycle > 2.4 && sipCycle < 2.46 && this.clips.length === 0 && this.loops.length <= 1) {
+        this.santa.playAction('Hiccup', { loop: false, fadeSec: 0.12 });
+      } else if (sipCycle > 3.6 && sipCycle < 3.66 && this.clips.length === 0 && this.loops.length <= 1) {
+        this.santa.playAction('Idle', { loop: true, fadeSec: 0.3 });
+      }
+      return;
+    }
+
     const sway = reducedMotion ? 0 : Math.sin(elapsed * 1.15) * 0.045 * w;
     const breath = reducedMotion ? 0 : Math.sin(elapsed * 2.1) * 0.018 * w;
     this.santa.torso.rotation.z += sway;
@@ -403,14 +445,6 @@ export class SceneAnimator {
     this.santa.head.rotation.z -= sway * 0.6;
     this.santa.hatTip.rotation.z += reducedMotion ? 0 : Math.sin(elapsed * 2.3 - 0.5) * 0.14 * w;
 
-    // Periodic blink every ~3.6s
-    const blinkCycle = elapsed % 3.6;
-    if (blinkCycle > 3.45) {
-      const blink = Math.sin(((blinkCycle - 3.45) / 0.15) * Math.PI);
-      this.santa.eyelids.rotation.x = THREE.MathUtils.lerp(0.25, 1.35, blink * w);
-    }
-
-    // Periodic eggnog sip & comic hiccup every ~6.5s
     const sipCycle = elapsed % 6.5;
     if (sipCycle < 1.3) {
       const sip = Math.sin((sipCycle / 1.3) * Math.PI);
@@ -594,8 +628,7 @@ export class SceneAnimator {
         }
         if (!c.burstFired) {
           c.burstFired = true;
-          this.scratchVecA.set(0, 1.38, -0.88);
-          this.props.burst.spawn(this.scratchVecA, 16, 0x707987, 2.8, 6.0);
+          this.props.burst.spawn(TABLE_LAYOUT.santaImpactPos, 16, 0x707987, 2.8, 6.0);
         }
         if (t >= 0.22 && !c.extraTriggered) {
           c.extraTriggered = true;
@@ -611,7 +644,7 @@ export class SceneAnimator {
         this.santa.head.rotation.x -= 0.18 * Math.sin(t * Math.PI);
         if (!c.burstFired) {
           c.burstFired = true;
-          this.props.burst.spawn(new THREE.Vector3(0, 1.38, -0.88), 16, 0xf2f8ff, 2.3, 4.5);
+          this.props.burst.spawn(TABLE_LAYOUT.santaImpactPos, 16, 0xf2f8ff, 2.3, 4.5);
         }
         break;
       }
@@ -631,7 +664,8 @@ export class SceneAnimator {
         }
         if (t > 0.45 && !c.burstFired) {
           c.burstFired = true;
-          this.props.burst.spawn(new THREE.Vector3(0, 0.25, -1.55), 22, 0xeaf4ff, 3.0, 5.5);
+          this.scratchVecA.set(0, 0.25, TABLE_LAYOUT.santaBasePos.z - 0.55);
+          this.props.burst.spawn(this.scratchVecA, 22, 0xeaf4ff, 3.0, 5.5);
         }
         break;
       }
@@ -702,7 +736,7 @@ export class SceneAnimator {
         const n = THREE.MathUtils.clamp(c.opts.n ?? 6, 2, 8);
         const r = THREE.MathUtils.clamp(c.opts.r ?? 3, 1, n - 1);
         this.props.reloadLineup.visible = true;
-        const hopperWorld = this.scratchVecA.set(0, 1.22, -0.09);
+        const hopperWorld = this.scratchVecA.copy(TABLE_LAYOUT.hopperWorldPos);
 
         for (let i = 0; i < 8; i++) {
           if (i >= n) {
@@ -710,7 +744,7 @@ export class SceneAnimator {
             continue;
           }
           const arcX = (i - (n - 1) / 2) * 0.21;
-          const startPos = this.scratchVecB.set(arcX, 1.44 + Math.cos((i / n) * Math.PI) * 0.08, -0.05);
+          const startPos = this.scratchVecB.set(arcX, 1.48 + Math.cos((i / n) * Math.PI) * 0.08, -0.05);
           const isRock = i < r;
 
           // First 35% holds lineup; next 65% dumps sequentially into hopper

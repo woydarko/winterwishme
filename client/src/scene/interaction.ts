@@ -4,6 +4,7 @@ import type { MaterialLibrary } from './materials';
 import type { PropsRig } from './props';
 import type { SantaRig } from './characters';
 import { smoothDamp } from './spring';
+import { TABLE_LAYOUT } from './assetCatalog';
 
 export const MAX_LOOK_YAW_RAD = THREE.MathUtils.degToRad(30);
 export const MAX_LOOK_PITCH_RAD = THREE.MathUtils.degToRad(15);
@@ -42,6 +43,7 @@ export class SceneInteraction {
   private itemClickCbs: Array<(side: Side, slot: number) => void> = [];
   private targetClickCbs: Array<(target: Side) => void> = [];
   private itemHoverCbs: Array<(side: Side, slot: number, screen: { x: number; y: number } | null) => void> = [];
+  private outlineTargetCb: ((target: THREE.Object3D | null) => void) | null = null;
 
   private targetYaw = 0;
   private targetPitch = 0;
@@ -111,15 +113,19 @@ export class SceneInteraction {
     };
 
     // Explicit Santa torso/chest target hitbox (excludes limbs, hat tip, and bumps)
-    makeHitBox(0.68, 0.78, 0.56, this.santa.basePos.x, this.santa.basePos.y + 0.52, this.santa.basePos.z + 0.06, {
+    makeHitBox(0.72, 0.84, 0.62, this.santa.basePos.x, this.santa.basePos.y + 0.56, this.santa.basePos.z + 0.06, {
       kind: 'santa',
     });
 
     // Cannon hitbox (triggers 'player' only when cannon is aimed at 'player')
-    makeHitBox(0.54, 0.44, 0.62, 0, 1.02, -0.04, { kind: 'cannon' });
+    makeHitBox(0.56, 0.44, 0.64, TABLE_LAYOUT.cannonPos.x, TABLE_LAYOUT.cannonPos.y + 0.24, TABLE_LAYOUT.cannonPos.z, {
+      kind: 'cannon',
+    });
 
     // Dedicated "MYSELF" plaque hitbox (always triggers 'player')
-    makeHitBox(0.28, 0.14, 0.16, 0, 0.81, 0.25, { kind: 'myself' });
+    makeHitBox(0.28, 0.14, 0.16, TABLE_LAYOUT.myselfPos.x, TABLE_LAYOUT.myselfPos.y + 0.025, TABLE_LAYOUT.myselfPos.z, {
+      kind: 'myself',
+    });
 
     this.onPointerMoveBound = (e) => this.handlePointerMove(e);
     this.onPointerDownBound = (e) => this.handlePointerDown(e);
@@ -129,6 +135,7 @@ export class SceneInteraction {
       this.targetPitch = 0;
       this.props.setItemHighlight(null, -1);
       this.clearItemHover();
+      this.outlineTargetCb?.(null);
       this.canvas.style.cursor = 'default';
     };
 
@@ -148,6 +155,10 @@ export class SceneInteraction {
 
   onItemHover(cb: (side: Side, slot: number, screen: { x: number; y: number } | null) => void): void {
     this.itemHoverCbs.push(cb);
+  }
+
+  setOutlineTargetCallback(cb: (target: THREE.Object3D | null) => void): void {
+    this.outlineTargetCb = cb;
   }
 
   private clearItemHover(): void {
@@ -219,14 +230,19 @@ export class SceneInteraction {
         this.lastHoveredItem = { side: hit.side, slot: hit.slot };
         const screen = { x: e.clientX, y: e.clientY };
         for (const cb of this.itemHoverCbs) cb(hit.side, hit.slot, screen);
+        this.outlineTargetCb?.(this.props.getSlotItemRoot(hit.side, hit.slot));
       } else {
         this.props.setItemHighlight(null, -1);
         this.clearItemHover();
+        if (hit.kind === 'santa') this.outlineTargetCb?.(this.santa.root);
+        else if (hit.kind === 'myself') this.outlineTargetCb?.(this.props.myselfGroup);
+        else if (hit.kind === 'cannon') this.outlineTargetCb?.(this.props.cannon.barrelGroup);
       }
     } else {
       this.canvas.style.cursor = 'default';
       this.props.setItemHighlight(null, -1);
       this.clearItemHover();
+      this.outlineTargetCb?.(null);
     }
   }
 

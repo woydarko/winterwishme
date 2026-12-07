@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import type { ClipId, ClipOpts, CreateScene, LoopId, SceneAPI, TableState } from './types';
 import { MaterialLibrary } from './materials';
 import { AssetLoader } from './loaders';
+import { loadAssetCatalog, TABLE_LAYOUT } from './assetCatalog';
 import { ScreenFxVignetteShader } from './shaders';
 import { buildEnvironment, type EnvironmentRig } from './environment';
 import { buildProps, type PropsRig } from './props';
@@ -33,6 +35,7 @@ export const createScene: CreateScene = (): SceneAPI => {
   let scene: THREE.Scene | null = null;
   let camera: THREE.PerspectiveCamera | null = null;
   let composer: EffectComposer | null = null;
+  let outlinePass: OutlinePass | null = null;
   let bloomPass: UnrealBloomPass | null = null;
   let fxPass: ShaderPass | null = null;
   let mats: MaterialLibrary | null = null;
@@ -58,8 +61,13 @@ export const createScene: CreateScene = (): SceneAPI => {
   const lookEuler = new THREE.Euler(0, 0, 0, 'YXZ');
   const lookQuat = new THREE.Quaternion();
 
-  const baseCamPos = new THREE.Vector3(0, 1.52, 1.42);
-  const baseLookTarget = new THREE.Vector3(0, 1.06, -0.35);
+  const baseCamPos = TABLE_LAYOUT.camPos.clone();
+  const baseLookTarget = TABLE_LAYOUT.camLookTarget.clone();
+
+  function computeBaseFov(aspect: number): number {
+    // Keep Santa, both trays, cannon, and slate readable at both 16:9 and 4:3
+    return aspect < 1.55 ? THREE.MathUtils.clamp(52 * (1.55 / aspect), 52, 62) : 52;
+  }
 
   const api: SceneAPI = {
     async mount(canvas: HTMLCanvasElement): Promise<void> {
@@ -86,27 +94,43 @@ export const createScene: CreateScene = (): SceneAPI => {
       scene.background = new THREE.Color(0x0c1428);
       scene.fog = new THREE.FogExp2(0x162238, 0.028);
 
-      camera = new THREE.PerspectiveCamera(54, width / height, 0.08, 95);
+      const initAspect = width / height;
+      const initFov = computeBaseFov(initAspect);
+      camera = new THREE.PerspectiveCamera(initFov, initAspect, 0.08, 95);
       camera.position.copy(baseCamPos);
       camera.lookAt(baseLookTarget);
 
       mats = new MaterialLibrary();
       loader = new AssetLoader();
-      env = buildEnvironment(mats);
+      loader.setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
+      const catalog = await loadAssetCatalog(loader);
+      if (disposed) return;
+
+      env = buildEnvironment(mats, catalog);
       scene.add(env.group);
 
-      props = buildProps(mats, env.slotPositions);
+      props = buildProps(mats, env.slotPositions, catalog);
       scene.add(props.group);
 
-      santa = buildSanta(mats);
+      santa = buildSanta(mats, catalog);
       scene.add(santa.root);
 
-      hands = buildPlayerHands(mats);
+      hands = buildPlayerHands(mats, catalog);
       hands.root.position.copy(baseCamPos);
       scene.add(hands.root);
 
       composer = new EffectComposer(renderer);
       composer.addPass(new RenderPass(scene, camera));
+
+      outlinePass = new OutlinePass(new THREE.Vector2(width, height), scene, camera);
+      outlinePass.edgeStrength = 2.4;
+      outlinePass.edgeGlow = 0.0;
+      outlinePass.edgeThickness = 1.0;
+      outlinePass.pulsePeriod = 0;
+      outlinePass.visibleEdgeColor.set(0xffe08a);
+      outlinePass.hiddenEdgeColor.set(0x2a1f16);
+      outlinePass.enabled = false;
+      composer.addPass(outlinePass);
 
       bloomPass = new UnrealBloomPass(
         new THREE.Vector2(Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2))),
@@ -120,7 +144,7 @@ export const createScene: CreateScene = (): SceneAPI => {
       composer.addPass(fxPass);
       composer.addPass(new OutputPass());
 
-      animator = new SceneAnimator(santa, hands, props, camera, fxPass.uniforms);
+      animator = new SceneAnimator(santa, hands, props, camera, fxPass.uniforms, catalog);
       interaction = new SceneInteraction(
         canvas,
         camera,
@@ -129,6 +153,16 @@ export const createScene: CreateScene = (): SceneAPI => {
         santa,
         () => animator?.getAimTarget() ?? 'santa',
       );
+      interaction.setOutlineTargetCallback((target) => {
+        if (!outlinePass) return;
+        if (target) {
+          outlinePass.selectedObjects = [target];
+          outlinePass.enabled = true;
+        } else {
+          outlinePass.selectedObjects = [];
+          outlinePass.enabled = false;
+        }
+      });
       scene.add(interaction.group);
       for (const cb of pendingItemCbs) interaction.onItemClick(cb);
       for (const cb of pendingTargetCbs) interaction.onTargetClick(cb);
@@ -152,8 +186,10 @@ export const createScene: CreateScene = (): SceneAPI => {
         renderer.setSize(w, h, false);
         composer.setPixelRatio(pr);
         composer.setSize(w, h);
+        outlinePass?.setSize(w, h);
         bloomPass.resolution.set(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2)));
         camera.aspect = w / h;
+        camera.fov = computeBaseFov(camera.aspect);
         camera.updateProjectionMatrix();
       };
 
@@ -197,7 +233,7 @@ export const createScene: CreateScene = (): SceneAPI => {
         lookQuat.setFromEuler(lookEuler);
         camera.quaternion.multiply(lookQuat);
 
-        const targetFov = 54 + animator.cameraOffsets.fovOffset;
+        const targetFov = computeBaseFov(camera.aspect) + animator.cameraOffsets.fovOffset;
         if (Math.abs(camera.fov - targetFov) > 0.01) {
           camera.fov = targetFov;
           camera.updateProjectionMatrix();
@@ -276,6 +312,7 @@ export const createScene: CreateScene = (): SceneAPI => {
       hands?.dispose();
       mats?.dispose();
       loader?.dispose();
+      outlinePass?.dispose();
       bloomPass?.dispose();
       composer?.dispose();
       renderer?.dispose();
@@ -288,6 +325,7 @@ export const createScene: CreateScene = (): SceneAPI => {
       hands = null;
       mats = null;
       loader = null;
+      outlinePass = null;
       bloomPass = null;
       fxPass = null;
       composer = null;
