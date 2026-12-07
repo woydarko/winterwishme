@@ -5,7 +5,7 @@ import type { PlayerHandsRig, SantaRig } from './characters';
 import type { PropsRig } from './props';
 import { lerpAngle, Spring } from './spring';
 import { TABLE_LAYOUT, type LoadedAssetCatalog } from './assetCatalog';
-import { getItemUseDuration, ItemChoreographyRunner, type ItemChoreographyState } from './itemChoreography';
+import { aimHeatHaze, getItemUseDuration, ItemChoreographyRunner, type ItemChoreographyState } from './itemChoreography';
 
 interface ActiveLoop {
   uid: number;
@@ -428,6 +428,7 @@ export class SceneAnimator {
       this.props.projectileRock.visible = false;
       this.props.projectileGroup.scale.setScalar(1);
     }
+    this.props.revealHalo.visible = false;
     if (!this.hasClip('B05_reload')) {
       this.props.hideReloadLineup();
     }
@@ -556,14 +557,7 @@ export class SceneAnimator {
         const wipeCycle = e % 2.4;
         const wipe = wipeCycle < 1.2 ? easeInOutQuad(wipeCycle / 1.2) : 1 - easeInOutQuad((wipeCycle - 1.2) / 1.2) * 0.4;
         this.fxUniforms.uGogglesWipe.value = wipe * w;
-        if (this.hasClip('C_playerUseItem')) {
-          this.hands.setHeldItem(0);
-        } else {
-          this.hands.setHeldItem(1);
-          this.scratchVecA.set(0.06, -0.05, -0.28);
-          this.hands.rightHand.position.lerp(this.scratchVecA, w);
-          this.hands.rightHand.rotation.set(0.55 * w, -0.1, 0);
-        }
+        // Goggles are worn (on the face), so no held mesh: the lens overlay is the whole effect
         break;
       }
 
@@ -582,7 +576,7 @@ export class SceneAnimator {
         } else {
           this.hands.setHeldItem(useClipOwnsDryer ? 0 : 4);
           if (!useClipOwnsDryer) {
-            this.scratchVecA.set(0.18, -0.14, -0.35);
+            this.scratchVecA.set(0.25, -0.25, -0.56);
             this.hands.rightHand.position.lerp(this.scratchVecA, w);
             this.hands.rightHand.rotation.set(0.32 * w, 0.28 * w, 0);
             if (!reducedMotion) {
@@ -594,14 +588,13 @@ export class SceneAnimator {
         if (!useClipOwnsDryer) {
           this.props.heatHazeMesh.visible = w > 0.05;
           if (this.props.heatHazeMesh.visible) {
-            if (l.opts.side === 'santa') {
-              this.santa.heldItemAnchor.getWorldPosition(this.scratchVecC);
-            } else {
-              this.hands.heldItemAnchor.getWorldPosition(this.scratchVecC);
-            }
-            this.props.heatHazeMesh.position.copy(this.scratchVecC);
-            this.scratchVecD.copy(TABLE_LAYOUT.cannonPos).add(this.scratchVecB.set(0, 0.24, 0)).sub(this.scratchVecC).normalize();
-            this.props.heatHazeMesh.quaternion.setFromUnitVectors(this.scratchVecB.set(0, 1, 0), this.scratchVecD);
+            const anchor = l.opts.side === 'santa' ? this.santa.heldItemAnchor : this.hands.heldItemAnchor;
+            this.props.cannon.hopperAnchor.getWorldPosition(this.scratchVecD);
+            anchor.lookAt(this.scratchVecD); // dryer nozzle (+Z) at the hopper
+            anchor.updateMatrixWorld(true);
+            const nozzle = anchor.getObjectByName('NozzleAnchor');
+            (nozzle ?? anchor).getWorldPosition(this.scratchVecC);
+            aimHeatHaze(this.props.heatHazeMesh, this.scratchVecC, this.scratchVecD, this.scratchVecB);
             this.props.heatHazeMat.uniforms.uIntensity.value = w * 0.9;
           }
         }
@@ -871,26 +864,34 @@ export class SceneAnimator {
       case 'C09_gogglesReveal': {
         // Private goggles reveal: red-tinted lens vision + glowing snowball/rock preview inside cannon hopper/muzzle
         const isRock = Boolean(c.opts.isRock);
-        const vis = Math.sin(t * Math.PI);
-        this.fxUniforms.uGoggles.value = vis * 0.85;
+        // Lenses stay on (no drop-in replay); they lift off only in the last 15%
+        this.fxUniforms.uGoggles.value = t > 0.85 ? 1 - easeInOutQuad((t - 0.85) / 0.15) : 1;
         this.fxUniforms.uGogglesWipe.value = 1.0;
 
+        // The chambered ball rises out of the hopper, hovers with a tinted halo, then sinks back
+        const rise = t < 0.3 ? easeOutCubic(t / 0.3) : t > 0.8 ? 1 - easeInOutQuad((t - 0.8) / 0.2) : 1;
         this.props.projectileGroup.visible = true;
         this.props.projectileSnow.visible = !isRock;
         this.props.projectileRock.visible = isRock;
-        this.props.projectileGroup.position.copy(TABLE_LAYOUT.hopperWorldPos);
-        this.props.projectileGroup.position.y += 0.14 + Math.sin(t * Math.PI) * 0.08;
-        this.props.projectileGroup.scale.setScalar(0.95 + 0.28 * vis);
-        this.props.projectileGroup.rotation.y += dt * 3.5;
+        this.props.cannon.hopperAnchor.getWorldPosition(this.props.projectileGroup.position);
+        this.props.projectileGroup.position.y += -0.04 + rise * 0.24 + (reducedMotion ? 0 : Math.sin(t * 9) * 0.01);
+        this.props.projectileGroup.scale.setScalar(1.15);
+        this.props.projectileGroup.rotation.y += dt * 2.5;
+        const halo = this.props.revealHalo;
+        halo.visible = rise > 0.05;
+        halo.position.copy(this.props.projectileGroup.position);
+        halo.scale.setScalar(0.34 * rise);
+        halo.material.color.setHex(isRock ? 0xff4a3a : 0x7fd8ff);
+        halo.material.opacity = rise;
 
         if (!c.burstFired && t > 0.25) {
           c.burstFired = true;
           this.props.burst.spawn(
             this.props.projectileGroup.position,
-            10,
+            8,
             isRock ? 0xff5a5a : 0x99e0ff,
-            1.4,
-            1.2,
+            0.6,
+            0.8,
           );
         }
         break;

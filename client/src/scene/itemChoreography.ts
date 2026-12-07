@@ -413,8 +413,9 @@ export class ItemChoreographyRunner {
         this.activeRoot.quaternion.copy(this.camera.quaternion);
         this.activeRoot.rotateX(-1.1 * raise); // flat bottom of the bag turns toward the forehead
         this.activeRoot.rotateZ(wobble * 0.08);
-        this.hands.rightHand.position.set(L.x + 0.08, L.y - 0.16, L.z + 0.08);
-        this.hands.rightHand.rotation.set(0.22 + 0.85 * raise, -0.2, -0.1);
+        // Mitten stays low at the right edge, reaching up (pointing it upward would fill the view)
+        this.hands.rightHand.position.set(0.2 - 0.04 * raise, -0.2 + 0.06 * raise, -0.56);
+        this.hands.rightHand.rotation.set(0.22 + 0.35 * raise, -0.35, -0.2);
 
         if (!reducedMotion) {
           this.cameraOffsets.rotOffset.x += pat * 0.018;
@@ -558,8 +559,8 @@ export class ItemChoreographyRunner {
           const throwT = THREE.MathUtils.clamp((midT - 0.6) / 0.32, 0, 1);
           const thrust = Math.sin(Math.min(1, throwT * 1.6) * Math.PI);
           hand.set(0.12 - squeeze * 0.04 - 0.06 * thrust, -0.2 + 0.05 * thrust, -0.5 - 0.18 * thrust);
-          // Worn mitten rides on the right hand
-          L.copy(hand).sub(P_HAND_OFF);
+          // Worn mitten rides on the right hand (slipped over its tip)
+          L.copy(hand).add(this.vecA.set(-0.02, 0.03, -0.03));
           this.placePlayerItem(L, false);
           this.activeRoot.scale.setScalar(P_ITEM_SCALE * 1.3 * consumeScale);
           this.hands.leftHand.position.set(-0.12 + squeeze * 0.04, -0.2, -0.5);
@@ -639,7 +640,7 @@ export class ItemChoreographyRunner {
         // Santa pats the Snow Compress onto the bump on top of his head -> bump shrinks + steam + bounce
         const raise = easeInOutCubic(Math.min(1, midT / 0.3));
         const pat = midT > 0.3 ? Math.abs(Math.sin(((midT - 0.3) / 0.7) * Math.PI * 2)) : 0;
-        this.santaHeadPoint(0.08, 0.6 + pat * 0.06, 0.12, this.vecA);
+        this.santaHeadPoint(0, 0.16, 0.3, this.vecA).add(this.vecC.set(0.06, 0.2 + pat * 0.05, -0.04)); // eyes -> hat-brim bump (world offset: head bone is scaled)
         pos.lerpVectors(S_HOLD, this.vecA, raise);
         this.activeRoot.rotation.set(0, 0, wobble * 0.08);
         if (midT > 0.45 && !s.compressPuffed) {
