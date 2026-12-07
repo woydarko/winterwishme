@@ -10,6 +10,7 @@ export interface UiState {
   queue: number[]; // instant item slots clicked this turn, flushed with the next chain action
   peek: boolean | null; // private Goggles knowledge of the chambered snowball (true = rock)
   busy: boolean; // a chain action is in flight
+  animating: boolean; // director still playing queued clips; input waits so visuals and state stay in sync
   status: string; // in-world ticker line
   ledger: LedgerRow[];
   over: { playerWon: boolean } | null;
@@ -31,7 +32,7 @@ function revealCopy(e: Extract<GameEvent, { type: 'reveal' }>): string {
 }
 
 export function createStore() {
-  let st: UiState = { view: null, queue: [], peek: null, busy: false, status: '', ledger: [], over: null };
+  let st: UiState = { view: null, queue: [], peek: null, busy: false, animating: false, status: '', ledger: [], over: null };
   const subs = new Set<(s: UiState) => void>();
   const set = (patch: Partial<UiState>) => {
     st = { ...st, ...patch };
@@ -68,7 +69,7 @@ export function createStore() {
     subscribe(f: (s: UiState) => void) { subs.add(f); return () => subs.delete(f); },
     /** Player items as displayed: queued slots look used already (optimistic). */
     tray: (): ItemId[] => (st.view?.playerItems ?? [0, 0, 0, 0]).map((it, i) => (st.queue.includes(i) ? 0 : it)),
-    reset: () => set({ queue: [], peek: null, busy: false, ledger: [], over: null, status: '' }),
+    reset: () => set({ queue: [], peek: null, busy: false, animating: false, ledger: [], over: null, status: '' }),
   };
 }
 export type Store = ReturnType<typeof createStore>;

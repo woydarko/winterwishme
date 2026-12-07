@@ -81,6 +81,10 @@ function attach(backend: GameBackend) {
   unsubscribe = backend.onEvent((e) => {
     store.apply(e);
     director.handle(e);
+    // Gate player input until the director has caught up with this event (and any queued after it).
+    const tail = director.idle();
+    if (!store.get().animating) store.set({ animating: true });
+    void tail.then(() => { if (director.idle() === tail) store.set({ animating: false }); });
     audio.handle(e);
     if (e.type === 'error') toastForError(toasts, e, {
       topUp: () => void sled?.then((s) => s && showWallet(root, s, resumeNow, 'Top up your sled')),

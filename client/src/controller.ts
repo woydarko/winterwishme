@@ -13,8 +13,8 @@ export interface ControllerDeps {
 export function createController(deps: ControllerDeps) {
   const { scene, store, director, toggleLedger, menu } = deps; // backend read lazily: main swaps it per match
   const canAct = () => {
-    const { view, busy, over } = store.get();
-    return !!view && view.phase === 'AWAIT_PLAYER' && view.turn === 'player' && !busy && !over;
+    const { view, busy, animating, over } = store.get();
+    return !!view && view.phase === 'AWAIT_PLAYER' && view.turn === 'player' && !busy && !animating && !over;
   };
 
   async function run(action: (queued: number[]) => Promise<void>) {
