@@ -66,7 +66,7 @@ Over-budget warnings sent: none
 - Network: Ethereum Sepolia, chain ID 11155111
 - Testnet deploys pre-approved: Yes (owner, 2026-12-07)
 - Sponsor protocols or bounty tracks: Zama Protocol (required). ERC-7984 / cUSDT not used in the game (prize currency only)
-- Audit gate: x-ray Not run | solidity-auditor Not run | fizz Not run | tests Not run
+- Audit gate: x-ray Done (lite) | solidity-auditor Partial (3/12 agents, rerun before submit) | fizz Not run | tests Passed (contracts 60, client 101)
 - Deployments file: docs/hackathon/DEPLOYMENTS.md (to create in Phase 2)
 
 ## Scope
@@ -77,6 +77,7 @@ Over-budget warnings sent: none
 ## Hourly checkpoints (solo: write here)
 | Time | Time left | Core done / total | Cut decision |
 | --- | --- | --- | --- |
+| 2026-12-07 (I1) | ~7.5 days | K1-K6, C1-C6, S1-S5 merged on main; I1 practice match verified in browser | none. Blocked: Sepolia keys (K1b/K6/I2), agy SCENE_FIXES |
 
 ## Unresolved
 - Video presenter: owner (solo human). Build: Claude agents + agy (3D)
