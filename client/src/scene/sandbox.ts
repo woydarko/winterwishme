@@ -196,7 +196,7 @@ const ITEM_NAMES: Record<Exclude<ItemId, 0>, string> = {
   3: 'Carrot',
   4: 'Hair Dryer',
   5: 'Music Box',
-  6: 'Mitten',
+  6: 'Coal',
 };
 if (itemsQuickBox) {
   for (const side of ['player', 'santa'] as const) {

@@ -109,7 +109,7 @@ describe('controller: scene target clicks', () => {
 });
 
 describe('controller: contract parity', () => {
-  it('refuses a mitten while one is armed or already packed', () => {
+  it('refuses coal while one is armed or already packed', () => {
     const armed = setup(view({ playerItems: [6, 6, 0, 0], mittenArmed: true }));
     armed.c.useItem(0);
     expect(armed.store.get().queue).toEqual([]);

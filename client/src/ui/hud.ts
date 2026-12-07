@@ -41,7 +41,7 @@ export function mountHud(root: HTMLElement, store: Store, ctl: Controller, opts:
       </section>
       <section class="me" aria-label="You">
         <p class="who">You ${bumps(v.playerBumps, 'You')}${v.playerAsleep ? ' <span class="zz">asleep</span>' : ''}</p>
-        ${v.mittenArmed || s.queue.some((i) => v.playerItems[i] === 6) ? '<p class="armed">Mitten packed: next rock hits for 2</p>' : ''}
+        ${v.mittenArmed || s.queue.some((i) => v.playerItems[i] === 6) ? '<p class="armed">Coal packed: next rock hits for 2</p>' : ''}
         ${s.peek !== null ? `<p class="peek">Goggles: next is <strong>${s.peek ? 'a ROCK' : 'plain snow'}</strong>. Only you know.</p>` : ''}
         <div class="tray" role="group" aria-label="Your items">${tray.map((it, i) => slot(it, i, mine ? ctl.blocked(i) : 'Not your turn')).join('')}</div>
         ${queued.length ? `<p class="queued">Ready to go with your shot: ${queued.join(', ')}</p>` : ''}
