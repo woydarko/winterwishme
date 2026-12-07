@@ -29,6 +29,8 @@ export interface SantaRig {
   snowFacePuff: THREE.Group;
   basePos: THREE.Vector3;
   setBumps(count: number, popLatest?: boolean): void;
+  queueBumps(count: number): void;
+  commitPendingBumps(popLatest?: boolean): void;
   setHeldItem(item: ItemId | 0): void;
   setKoVisual(ko: boolean): void;
   updateIdleBumps(dt: number, elapsed: number, reducedMotion: boolean): void;
@@ -43,6 +45,8 @@ export interface PlayerHandsRig {
   dizzyStars: THREE.Group;
   setHeldItem(item: ItemId | 0): void;
   setBumps(count: number): void;
+  queueBumps(count: number): void;
+  commitPendingBumps(): void;
   update(elapsed: number, reducedMotion: boolean): void;
   dispose(): void;
 }
@@ -319,7 +323,6 @@ export function buildSanta(mats: MaterialLibrary): SantaRig {
     bm.position.set(0.09 + (i % 2 === 0 ? -0.015 : 0.015), 0.44 + i * 0.115, 0.04);
     bm.scale.set(0, 0, 0);
     bm.visible = false;
-    bm.castShadow = true;
     head.add(bm);
     bumps.push({
       mesh: bm,
@@ -484,8 +487,27 @@ export function buildSanta(mats: MaterialLibrary): SantaRig {
   mugGroup.add(eggnogSplash);
 
   let currentBumpCount = 0;
+  let pendingBumpCount: number | null = null;
+  let pendingBumpTimer: ReturnType<typeof setTimeout> | null = null;
   let heldItemMesh: THREE.Group | null = null;
   let heldItemId: ItemId | 0 = 0;
+
+  function applyBumps(count: number, popLatest = false) {
+    const clamped = Math.max(0, Math.min(4, count));
+    for (let i = 0; i < 4; i++) {
+      const b = bumps[i];
+      const active = i < clamped;
+      b.spring.target = active ? 1 + i * 0.05 : 0;
+      if (active) {
+        b.mesh.visible = true;
+        if (i >= currentBumpCount || (popLatest && i === clamped - 1)) {
+          b.spring.position = 0.2;
+          b.spring.impulse(9.5);
+        }
+      }
+    }
+    currentBumpCount = clamped;
+  }
 
   return {
     root,
@@ -506,20 +528,52 @@ export function buildSanta(mats: MaterialLibrary): SantaRig {
     snowFacePuff,
     basePos,
     setBumps(count: number, popLatest = false) {
+      if (pendingBumpTimer !== null) {
+        clearTimeout(pendingBumpTimer);
+        pendingBumpTimer = null;
+      }
+      pendingBumpCount = null;
+      applyBumps(count, popLatest);
+    },
+    queueBumps(count: number) {
       const clamped = Math.max(0, Math.min(4, count));
-      for (let i = 0; i < 4; i++) {
-        const b = bumps[i];
-        const active = i < clamped;
-        b.spring.target = active ? 1 + i * 0.05 : 0;
-        if (active) {
-          b.mesh.visible = true;
-          if (i >= currentBumpCount || (popLatest && i === clamped - 1)) {
-            b.spring.position = 0.2;
-            b.spring.impulse(9.5);
-          }
+      if (clamped <= currentBumpCount) {
+        if (pendingBumpTimer !== null) {
+          clearTimeout(pendingBumpTimer);
+          pendingBumpTimer = null;
+        }
+        pendingBumpCount = null;
+        applyBumps(clamped, false);
+        return;
+      }
+      pendingBumpCount = clamped;
+      if (pendingBumpTimer !== null) clearTimeout(pendingBumpTimer);
+      // Fallback auto-commit for direct setTable calls without an A04_santaHitRock clip
+      pendingBumpTimer = setTimeout(() => {
+        pendingBumpTimer = null;
+        if (pendingBumpCount !== null) {
+          const next = pendingBumpCount;
+          pendingBumpCount = null;
+          applyBumps(next, true);
+        }
+      }, 150);
+    },
+    commitPendingBumps(popLatest = true) {
+      if (pendingBumpTimer !== null) {
+        clearTimeout(pendingBumpTimer);
+        pendingBumpTimer = null;
+      }
+      if (pendingBumpCount !== null) {
+        const next = pendingBumpCount;
+        pendingBumpCount = null;
+        applyBumps(next, popLatest);
+        return;
+      }
+      if (popLatest) {
+        for (let i = 0; i < currentBumpCount; i++) {
+          bumps[i].spring.impulse(8.5);
         }
       }
-      currentBumpCount = clamped;
     },
     setHeldItem(item: ItemId | 0) {
       if (heldItemId === item) return;
@@ -553,6 +607,10 @@ export function buildSanta(mats: MaterialLibrary): SantaRig {
       }
     },
     dispose() {
+      if (pendingBumpTimer !== null) {
+        clearTimeout(pendingBumpTimer);
+        pendingBumpTimer = null;
+      }
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
       for (const t of textures) t.dispose();
@@ -643,6 +701,8 @@ export function buildPlayerHands(mats: MaterialLibrary): PlayerHandsRig {
   let heldMesh: THREE.Group | null = null;
   let heldId: ItemId | 0 = 0;
   let bumps = 0;
+  let pendingBumps: number | null = null;
+  let pendingTimer: ReturnType<typeof setTimeout> | null = null;
 
   return {
     root,
@@ -664,8 +724,47 @@ export function buildPlayerHands(mats: MaterialLibrary): PlayerHandsRig {
       }
     },
     setBumps(count: number) {
+      if (pendingTimer !== null) {
+        clearTimeout(pendingTimer);
+        pendingTimer = null;
+      }
+      pendingBumps = null;
       bumps = Math.max(0, Math.min(4, count));
       dizzyStars.visible = bumps >= 2;
+    },
+    queueBumps(count: number) {
+      const clamped = Math.max(0, Math.min(4, count));
+      if (clamped <= bumps) {
+        if (pendingTimer !== null) {
+          clearTimeout(pendingTimer);
+          pendingTimer = null;
+        }
+        pendingBumps = null;
+        bumps = clamped;
+        dizzyStars.visible = bumps >= 2;
+        return;
+      }
+      pendingBumps = clamped;
+      if (pendingTimer !== null) clearTimeout(pendingTimer);
+      pendingTimer = setTimeout(() => {
+        pendingTimer = null;
+        if (pendingBumps !== null) {
+          bumps = pendingBumps;
+          pendingBumps = null;
+          dizzyStars.visible = bumps >= 2;
+        }
+      }, 150);
+    },
+    commitPendingBumps() {
+      if (pendingTimer !== null) {
+        clearTimeout(pendingTimer);
+        pendingTimer = null;
+      }
+      if (pendingBumps !== null) {
+        bumps = pendingBumps;
+        pendingBumps = null;
+        dizzyStars.visible = bumps >= 2;
+      }
     },
     update(elapsed: number, reducedMotion: boolean) {
       if (dizzyStars.visible) {
@@ -674,6 +773,10 @@ export function buildPlayerHands(mats: MaterialLibrary): PlayerHandsRig {
       }
     },
     dispose() {
+      if (pendingTimer !== null) {
+        clearTimeout(pendingTimer);
+        pendingTimer = null;
+      }
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
     },

@@ -51,8 +51,10 @@ export const createScene: CreateScene = (): SceneAPI => {
   let reducedMotion = false;
   let startTimeMs = 0;
   let lastFrameMs = 0;
+  let pendingTableState: TableState | null = null;
   const pendingItemCbs: Array<(side: 'player' | 'santa', slot: number) => void> = [];
   const pendingTargetCbs: Array<(target: 'player' | 'santa') => void> = [];
+  const pendingHoverCbs: Array<(side: 'player' | 'santa', slot: number, screen: { x: number; y: number } | null) => void> = [];
   const lookEuler = new THREE.Euler(0, 0, 0, 'YXZ');
   const lookQuat = new THREE.Quaternion();
 
@@ -77,7 +79,8 @@ export const createScene: CreateScene = (): SceneAPI => {
       renderer.toneMappingExposure = 1.05;
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
+      renderer.info.autoReset = false;
 
       scene = new THREE.Scene();
       scene.background = new THREE.Color(0x0c1428);
@@ -129,8 +132,16 @@ export const createScene: CreateScene = (): SceneAPI => {
       scene.add(interaction.group);
       for (const cb of pendingItemCbs) interaction.onItemClick(cb);
       for (const cb of pendingTargetCbs) interaction.onTargetClick(cb);
+      for (const cb of pendingHoverCbs) interaction.onItemHover(cb);
       pendingItemCbs.length = 0;
       pendingTargetCbs.length = 0;
+      pendingHoverCbs.length = 0;
+
+      if (pendingTableState) {
+        const queued = pendingTableState;
+        pendingTableState = null;
+        api.setTable(queued);
+      }
 
       const handleResize = () => {
         if (!renderer || !camera || !composer || !bloomPass) return;
@@ -202,17 +213,21 @@ export const createScene: CreateScene = (): SceneAPI => {
         fxPass.uniforms.uTime.value = elapsed;
         fxPass.uniforms.uReducedMotion.value = reducedMotion ? 1 : 0;
 
+        renderer.info.reset();
         composer.render();
       };
       tick();
     },
 
     setTable(state: TableState): void {
-      if (!props || !santa || !hands) return;
+      if (!props || !santa || !hands) {
+        pendingTableState = state;
+        return;
+      }
       props.syncItems(state.playerItems, state.santaItems);
       props.updateSlate(state.remaining, state.remainingRocks);
-      santa.setBumps(state.santaBumps);
-      hands.setBumps(state.playerBumps);
+      santa.queueBumps(state.santaBumps);
+      hands.queueBumps(state.playerBumps);
       interaction?.syncOccupancy(state.playerItems, state.santaItems);
       animator?.clearKoStates(state.santaBumps < 4, state.playerBumps < 4);
     },
@@ -235,6 +250,11 @@ export const createScene: CreateScene = (): SceneAPI => {
     onTargetClick(cb): void {
       if (interaction) interaction.onTargetClick(cb);
       else pendingTargetCbs.push(cb);
+    },
+
+    onItemHover(cb): void {
+      if (interaction) interaction.onItemHover(cb);
+      else pendingHoverCbs.push(cb);
     },
 
     setReducedMotion(on: boolean): void {

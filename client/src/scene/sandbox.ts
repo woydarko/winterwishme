@@ -204,7 +204,7 @@ function updatePerf() {
     const stats = getSceneStats(scene);
     const trisK = (stats.triangles / 1000).toFixed(1);
     perfBox.textContent =
-      `FPS: ${fps} | Calls: ${stats.calls}/60 | Tris: ${trisK}k/150k | Geo: ${stats.geometries} | Tex: ${stats.textures}`;
+      `FPS: ${fps} | Calls: ${stats.calls}/120 | Tris: ${trisK}k/200k | Geo: ${stats.geometries} | Tex: ${stats.textures}`;
   }
   requestAnimationFrame(updatePerf);
 }

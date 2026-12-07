@@ -41,6 +41,7 @@ export class SceneInteraction {
 
   private itemClickCbs: Array<(side: Side, slot: number) => void> = [];
   private targetClickCbs: Array<(target: Side) => void> = [];
+  private itemHoverCbs: Array<(side: Side, slot: number, screen: { x: number; y: number } | null) => void> = [];
 
   private targetYaw = 0;
   private targetPitch = 0;
@@ -50,6 +51,8 @@ export class SceneInteraction {
   private readonly pitchState = { velocity: 0 };
 
   private lastHoverCheckMs = 0;
+  private lastHoveredItem: { side: Side; slot: number } | null = null;
+  private lastTargetClickMs = 0;
   private downX = 0;
   private downY = 0;
 
@@ -107,8 +110,8 @@ export class SceneInteraction {
       santa: makeSlotHits('santa'),
     };
 
-    // Santa target hitbox (torso + head area)
-    makeHitBox(0.92, 1.28, 0.72, this.santa.basePos.x, this.santa.basePos.y + 0.68, this.santa.basePos.z + 0.05, {
+    // Explicit Santa torso/chest target hitbox (excludes limbs, hat tip, and bumps)
+    makeHitBox(0.68, 0.78, 0.56, this.santa.basePos.x, this.santa.basePos.y + 0.52, this.santa.basePos.z + 0.06, {
       kind: 'santa',
     });
 
@@ -125,6 +128,7 @@ export class SceneInteraction {
       this.targetYaw = 0;
       this.targetPitch = 0;
       this.props.setItemHighlight(null, -1);
+      this.clearItemHover();
       this.canvas.style.cursor = 'default';
     };
 
@@ -140,6 +144,17 @@ export class SceneInteraction {
 
   onTargetClick(cb: (target: Side) => void): void {
     this.targetClickCbs.push(cb);
+  }
+
+  onItemHover(cb: (side: Side, slot: number, screen: { x: number; y: number } | null) => void): void {
+    this.itemHoverCbs.push(cb);
+  }
+
+  private clearItemHover(): void {
+    if (!this.lastHoveredItem) return;
+    const prev = this.lastHoveredItem;
+    this.lastHoveredItem = null;
+    for (const cb of this.itemHoverCbs) cb(prev.side, prev.slot, null);
   }
 
   syncOccupancy(playerItems: ItemId[], santaItems: ItemId[]): void {
@@ -198,12 +213,20 @@ export class SceneInteraction {
       this.canvas.style.cursor = 'pointer';
       if (hit.kind === 'item') {
         this.props.setItemHighlight(hit.side, hit.slot);
+        if (this.lastHoveredItem && (this.lastHoveredItem.side !== hit.side || this.lastHoveredItem.slot !== hit.slot)) {
+          this.clearItemHover();
+        }
+        this.lastHoveredItem = { side: hit.side, slot: hit.slot };
+        const screen = { x: e.clientX, y: e.clientY };
+        for (const cb of this.itemHoverCbs) cb(hit.side, hit.slot, screen);
       } else {
         this.props.setItemHighlight(null, -1);
+        this.clearItemHover();
       }
     } else {
       this.canvas.style.cursor = 'default';
       this.props.setItemHighlight(null, -1);
+      this.clearItemHover();
     }
   }
 
@@ -222,14 +245,17 @@ export class SceneInteraction {
 
     if (hit.kind === 'item') {
       for (const cb of this.itemClickCbs) cb(hit.side, hit.slot);
-    } else if (hit.kind === 'santa') {
-      for (const cb of this.targetClickCbs) cb('santa');
-    } else if (hit.kind === 'cannon' || hit.kind === 'myself') {
-      for (const cb of this.targetClickCbs) cb('player');
+    } else if (hit.kind === 'santa' || hit.kind === 'cannon' || hit.kind === 'myself') {
+      const now = performance.now();
+      if (now - this.lastTargetClickMs < 450) return;
+      this.lastTargetClickMs = now;
+      const target: Side = hit.kind === 'santa' ? 'santa' : 'player';
+      for (const cb of this.targetClickCbs) cb(target);
     }
   }
 
   dispose(): void {
+    this.clearItemHover();
     this.canvas.removeEventListener('pointermove', this.onPointerMoveBound);
     this.canvas.removeEventListener('pointerdown', this.onPointerDownBound);
     this.canvas.removeEventListener('pointerup', this.onPointerUpBound);
@@ -237,6 +263,7 @@ export class SceneInteraction {
     this.canvas.style.cursor = 'default';
     this.itemClickCbs.length = 0;
     this.targetClickCbs.length = 0;
+    this.itemHoverCbs.length = 0;
     for (const g of this.geometries) g.dispose();
   }
 }

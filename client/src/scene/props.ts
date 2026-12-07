@@ -20,12 +20,6 @@ export interface ParticleBurst {
   update(dt: number): void;
 }
 
-export interface ReloadBall {
-  group: THREE.Group;
-  snowMesh: THREE.Mesh;
-  rockMesh: THREE.Mesh;
-}
-
 export interface PropsRig {
   group: THREE.Group;
   cannon: CannonRig;
@@ -34,7 +28,9 @@ export interface PropsRig {
   projectileRock: THREE.Mesh;
   burst: ParticleBurst;
   reloadLineup: THREE.Group;
-  reloadBalls: ReloadBall[];
+  setReloadBall(index: number, visible: boolean, pos: THREE.Vector3, scale: number, isRock: boolean): void;
+  flushReloadInstances(): void;
+  hideReloadLineup(): void;
   myselfPlaque: THREE.Mesh;
   chalkSlateMesh: THREE.Mesh;
   slotGroups: {
@@ -141,7 +137,6 @@ export function createItemMesh(
         return { geo: g, color: 0xffffff };
       });
       const lensMesh = new THREE.Mesh(trackGeo(mergeColoredParts(lensParts)), lensMat);
-      lensMesh.castShadow = true;
       root.add(lensMesh);
       break;
     }
@@ -253,7 +248,6 @@ export function createItemMesh(
         ]),
       );
       const deerMesh = new THREE.Mesh(deerGeo, mats.vertexToon);
-      deerMesh.castShadow = true;
       dancer.add(deerMesh);
       root.add(dancer);
       break;
@@ -285,7 +279,6 @@ export function createItemMesh(
   if (parts.length > 0) {
     const mergedGeo = trackGeo(mergeColoredParts(parts));
     const mesh = new THREE.Mesh(mergedGeo, mats.vertexToon);
-    mesh.castShadow = true;
     mesh.receiveShadow = true;
     root.add(mesh);
   }
@@ -604,23 +597,69 @@ export function buildProps(
     },
   };
 
-  // Reload lineup balls (up to 8, hidden unless B05_reload is playing)
+  // Reload lineup balls (up to 8, 2 InstancedMeshes: snow + rock, hidden unless B05_reload is playing)
   const reloadLineup = new THREE.Group();
   reloadLineup.visible = false;
   group.add(reloadLineup);
-  const reloadBalls: ReloadBall[] = [];
   const reloadSnowGeo = trackGeo(new THREE.IcosahedronGeometry(0.068, 1));
   const reloadRockGeo = trackGeo(new THREE.DodecahedronGeometry(0.056, 0));
+  const reloadSnowInst = new THREE.InstancedMesh(reloadSnowGeo, mats.snowMat, 8);
+  const reloadRockInst = new THREE.InstancedMesh(reloadRockGeo, mats.getToon(0x636c7a), 8);
+  reloadSnowInst.frustumCulled = false;
+  reloadRockInst.frustumCulled = false;
+  const reloadDummy = new THREE.Object3D();
+  reloadDummy.scale.setScalar(0);
+  reloadDummy.updateMatrix();
   for (let i = 0; i < 8; i++) {
-    const bg = new THREE.Group();
-    const sm = new THREE.Mesh(reloadSnowGeo, mats.snowMat);
-    sm.castShadow = true;
-    const rm = new THREE.Mesh(reloadRockGeo, mats.getToon(0x636c7a));
-    rm.position.set(0.015, 0.025, 0.02);
-    rm.visible = false;
-    bg.add(sm, rm);
-    reloadLineup.add(bg);
-    reloadBalls.push({ group: bg, snowMesh: sm, rockMesh: rm });
+    reloadSnowInst.setMatrixAt(i, reloadDummy.matrix);
+    reloadRockInst.setMatrixAt(i, reloadDummy.matrix);
+  }
+  reloadSnowInst.instanceMatrix.needsUpdate = true;
+  reloadRockInst.instanceMatrix.needsUpdate = true;
+  reloadLineup.add(reloadSnowInst, reloadRockInst);
+
+  function setReloadBall(index: number, visible: boolean, pos: THREE.Vector3, scale: number, isRock: boolean): void {
+    if (index < 0 || index >= 8) return;
+    if (!visible || scale <= 0.001) {
+      reloadDummy.position.set(0, -10, 0);
+      reloadDummy.scale.setScalar(0);
+      reloadDummy.updateMatrix();
+      reloadSnowInst.setMatrixAt(index, reloadDummy.matrix);
+      reloadRockInst.setMatrixAt(index, reloadDummy.matrix);
+      return;
+    }
+    reloadDummy.position.copy(pos);
+    reloadDummy.rotation.set(0, 0, 0);
+    reloadDummy.scale.setScalar(scale);
+    reloadDummy.updateMatrix();
+    reloadSnowInst.setMatrixAt(index, reloadDummy.matrix);
+
+    if (isRock) {
+      reloadDummy.position.set(pos.x + 0.015 * scale, pos.y + 0.025 * scale, pos.z + 0.02 * scale);
+      reloadDummy.scale.setScalar(scale);
+    } else {
+      reloadDummy.position.set(0, -10, 0);
+      reloadDummy.scale.setScalar(0);
+    }
+    reloadDummy.updateMatrix();
+    reloadRockInst.setMatrixAt(index, reloadDummy.matrix);
+  }
+
+  function flushReloadInstances(): void {
+    reloadSnowInst.instanceMatrix.needsUpdate = true;
+    reloadRockInst.instanceMatrix.needsUpdate = true;
+  }
+
+  function hideReloadLineup(): void {
+    reloadLineup.visible = false;
+    reloadDummy.position.set(0, -10, 0);
+    reloadDummy.scale.setScalar(0);
+    reloadDummy.updateMatrix();
+    for (let i = 0; i < 8; i++) {
+      reloadSnowInst.setMatrixAt(i, reloadDummy.matrix);
+      reloadRockInst.setMatrixAt(i, reloadDummy.matrix);
+    }
+    flushReloadInstances();
   }
 
   // =========================================================================
@@ -696,7 +735,6 @@ export function buildProps(
     ]),
   );
   const slateFrame = new THREE.Mesh(slateFrameGeo, mats.vertexToon);
-  slateFrame.castShadow = true;
   slateGroup.add(slateFrame);
 
   const slateFaceGeo = trackGeo(new THREE.PlaneGeometry(0.30, 0.185));
@@ -874,7 +912,9 @@ export function buildProps(
     projectileRock,
     burst,
     reloadLineup,
-    reloadBalls,
+    setReloadBall,
+    flushReloadInstances,
+    hideReloadLineup,
     myselfPlaque,
     chalkSlateMesh,
     slotGroups,
