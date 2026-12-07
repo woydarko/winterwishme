@@ -7,34 +7,24 @@ import bmesh
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (
     PALETTE,
-    add_bevel,
-    add_displace,
-    add_subsurf,
     apply_transforms,
     bake_vertical_gradient,
     create_bmesh_object,
-    curve_tube,
     export_glb,
+    faceted_box,
+    faceted_ellipsoid,
+    faceted_prism,
+    faceted_tuft,
+    fill_vertex_color,
     join_objects,
     lathe_profile,
     make_empty,
     make_material,
-    metaball_mesh,
     parse_out_arg,
     reset_scene,
+    swept_tube,
     unify_vertex_colored_mesh,
 )
-
-
-def make_bevel_box(name, w, d, h, loc, mat, rot=(0.0, 0.0, 0.0), bevel_w=0.004):
-    bm = bmesh.new()
-    bmesh.ops.create_cube(bm, size=1.0)
-    bmesh.ops.scale(bm, vec=(w, d, h), verts=bm.verts)
-    obj = create_bmesh_object(name, bm, mat=mat)
-    obj.location = loc
-    obj.rotation_euler = rot
-    add_bevel(obj, width=bevel_w, segments=2)
-    return obj
 
 
 def build_goggles(out_dir):
@@ -43,42 +33,42 @@ def build_goggles(out_dir):
     mat_brass = make_material("GoggleBrass", PALETTE["gold"], roughness=0.28, metallic=0.85)
     mat_lens = make_material("GoggleLens", PALETTE["ruby"], roughness=0.12, emission=PALETTE["ruby"], emission_strength=0.6)
 
-    # Curved Bezier leather head strap
-    strap_pts = []
-    for i in range(13):
-        ang = (i / 12) * math.tau
-        strap_pts.append((math.cos(ang) * 0.075, math.sin(ang) * 0.062 + 0.005, 0.044))
-    strap = curve_tube("Strap", strap_pts, [0.011] * len(strap_pts), mat_leather, bevel_res=3, res_u=8, closed=True)
+    # Flat rectangular-section leather head strap + side brass buckle & keeper loop
+    strap_pts = [(math.cos((i / 16) * math.tau) * 0.076, math.sin((i / 16) * math.tau) * 0.062 + 0.005, 0.046) for i in range(16)]
+    strap = swept_tube("Strap", strap_pts, [0.011] * 16, mat_leather, sides=4, closed=True, subdiv_per_seg=1, aspect_xy=(0.45, 1.35))
     bake_vertical_gradient(strap, (0.10, 0.05, 0.03, 1.0), PALETTE["leather"])
 
-    # Brass bridge + 2 sculpted eye cups (facing -Y_blender = +Z_three)
-    parts = [strap, make_bevel_box("Bridge", 0.038, 0.016, 0.014, (0.0, -0.058, 0.046), mat_brass, bevel_w=0.003)]
+    buckle = faceted_box("StrapBuckle", 0.012, 0.024, 0.032, (0.077, 0.005, 0.046), mat_brass, bevel_w=0.002)
+    fill_vertex_color(buckle, PALETTE["gold"])
+    keeper = faceted_box("StrapKeeper", 0.013, 0.012, 0.028, (0.074, 0.028, 0.046), mat_leather, rot=(0.0, 0.0, 0.35), bevel_w=0.002)
+    fill_vertex_color(keeper, PALETTE["leather"])
+
+    # Brass nose bridge + 2 faceted brass eye cups with side rivets
+    parts = [strap, buckle, keeper, faceted_box("Bridge", 0.038, 0.016, 0.014, (0.0, -0.058, 0.046), mat_brass, bevel_w=0.003)]
     for sx in (-0.038, 0.038):
         cup_rz = [
-            (0.022, -0.012),
-            (0.032, -0.006),
-            (0.033, 0.008),
-            (0.026, 0.014),
+            (0.022, -0.014),
+            (0.034, -0.006),
+            (0.035, 0.010),
+            (0.027, 0.016),
             (0.021, 0.008),
         ]
-        cup = lathe_profile(f"Cup_{sx}", cup_rz, mat_brass, segments=16, closed_loop=True)
+        cup = lathe_profile(f"Cup_{sx}", cup_rz, mat_brass, segments=14, closed_loop=True)
         cup.rotation_euler = (math.pi / 2, 0.0, 0.0)
         cup.location = (sx, -0.062, 0.046)
         apply_transforms(cup)
-        add_subsurf(cup, levels=1)
+        fill_vertex_color(cup, PALETTE["gold"])
         parts.append(cup)
+        riv = faceted_prism(f"CupRiv_{sx}", 6, 0.005, 0.005, 0.008, (sx + (0.034 if sx > 0 else -0.034), -0.060, 0.046), mat_brass, rot=(0.0, math.pi / 2, 0.0), bevel_w=0.001)
+        fill_vertex_color(riv, PALETTE["gold"])
+        parts.append(riv)
 
     unify_vertex_colored_mesh("GogglesBody", parts, mat_name="GogglesVertex", roughness=0.45)
 
-    # Glowing dome red-nose lenses kept as named mesh "Lenses"
+    # Faceted glowing ruby red-nose lenses kept as named mesh "Lenses"
     lens_parts = []
     for sx in (-0.038, 0.038):
-        bm = bmesh.new()
-        bmesh.ops.create_uvsphere(bm, u_segments=16, v_segments=12, radius=0.025)
-        l_obj = create_bmesh_object(f"Lens_{sx}", bm, mat=mat_lens)
-        l_obj.scale = (1.0, 0.65, 1.0)
-        l_obj.location = (sx, -0.068, 0.046)
-        apply_transforms(l_obj)
+        l_obj = faceted_ellipsoid(f"Lens_{sx}", 0.025, (1.0, 0.65, 1.0), (sx, -0.069, 0.046), mat_lens, subdivisions=2)
         lens_parts.append(l_obj)
     join_objects("Lenses", lens_parts, mat=mat_lens)
 
@@ -91,46 +81,61 @@ def build_compress(out_dir):
     mat_snow = make_material("CompressFrost", PALETTE["snow"], roughness=0.5)
     mat_red = make_material("CompressTie", PALETTE["red"], roughness=0.45)
 
-    # Sculpted pleated ice-bag using metaball + gentle displacement
-    bag = metaball_mesh(
-        "IceBagBody",
-        [
-            ((0.0, 0.0, 0.038), 0.056, 1.2),
-            ((-0.028, 0.012, 0.034), 0.040, 1.1),
-            ((0.028, -0.010, 0.034), 0.040, 1.1),
-            ((0.0, -0.022, 0.032), 0.038, 1.1),
-        ],
-        resolution=0.012,
-        mat=mat_ice,
-    )
-    bag.scale = (1.08, 1.0, 0.72)
-    apply_transforms(bag)
-    add_subsurf(bag, levels=1)
-    add_displace(bag, strength=0.005, noise_scale=0.14)
-    bake_vertical_gradient(bag, (0.24, 0.56, 0.85, 1.0), PALETTE["ice"])
-
-    # Pleated fabric ruffle top
-    ruffle_rz = [
-        (0.014, 0.072),
-        (0.026, 0.088),
-        (0.038, 0.106),
-        (0.028, 0.112),
-        (0.0, 0.095),
+    # Pleated faceted cloth ice-bag built via star-pleated lofted rings (0 metaballs!)
+    rings_spec = [
+        (0.006, 0.044, 0.02),
+        (0.018, 0.064, 0.10),
+        (0.036, 0.068, 0.14),
+        (0.056, 0.052, 0.16),
+        (0.072, 0.026, 0.12),
+        (0.080, 0.020, 0.06),
+        (0.094, 0.032, 0.18),
+        (0.110, 0.040, 0.22),
     ]
-    ruffle = lathe_profile("BagRuffle", ruffle_rz, mat_snow, segments=18)
-    add_displace(ruffle, strength=0.004, noise_scale=0.06)
+    segs = 18
+    bm = bmesh.new()
+    bot_pole = bm.verts.new((0.0, 0.0, 0.003))
+    top_pole = bm.verts.new((0.0, 0.0, 0.095))
+    rings = []
+    for z, r_base, pleat_amp in rings_spec:
+        ring = []
+        for s in range(segs):
+            ang = (s / segs) * math.tau
+            pleat = 1.0 + pleat_amp * math.cos(ang * 9.0)
+            r = r_base * pleat
+            ring.append(bm.verts.new((math.cos(ang) * r * 1.08, math.sin(ang) * r, z)))
+        rings.append(ring)
 
-    # Red tied string + bow loops around neck
-    tie_pts = [(math.cos(i / 12 * math.tau) * 0.022, math.sin(i / 12 * math.tau) * 0.022, 0.080) for i in range(12)]
-    tie = curve_tube("BagTie", tie_pts, [0.005] * 12, mat_red, bevel_res=3, res_u=6, closed=True)
-    bow1 = curve_tube("TieBowL", [(0.0, -0.022, 0.080), (-0.028, -0.032, 0.092), (-0.018, -0.024, 0.072)], [0.004, 0.006, 0.004], mat_red, bevel_res=2, res_u=6)
-    bow2 = curve_tube("TieBowR", [(0.0, -0.022, 0.080), (0.028, -0.032, 0.092), (0.018, -0.024, 0.072)], [0.004, 0.006, 0.004], mat_red, bevel_res=2, res_u=6)
+    for s in range(segs):
+        s_next = (s + 1) % segs
+        bm.faces.new((bot_pole, rings[0][s_next], rings[0][s]))
+        for r in range(len(rings) - 1):
+            bm.faces.new((rings[r][s], rings[r][s_next], rings[r + 1][s_next], rings[r + 1][s]))
+        bm.faces.new((rings[-1][s], rings[-1][s_next], top_pole))
 
-    # Cross emblem on front (flush against bag surface)
-    c1 = make_bevel_box("SnowCross1", 0.044, 0.014, 0.010, (0.0, -0.056, 0.040), mat_snow, bevel_w=0.002)
-    c2 = make_bevel_box("SnowCross2", 0.010, 0.014, 0.044, (0.0, -0.056, 0.040), mat_snow, bevel_w=0.002)
+    bag = create_bmesh_object("IceBagBody", bm, mat=mat_ice)
+    bake_vertical_gradient(bag, PALETTE["ice_dark"], PALETTE["ice"])
 
-    unify_vertex_colored_mesh("SnowCompress", [bag, ruffle, tie, bow1, bow2, c1, c2], mat_name="CompressVertex", roughness=0.62)
+    # Ruffle rim ring
+    ruffle = faceted_ellipsoid("BagRuffleTip", 0.028, (1.1, 1.0, 0.65), (0.0, 0.0, 0.102), mat_snow, subdivisions=1)
+    fill_vertex_color(ruffle, PALETTE["snow"])
+
+    # Red string tie + knot + bow loops & tails around gathered neck (z = 0.078)
+    tie_pts = [(math.cos((i / 12) * math.tau) * 0.022, math.sin((i / 12) * math.tau) * 0.022, 0.078) for i in range(12)]
+    tie = swept_tube("BagTie", tie_pts, [0.005] * 12, mat_red, sides=6, closed=True, subdiv_per_seg=1)
+    knot = faceted_box("TieKnot", 0.012, 0.010, 0.010, (0.0, -0.024, 0.078), mat_red, bevel_w=0.002)
+    bow1 = swept_tube("TieBowL", [(0.0, -0.024, 0.078), (-0.024, -0.032, 0.090), (-0.028, -0.028, 0.072)], [0.004, 0.006, 0.004], mat_red, sides=6, closed=True, subdiv_per_seg=1)
+    bow2 = swept_tube("TieBowR", [(0.0, -0.024, 0.078), (0.024, -0.032, 0.090), (0.028, -0.028, 0.072)], [0.004, 0.006, 0.004], mat_red, sides=6, closed=True, subdiv_per_seg=1)
+    tail1 = faceted_tuft("TieTail1", [(-0.004, -0.024, 0.075), (-0.016, -0.036, 0.056)], [0.004, 0.003], [0.004, 0.003], mat_red, sides=5)
+    tail2 = faceted_tuft("TieTail2", [(0.004, -0.024, 0.075), (0.016, -0.036, 0.056)], [0.004, 0.003], [0.004, 0.003], mat_red, sides=5)
+
+    # Raised white cross emblem sitting cleanly on front slope of pleated bag
+    c1 = faceted_box("SnowCross1", 0.042, 0.014, 0.010, (0.0, -0.066, 0.042), mat_snow, rot=(-0.36, 0.0, 0.0), bevel_w=0.002)
+    c2 = faceted_box("SnowCross2", 0.010, 0.014, 0.042, (0.0, -0.066, 0.042), mat_snow, rot=(-0.36, 0.0, 0.0), bevel_w=0.002)
+    fill_vertex_color(c1, PALETTE["snow"])
+    fill_vertex_color(c2, PALETTE["snow"])
+
+    unify_vertex_colored_mesh("SnowCompress", [bag, ruffle, tie, knot, bow1, bow2, tail1, tail2, c1, c2], mat_name="CompressVertex", roughness=0.62)
     export_glb(os.path.join(out_dir, "item_compress.glb"), animated=False)
 
 
@@ -140,59 +145,59 @@ def build_carrot(out_dir):
     mat_green = make_material("CarrotLeaf", PALETTE["light_green"], roughness=0.6, use_vertex_color=True)
     mat_gold = make_material("CarrotSparkle", PALETTE["gold"], roughness=0.2, emission=PALETTE["gold"], emission_strength=1.1)
 
-    # Split carrot into CarrotMain (rear/body + leafy crown) and CarrotTipBite (front tip that gets bitten off!)
+    # Crisply ridged faceted carrot split into CarrotMain + CarrotTipBite
     body_rz = [
-        (0.0, -0.072),
-        (0.038, -0.065),
-        (0.045, -0.045),
-        (0.038, -0.010),
-        (0.032, 0.025),
-        (0.025, 0.055),
-        (0.0, 0.055),
+        (0.0, -0.074),
+        (0.038, -0.066),
+        (0.047, -0.052),
+        (0.040, -0.038),
+        (0.045, -0.022),
+        (0.037, -0.006),
+        (0.041, 0.010),
+        (0.033, 0.026),
+        (0.036, 0.040),
+        (0.026, 0.056),
+        (0.0, 0.056),
     ]
-    body = lathe_profile("CarrotBody", body_rz, mat_orange, segments=20)
-    # Add spiral ridge modulation via radial ripples
-    for v in body.data.vertices:
-        ang = math.atan2(v.co.y, v.co.x)
-        r = math.hypot(v.co.x, v.co.y)
-        if r > 0.005:
-            ridge = 1.0 + 0.07 * math.sin(v.co.z * 110.0 + ang * 2.0)
-            v.co.x *= ridge
-            v.co.y *= ridge
+    body = lathe_profile("CarrotBody", body_rz, mat_orange, segments=12)
     body.rotation_euler = (math.pi / 2, 0.0, 0.0)
-    body.location = (0.0, 0.0, 0.045)
+    body.location = (0.0, 0.0, 0.046)
     apply_transforms(body)
-    add_subsurf(body, levels=1)
     bake_vertical_gradient(body, (0.78, 0.25, 0.02, 1.0), PALETTE["orange"])
 
-    # Tip bite chunk (front half of carrot, separate node "CarrotTipBite"!)
     tip_rz = [
-        (0.0, 0.052),
-        (0.024, 0.053),
-        (0.018, 0.088),
-        (0.009, 0.118),
-        (0.0, 0.125),
+        (0.0, 0.054),
+        (0.026, 0.055),
+        (0.022, 0.076),
+        (0.024, 0.088),
+        (0.015, 0.108),
+        (0.008, 0.124),
+        (0.0, 0.130),
     ]
-    tip = lathe_profile("CarrotTipBite", tip_rz, mat_orange, segments=16)
+    tip = lathe_profile("CarrotTipBite", tip_rz, mat_orange, segments=12)
     tip.rotation_euler = (math.pi / 2, 0.0, 0.0)
-    tip.location = (0.0, 0.0, 0.045)
+    tip.location = (0.0, 0.0, 0.046)
     apply_transforms(tip)
-    add_subsurf(tip, levels=1)
     bake_vertical_gradient(tip, (0.82, 0.28, 0.03, 1.0), PALETTE["orange"])
 
-    # Curly Bezier green leafy plumes
+    # 8 flat faceted green leaf fronds radiating from crown
     leaves = []
-    for k in range(5):
-        ang = (k / 5) * math.tau
-        dx, dz = math.cos(ang) * 0.028, math.sin(ang) * 0.028
-        ox, oz = math.cos(ang) * 0.008, math.sin(ang) * 0.008
-        leaf = curve_tube(
+    for k in range(8):
+        ang = (k / 8) * math.tau
+        dx, dz = math.cos(ang) * 0.032, math.sin(ang) * 0.032
+        ox, oz = math.cos(ang) * 0.009, math.sin(ang) * 0.009
+        leaf = faceted_tuft(
             f"Leaf_{k}",
-            [(ox, 0.068, 0.046 + oz), (dx * 0.8, 0.105, 0.058 + dz * 0.5), (dx * 1.6, 0.132, 0.068 + dz * 1.1)],
-            [0.008, 0.011, 0.003],
+            [
+                (ox, 0.068, 0.046 + oz),
+                (dx * 0.75, 0.104, 0.056 + dz * 0.55),
+                (dx * 1.45, 0.134, 0.064 + dz * 1.15),
+                (dx * 1.75, 0.148, 0.058 + dz * 1.30),
+            ],
+            [0.006, 0.014, 0.011, 0.002],
+            [0.003, 0.004, 0.003, 0.001],
             mat_green,
-            bevel_res=2,
-            res_u=8,
+            sides=4,
         )
         leaves.append(leaf)
     leaves_joined = join_objects("CarrotLeaves", leaves, mat=mat_green)
@@ -200,16 +205,20 @@ def build_carrot(out_dir):
 
     unify_vertex_colored_mesh("CarrotMain", [body, leaves_joined], mat_name="CarrotVertex", roughness=0.55)
 
-    # Floating golden star sparkles named "MagicSparkles"
+    # Faceted golden diamond star sparkles named "MagicSparkles"
     sparkles = []
-    for i in range(3):
-        ang = (i / 3) * math.tau
-        bm = bmesh.new()
-        bmesh.ops.create_icosphere(bm, subdivisions=0, radius=0.014)
-        s = create_bmesh_object(f"Spark_{i}", bm, mat=mat_gold)
-        s.scale = (0.65, 0.65, 1.35)
-        s.location = (math.cos(ang) * 0.072, math.sin(ang) * 0.065, 0.095 + (i % 2) * 0.022)
-        apply_transforms(s)
+    for i in range(4):
+        ang = (i / 4) * math.tau + 0.4
+        s = faceted_prism(
+            f"Spark_{i}",
+            4,
+            0.012,
+            0.002,
+            0.026,
+            (math.cos(ang) * 0.068, math.sin(ang) * 0.062, 0.096 + (i % 2) * 0.020),
+            mat_gold,
+            bevel_w=0.0,
+        )
         sparkles.append(s)
     join_objects("MagicSparkles", sparkles, mat=mat_gold)
 
@@ -222,119 +231,181 @@ def build_hairdryer(out_dir):
     mat_handle = make_material("DryerHandle", PALETTE["teal_dark"], roughness=0.40)
     mat_chrome = make_material("DryerChrome", PALETTE["chrome"], roughness=0.22, metallic=0.88)
     mat_cord = make_material("DryerCord", PALETTE["charcoal"], roughness=0.75)
+    mat_red = make_material("DryerBtn", PALETTE["red"], roughness=0.40)
 
-    # Retro curvy barrel pointing forward (-Y_blender = +Z_three)
+    # Faceted retro barrel + nozzle pointing forward (-Y_blender = +Z_three)
     barrel_rz = [
         (0.0, -0.072),
-        (0.026, -0.068),
-        (0.036, -0.045),
-        (0.040, 0.015),
-        (0.033, 0.068),
-        (0.024, 0.095),
-        (0.028, 0.112),
-        (0.020, 0.114),
+        (0.028, -0.068),
+        (0.038, -0.044),
+        (0.042, 0.015),
+        (0.034, 0.068),
+        (0.025, 0.095),
+        (0.029, 0.114),
+        (0.021, 0.116),
         (0.016, 0.085),
         (0.0, 0.085),
     ]
-    barrel = lathe_profile("DryerBarrel", barrel_rz, mat_teal, segments=24)
+    barrel = lathe_profile("DryerBarrel", barrel_rz, mat_teal, segments=14)
     barrel.rotation_euler = (math.pi / 2, 0.0, 0.0)
-    barrel.location = (0.0, 0.0, 0.092)
+    barrel.location = (0.0, 0.0, 0.094)
     apply_transforms(barrel)
-    add_subsurf(barrel, levels=1)
     bake_vertical_gradient(barrel, PALETTE["teal_dark"], PALETTE["teal"])
 
-    # Chrome rear intake grille cap + nozzle ring
-    rear_rz = [(0.0, -0.074), (0.024, -0.072), (0.033, -0.056), (0.026, -0.050)]
-    rear = lathe_profile("DryerRear", rear_rz, mat_chrome, segments=20)
-    rear.rotation_euler = (math.pi / 2, 0.0, 0.0)
-    rear.location = (0.0, 0.0, 0.092)
-    apply_transforms(rear)
+    # Chrome nozzle ring + slotted rear intake vents (radial fins)
+    nozzle_ring = lathe_profile(
+        "DryerNozzleRing",
+        [(0.023, 0.096), (0.031, 0.096), (0.031, 0.115), (0.023, 0.115)],
+        mat_chrome,
+        segments=14,
+        closed_loop=True,
+    )
+    nozzle_ring.rotation_euler = (math.pi / 2, 0.0, 0.0)
+    nozzle_ring.location = (0.0, 0.0, 0.094)
+    apply_transforms(nozzle_ring)
+    fill_vertex_color(nozzle_ring, PALETTE["chrome"])
 
-    # Contoured curved grip handle
-    handle = curve_tube(
+    rear_cap = faceted_prism("DryerRearCap", 12, 0.026, 0.020, 0.014, (0.0, 0.074, 0.094), mat_chrome, rot=(math.pi / 2, 0.0, 0.0), bevel_w=0.002)
+    fill_vertex_color(rear_cap, PALETTE["chrome"])
+
+    vent_fins = []
+    for k in range(6):
+        ang = (k / 6) * math.pi
+        fin = faceted_box(
+            f"VentFin_{k}",
+            0.056,
+            0.008,
+            0.005,
+            (0.0, 0.082, 0.094),
+            mat_cord,
+            rot=(0.0, ang, 0.0),
+            bevel_w=0.001,
+        )
+        fill_vertex_color(fin, PALETTE["charcoal"])
+        vent_fins.append(fin)
+
+    # Contoured grip handle + red rocker power switch + speed slider
+    handle = swept_tube(
         "DryerHandle",
-        [(0.0, 0.015, 0.072), (0.0, 0.025, 0.040), (0.0, 0.032, 0.012)],
-        [0.017, 0.020, 0.016],
+        [(0.0, 0.015, 0.074), (0.0, 0.024, 0.042), (0.0, 0.032, 0.014)],
+        [0.018, 0.020, 0.016],
         mat_handle,
-        bevel_res=4,
-        res_u=8,
+        sides=8,
+        closed=False,
+        subdiv_per_seg=2,
     )
+    fill_vertex_color(handle, PALETTE["teal_dark"])
 
-    # Long winding Bezier power cord curling around base + plug
-    cord = curve_tube(
-        "DryerCord",
-        [
-            (0.0, 0.032, 0.012),
-            (0.055, 0.068, 0.010),
-            (0.092, -0.015, 0.010),
-            (0.035, -0.088, 0.010),
-            (-0.078, -0.068, 0.010),
-            (-0.105, 0.038, 0.010),
-        ],
-        [0.007, 0.007, 0.007, 0.007, 0.007, 0.006],
-        mat_cord,
-        bevel_res=3,
-        res_u=14,
+    btn1 = faceted_box("PowerButton", 0.012, 0.014, 0.016, (0.0, 0.006, 0.054), mat_red, rot=(0.25, 0.0, 0.0), bevel_w=0.002)
+    fill_vertex_color(btn1, PALETTE["red"])
+    btn2 = faceted_box("CoolButton", 0.010, 0.012, 0.010, (0.0, 0.012, 0.036), mat_chrome, rot=(0.25, 0.0, 0.0), bevel_w=0.001)
+    fill_vertex_color(btn2, PALETTE["chrome"])
+
+    # Coiled helical power cord + 2-prong plug
+    cord_pts = [(0.0, 0.032, 0.014)]
+    for i in range(18):
+        t = i / 17.0
+        ang = t * math.tau * 2.2
+        r = 0.024 + t * 0.068
+        cord_pts.append((math.cos(ang) * r, 0.025 + math.sin(ang) * r * 0.85, 0.011 + 0.004 * math.sin(ang * 2.0)))
+    cord = swept_tube("DryerCord", cord_pts, [0.0055] * len(cord_pts), mat_cord, sides=6, closed=False, subdiv_per_seg=1)
+    fill_vertex_color(cord, PALETTE["charcoal"])
+
+    plug_pos = cord_pts[-1]
+    plug = faceted_box("CordPlug", 0.020, 0.026, 0.016, (plug_pos[0] + 0.010, plug_pos[1], 0.012), mat_cord, bevel_w=0.003)
+    prong1 = faceted_box("PlugProng1", 0.012, 0.003, 0.004, (plug_pos[0] + 0.025, plug_pos[1] - 0.005, 0.012), mat_chrome, bevel_w=0.0005)
+    prong2 = faceted_box("PlugProng2", 0.012, 0.003, 0.004, (plug_pos[0] + 0.025, plug_pos[1] + 0.005, 0.012), mat_chrome, bevel_w=0.0005)
+    fill_vertex_color(plug, PALETTE["charcoal"])
+    fill_vertex_color(prong1, PALETTE["chrome"])
+    fill_vertex_color(prong2, PALETTE["chrome"])
+
+    unify_vertex_colored_mesh(
+        "HairDryer",
+        [barrel, nozzle_ring, rear_cap, handle, btn1, btn2, cord, plug, prong1, prong2] + vent_fins,
+        mat_name="DryerVertex",
+        roughness=0.35,
     )
-    plug = make_bevel_box("CordPlug", 0.020, 0.026, 0.016, (-0.108, 0.048, 0.010), mat_cord, rot=(0.0, 0.0, 0.4), bevel_w=0.003)
-
-    unify_vertex_colored_mesh("HairDryer", [barrel, rear, handle, cord, plug], mat_name="DryerVertex", roughness=0.35)
-    make_empty("NozzleAnchor", loc=(0.0, -0.118, 0.092))
+    make_empty("NozzleAnchor", loc=(0.0, -0.118, 0.094))
     export_glb(os.path.join(out_dir, "item_hairdryer.glb"), animated=False)
 
 
 def build_musicbox(out_dir):
     reset_scene()
-    mat_mahogany = make_material("BoxMahogany", (0.42, 0.16, 0.10, 1.0), roughness=0.42, use_vertex_color=True)
+    mat_mahogany = make_material("BoxMahogany", (0.44, 0.17, 0.10, 1.0), roughness=0.42, use_vertex_color=True)
     mat_brass = make_material("BoxBrass", PALETTE["gold"], roughness=0.25, metallic=0.86)
     mat_deer = make_material("MiniReindeer", PALETTE["reindeer"], roughness=0.55)
     mat_antler = make_material("MiniAntler", PALETTE["antler"], roughness=0.55)
     mat_nose = make_material("MiniNose", PALETTE["nose"], roughness=0.25, emission=PALETTE["nose"], emission_strength=0.45)
 
-    # Box base with gold corner trim & inner brass turntable stage
-    base = make_bevel_box("BoxBase", 0.124, 0.098, 0.064, (0.0, 0.0, 0.032), mat_mahogany, bevel_w=0.006)
-    bake_vertical_gradient(base, (0.25, 0.09, 0.05, 1.0), (0.48, 0.20, 0.12, 1.0))
-    trim = make_bevel_box("BoxTrim", 0.130, 0.104, 0.012, (0.0, 0.0, 0.062), mat_brass, bevel_w=0.003)
-    stage_bm = bmesh.new()
-    bmesh.ops.create_cone(stage_bm, cap_ends=True, cap_tris=False, segments=20, radius1=0.036, radius2=0.036, depth=0.008)
-    stage = create_bmesh_object("Turntable", stage_bm, mat=mat_brass)
-    stage.location = (0.0, 0.0, 0.068)
-    unify_vertex_colored_mesh("MusicBoxBody", [base, trim, stage], mat_name="BoxBodyVertex", roughness=0.42)
+    # Box built with bottom plinth + 4 inset walls (zero coplanar outer faces!)
+    floor = faceted_box("BoxFloor", 0.128, 0.102, 0.018, (0.0, 0.0, 0.013), mat_mahogany, bevel_w=0.003)
+    w_f = faceted_box("WallF", 0.122, 0.014, 0.046, (0.0, -0.041, 0.043), mat_mahogany, bevel_w=0.002)
+    w_b = faceted_box("WallB", 0.122, 0.014, 0.046, (0.0, 0.041, 0.043), mat_mahogany, bevel_w=0.002)
+    w_l = faceted_box("WallL", 0.014, 0.066, 0.046, (-0.054, 0.0, 0.043), mat_mahogany, bevel_w=0.002)
+    w_r = faceted_box("WallR", 0.014, 0.066, 0.046, (0.054, 0.0, 0.043), mat_mahogany, bevel_w=0.002)
+    trim = faceted_box("BoxTrim", 0.130, 0.104, 0.010, (0.0, 0.0, 0.062), mat_brass, bevel_w=0.002)
+    fill_vertex_color(trim, PALETTE["gold"])
+
+    # Corner feet + rear brass barrel hinges + front clasp
+    extra_parts = [floor, w_f, w_b, w_l, w_r, trim]
+    for fx in (-0.052, 0.052):
+        for fy in (-0.040, 0.040):
+            foot = faceted_prism(f"Foot_{fx}_{fy}", 6, 0.010, 0.008, 0.008, (fx, fy, 0.004), mat_brass, bevel_w=0.001)
+            fill_vertex_color(foot, PALETTE["gold"])
+            extra_parts.append(foot)
+    for hx in (-0.036, 0.036):
+        hinge = faceted_prism(f"Hinge_{hx}", 8, 0.007, 0.007, 0.022, (hx, 0.052, 0.068), mat_brass, rot=(0.0, math.pi / 2, 0.0), bevel_w=0.001)
+        fill_vertex_color(hinge, PALETTE["gold"])
+        extra_parts.append(hinge)
+    clasp = faceted_box("FrontClasp", 0.022, 0.010, 0.018, (0.0, -0.051, 0.060), mat_brass, bevel_w=0.002)
+    fill_vertex_color(clasp, PALETTE["gold"])
+    extra_parts.append(clasp)
+
+    stage = faceted_prism("Turntable", 14, 0.034, 0.034, 0.006, (0.0, 0.0, 0.026), mat_brass, bevel_w=0.001)
+    fill_vertex_color(stage, PALETTE["gold"])
+    extra_parts.append(stage)
+
+    base_joined = join_objects("BoxWalls", [floor, w_f, w_b, w_l, w_r], mat=mat_mahogany)
+    bake_vertical_gradient(base_joined, (0.25, 0.09, 0.05, 1.0), (0.48, 0.20, 0.12, 1.0))
+    unify_vertex_colored_mesh("MusicBoxBody", [base_joined] + extra_parts[5:], mat_name="BoxBodyVertex", roughness=0.42)
 
     # Hinged BoxLid pivoted at rear edge (+Y_blender = 0.050, z = 0.068)
     lid_pivot = make_empty("BoxLid", loc=(0.0, 0.050, 0.068))
-    lid_geo = make_bevel_box("LidPanel", 0.128, 0.102, 0.016, (0.0, -0.050, 0.008), mat_mahogany, bevel_w=0.005)
-    lid_inlay = make_bevel_box("LidInlay", 0.088, 0.064, 0.005, (0.0, -0.050, 0.017), mat_brass, bevel_w=0.002)
+    lid_geo = faceted_box("LidPanel", 0.128, 0.102, 0.014, (0.0, -0.050, 0.007), mat_mahogany, bevel_w=0.004)
+    lid_inlay = faceted_box("LidInlay", 0.088, 0.064, 0.006, (0.0, -0.050, 0.015), mat_brass, bevel_w=0.002)
+    fill_vertex_color(lid_inlay, PALETTE["gold"])
     lid_mesh = unify_vertex_colored_mesh("BoxLidMesh", [lid_geo, lid_inlay], mat_name="BoxLidVertex", roughness=0.42)
     lid_mesh.parent = lid_pivot
 
-    # Curved brass WindKey pivoted on right side (+X = 0.065, z = 0.034)
-    key_pivot = make_empty("WindKey", loc=(0.065, 0.0, 0.034))
-    shaft = curve_tube("KeyShaft", [(0.0, 0.0, 0.0), (0.024, 0.0, 0.0)], [0.005, 0.005], mat_brass, bevel_res=3, res_u=4)
-    loop1 = curve_tube("KeyLoop", [(0.024, 0.0, 0.0), (0.042, 0.0, 0.016), (0.048, 0.0, 0.0), (0.042, 0.0, -0.016)], [0.004] * 4, mat_brass, bevel_res=3, res_u=8, closed=True)
+    # Ornate brass WindKey pivoted on right side (+X = 0.064, z = 0.038)
+    key_pivot = make_empty("WindKey", loc=(0.064, 0.0, 0.038))
+    shaft = swept_tube("KeyShaft", [(0.0, 0.0, 0.0), (0.024, 0.0, 0.0)], [0.005, 0.005], mat_brass, sides=6, subdiv_per_seg=1)
+    loop1 = swept_tube("KeyLoop", [(0.024, 0.0, 0.0), (0.042, 0.0, 0.018), (0.050, 0.0, 0.0), (0.042, 0.0, -0.018)], [0.004] * 4, mat_brass, sides=6, closed=True, subdiv_per_seg=1)
     key_mesh = join_objects("WindKeyMesh", [shaft, loop1])
     key_mesh.parent = key_pivot
 
-    # Sculpted Mini Reindeer inside/on top of music box ("MusicReindeer")
-    deer_pivot = make_empty("MusicReindeer", loc=(0.0, 0.0, 0.072))
-    deer_body = metaball_mesh(
-        "DeerBody",
-        [
-            ((0.0, 0.005, 0.020), 0.014, 1.2),
-            ((0.0, -0.012, 0.022), 0.013, 1.2),
-            ((0.0, -0.018, 0.036), 0.010, 1.1),
-            ((0.0, -0.024, 0.044), 0.011, 1.2),
-        ],
-        resolution=0.005,
-        mat=mat_deer,
+    # Faceted low-poly Mini Reindeer tucked inside cavity (z = 0.030) so closed lid covers it cleanly!
+    deer_pivot = make_empty("MusicReindeer", loc=(0.0, 0.0, 0.030))
+    d_torso = faceted_ellipsoid("DeerTorso", 0.013, (0.75, 1.35, 0.85), (0.0, 0.002, 0.016), mat_deer, subdivisions=1)
+    d_neck = faceted_tuft("DeerNeck", [(0.0, -0.010, 0.018), (0.0, -0.015, 0.028)], [0.007, 0.006], [0.007, 0.006], mat_deer, sides=6)
+    d_head = faceted_ellipsoid("DeerHead", 0.009, (0.85, 1.25, 0.90), (0.0, -0.019, 0.032), mat_deer, subdivisions=1)
+    legs = []
+    for lx in (-0.006, 0.006):
+        for ly in (-0.008, 0.010):
+            legs.append(faceted_prism(f"DeerLeg_{lx}_{ly}", 5, 0.0028, 0.0022, 0.014, (lx, ly, 0.007), mat_deer, bevel_w=0.0005))
+    ant_l = faceted_tuft("AntlerL", [(-0.004, -0.017, 0.038), (-0.012, -0.016, 0.048), (-0.016, -0.020, 0.053)], [0.0022, 0.0018, 0.0012], [0.0022, 0.0018, 0.0012], mat_antler, sides=5)
+    ant_r = faceted_tuft("AntlerR", [(0.004, -0.017, 0.038), (0.012, -0.016, 0.048), (0.016, -0.020, 0.053)], [0.0022, 0.0018, 0.0012], [0.0022, 0.0018, 0.0012], mat_antler, sides=5)
+    tine_l = faceted_tuft("TineL", [(-0.010, -0.016, 0.046), (-0.006, -0.022, 0.052)], [0.0016, 0.0010], [0.0016, 0.0010], mat_antler, sides=4)
+    tine_r = faceted_tuft("TineR", [(0.010, -0.016, 0.046), (0.006, -0.022, 0.052)], [0.0016, 0.0010], [0.0016, 0.0010], mat_antler, sides=4)
+    nose = faceted_ellipsoid("DeerNose", 0.0038, (1.0, 1.0, 1.0), (0.0, -0.030, 0.031), mat_nose, subdivisions=1)
+    fill_vertex_color(nose, PALETTE["nose"])
+
+    deer_mesh = unify_vertex_colored_mesh(
+        "MusicReindeerMesh",
+        [d_torso, d_neck, d_head, ant_l, ant_r, tine_l, tine_r, nose] + legs,
+        mat_name="DeerVertex",
+        roughness=0.55,
     )
-    ant_l = curve_tube("AntlerL", [(-0.006, -0.020, 0.052), (-0.016, -0.018, 0.066), (-0.022, -0.024, 0.072)], [0.0025, 0.002, 0.0015], mat_antler, bevel_res=2, res_u=6)
-    ant_r = curve_tube("AntlerR", [(0.006, -0.020, 0.052), (0.016, -0.018, 0.066), (0.022, -0.024, 0.072)], [0.0025, 0.002, 0.0015], mat_antler, bevel_res=2, res_u=6)
-    nose_bm = bmesh.new()
-    bmesh.ops.create_icosphere(nose_bm, subdivisions=1, radius=0.0045)
-    nose = create_bmesh_object("DeerNose", nose_bm, mat=mat_nose)
-    nose.location = (0.0, -0.036, 0.043)
-    deer_mesh = unify_vertex_colored_mesh("MusicReindeerMesh", [deer_body, ant_l, ant_r, nose], mat_name="DeerVertex", roughness=0.55)
     deer_mesh.parent = deer_pivot
 
     export_glb(os.path.join(out_dir, "item_musicbox.glb"), animated=False)
@@ -346,44 +417,57 @@ def build_mitten_item(out_dir):
     mat_cream = make_material("PackMittenCream", PALETTE["cream"], roughness=0.80)
     mat_snow = make_material("PackMittenMotif", PALETTE["snow"], roughness=0.55)
 
-    # Oversized quilted crimson mitten + curved thumb
-    palm = metaball_mesh(
-        "PackPalm",
-        [
-            ((0.0, 0.015, 0.034), 0.044, 1.25),
-            ((0.0, -0.025, 0.035), 0.044, 1.25),
-            ((0.0, -0.060, 0.035), 0.036, 1.2),
-            ((0.040, -0.005, 0.038), 0.025, 1.15),
-            ((0.056, -0.030, 0.040), 0.021, 1.1),
-        ],
-        resolution=0.011,
-        mat=mat_red,
-    )
-    palm.scale = (1.0, 1.0, 0.62)
-    apply_transforms(palm)
-    add_subsurf(palm, levels=1)
+    # Oversized chunky faceted crimson mitten + separate thumb
+    palm = faceted_ellipsoid("PackPalm", 0.056, (0.95, 1.38, 0.56), (0.0, -0.022, 0.034), mat_red, subdivisions=2)
     bake_vertical_gradient(palm, PALETTE["dark_red"], PALETTE["red"])
 
-    # Ribbed cream cuff
-    cuff_rz = [(0.044, 0.038), (0.054, 0.046), (0.050, 0.058), (0.056, 0.070), (0.046, 0.082)]
-    cuff = lathe_profile("PackCuff", cuff_rz, mat_cream, segments=22)
-    cuff.rotation_euler = (-math.pi / 2, 0.0, 0.0)
-    cuff.scale = (1.06, 1.0, 0.68)
-    cuff.location = (0.0, 0.0, 0.034)
-    apply_transforms(cuff)
-    add_displace(cuff, strength=0.003, noise_scale=0.08)
+    thumb = faceted_tuft(
+        "PackThumb",
+        [(0.032, 0.010, 0.034), (0.054, -0.012, 0.038), (0.064, -0.042, 0.040), (0.058, -0.058, 0.038)],
+        [0.022, 0.024, 0.020, 0.011],
+        [0.018, 0.020, 0.016, 0.009],
+        mat_red,
+        sides=7,
+    )
+    bake_vertical_gradient(thumb, PALETTE["dark_red"], PALETTE["red"])
 
-    # Stitched snowflake accent on back of mitten
-    s1 = make_bevel_box("Flake1", 0.036, 0.008, 0.006, (0.0, -0.020, 0.058), mat_snow, bevel_w=0.001)
-    s2 = make_bevel_box("Flake2", 0.008, 0.036, 0.006, (0.0, -0.020, 0.058), mat_snow, bevel_w=0.001)
+    # Watertight solid scalloped ribbed knit cuff overlapping palm cleanly (no open wrist hole!)
+    cuff_segs = 24  # 12 knit ribs
+    cuff_prof = [(0.0, 0.025), (0.052, 0.028), (0.058, 0.042), (0.058, 0.066), (0.050, 0.076), (0.0, 0.078)]
+    bm_c = bmesh.new()
+    bp = bm_c.verts.new((0.0, 0.025, 0.034))
+    tp = bm_c.verts.new((0.0, 0.078, 0.034))
+    c_rings = []
+    for s in range(cuff_segs):
+        ang = (s / cuff_segs) * math.tau
+        rib = 1.0 + (0.065 if s % 2 == 0 else -0.035)
+        ring = []
+        for r, yy in cuff_prof[1:-1]:
+            rr = r * rib
+            ring.append(bm_c.verts.new((math.cos(ang) * rr * 1.04, yy, 0.034 + math.sin(ang) * rr * 0.68)))
+        c_rings.append(ring)
+    for s in range(cuff_segs):
+        sn = (s + 1) % cuff_segs
+        bm_c.faces.new((bp, c_rings[sn][0], c_rings[s][0]))
+        for p in range(len(c_rings[0]) - 1):
+            bm_c.faces.new((c_rings[s][p], c_rings[sn][p], c_rings[sn][p + 1], c_rings[s][p + 1]))
+        bm_c.faces.new((c_rings[s][-1], c_rings[sn][-1], tp))
+    cuff = create_bmesh_object("PackCuff", bm_c, mat=mat_cream)
+    fill_vertex_color(cuff, PALETTE["cream"])
 
-    unify_vertex_colored_mesh("PackingMitten", [palm, cuff, s1, s2], mat_name="PackMittenVertex", roughness=0.72)
+    # 6-pointed snowflake motif on back of mitten
+    flakes = []
+    for k in range(3):
+        f = faceted_box(f"Flake_{k}", 0.042, 0.009, 0.007, (0.0, -0.024, 0.064), mat_snow, rot=(0.0, 0.0, (k / 3) * math.pi), bevel_w=0.001)
+        fill_vertex_color(f, PALETTE["snow"])
+        flakes.append(f)
+
+    unify_vertex_colored_mesh("PackingMitten", [palm, thumb, cuff] + flakes, mat_name="PackMittenVertex", roughness=0.72)
     export_glb(os.path.join(out_dir, "item_mitten.glb"), animated=False)
 
 
 def main():
     out_dir = parse_out_arg("client/public/assets/models")
-    # If --out points to a file, use its parent directory
     if out_dir.endswith(".glb"):
         out_dir = os.path.dirname(out_dir)
     os.makedirs(out_dir, exist_ok=True)
