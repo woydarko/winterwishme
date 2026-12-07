@@ -444,4 +444,76 @@ describe('scene helpers and API contract', () => {
       restoreDoc();
     }
   });
+
+  it('aims the hair dryer + heat haze at the cannon hopper and music notes at the opponent (dot > 0.8)', () => {
+    const restoreDoc = installFakeDoc();
+    try {
+      const mats = new MaterialLibrary();
+      const env = buildEnvironment(mats);
+      const props = buildProps(mats, env.slotPositions);
+      const santa = buildSanta(mats);
+      const hands = buildPlayerHands(mats);
+      const cam = new THREE.PerspectiveCamera(52, 16 / 9, 0.08, 95);
+      cam.position.copy(TABLE_LAYOUT.camPos);
+      cam.lookAt(TABLE_LAYOUT.camLookTarget);
+      cam.updateMatrixWorld(true);
+      const fxUniforms: Record<string, THREE.IUniform<unknown>> = {
+        uGoggles: { value: 0 },
+        uGogglesWipe: { value: 0 },
+        uSnowSplat: { value: 0 },
+        uSleep: { value: 0 },
+        uHitFlash: { value: 0 },
+        uWhiteout: { value: 0 },
+      };
+      const animator = new SceneAnimator(santa, hands, props, cam, fxUniforms);
+      const activeItem = props.group.getObjectByName('ChoreographyActiveItem')!;
+      const hopper = new THREE.Vector3();
+      const dir = new THREE.Vector3();
+      const want = new THREE.Vector3();
+
+      for (const side of ['player', 'santa'] as const) {
+        // Hair dryer: item +Z (nozzle) and haze +Y both point at the hopper mid-blow
+        const dur = getItemUseDuration(4);
+        void animator.play(side === 'player' ? 'C_playerUseItem' : 'A03_santaUseItem', { side, item: 4, slot: 3 });
+        animator.update(0.001, 0.001, true);
+        animator.update(dur * 0.6, dur * 0.6, true);
+        props.group.updateMatrixWorld(true);
+        props.cannon.hopperAnchor.getWorldPosition(hopper);
+        activeItem.getWorldDirection(dir);
+        want.subVectors(hopper, activeItem.getWorldPosition(new THREE.Vector3())).normalize();
+        expect(dir.dot(want)).toBeGreaterThan(0.8);
+        expect(props.heatHazeMesh.visible).toBe(true);
+        dir.set(0, 1, 0).applyQuaternion(props.heatHazeMesh.quaternion);
+        want.subVectors(hopper, props.heatHazeMesh.position).normalize();
+        expect(dir.dot(want)).toBeGreaterThan(0.8);
+        animator.update(dur, dur * 2, true);
+
+        // Music box: notes travel from the box toward the opponent (Santa's face / the player's camera)
+        const mdur = getItemUseDuration(5);
+        void animator.play(side === 'player' ? 'C_playerUseItem' : 'A03_santaUseItem', { side, item: 5, slot: 0 });
+        animator.update(0.001, 0.001, true);
+        animator.update(mdur * 0.6, mdur * 0.6, true);
+        const note = props.musicNotesGroup.children[0];
+        expect(note.visible).toBe(true);
+        const p1 = note.position.clone();
+        animator.update(mdur * 0.15, mdur * 0.75, true);
+        const p2 = note.position.clone();
+        const opponent =
+          side === 'player' ? santa.head.getWorldPosition(new THREE.Vector3()) : cam.position.clone();
+        dir.subVectors(p2, p1).normalize();
+        want.subVectors(opponent, p1).normalize();
+        expect(dir.dot(want)).toBeGreaterThan(0.8);
+        animator.update(mdur, mdur * 2, true);
+      }
+
+      animator.dispose();
+      hands.dispose();
+      santa.dispose();
+      props.dispose();
+      env.dispose();
+      mats.dispose();
+    } finally {
+      restoreDoc();
+    }
+  });
 });

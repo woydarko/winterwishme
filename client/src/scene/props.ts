@@ -37,6 +37,8 @@ export interface PropsRig {
   burst: ParticleBurst;
   heatHazeMesh: THREE.Mesh;
   heatHazeMat: THREE.ShaderMaterial;
+  /** Goggles reveal halo (screen-facing ring, drawn through the cannon) tinted rock-red or snow-blue. */
+  revealHalo: THREE.Sprite;
   musicNotesGroup: THREE.Group;
   setMusicNote(index: number, visible: boolean, pos: THREE.Vector3, scale: number, rotZ: number): void;
   reloadLineup: THREE.Group;
@@ -135,6 +137,9 @@ function createMusicNoteTexture(): THREE.CanvasTexture {
 /**
  * Instantiates one of the 6 item models from the Blender GLB catalog (with procedural fallback for Node tests).
  */
+/** Unscaled length of the heat-haze plume cone; scale.y = distance / HEAT_HAZE_LENGTH stretches it to the target. */
+export const HEAT_HAZE_LENGTH = 0.72;
+
 export function createItemMesh(
   itemId: ItemId,
   mats: MaterialLibrary,
@@ -360,14 +365,39 @@ export function buildProps(
   projectileRock.visible = false;
   projectileGroup.add(projectileRock);
 
-  // Heat-haze GLSL plume cone for Hair Dryer
-  const heatHazeGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.03, 0.72, 16, 8, true));
-  heatHazeGeo.translate(0, 0.36, 0);
+  // Heat-haze GLSL plume cone for Hair Dryer (base at nozzle, +Y toward the target)
+  const heatHazeGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.03, HEAT_HAZE_LENGTH, 16, 8, true));
+  heatHazeGeo.translate(0, HEAT_HAZE_LENGTH / 2, 0);
   const heatHazeMat = trackMat(createHeatHazeMaterial());
   const heatHazeMesh = new THREE.Mesh(heatHazeGeo, heatHazeMat);
   heatHazeMesh.visible = false;
   heatHazeMesh.frustumCulled = false;
   group.add(heatHazeMesh);
+
+  // Goggles reveal halo: dark disc + bright ring, tinted per result, ignores depth so it reads "inside" the cannon
+  const haloCanvas = document.createElement('canvas');
+  haloCanvas.width = 64;
+  haloCanvas.height = 64;
+  const haloCtx = haloCanvas.getContext('2d')!;
+  haloCtx.clearRect(0, 0, 64, 64);
+  haloCtx.fillStyle = 'rgba(40,40,60,0.5)';
+  haloCtx.beginPath();
+  haloCtx.arc(32, 32, 27, 0, Math.PI * 2);
+  haloCtx.fill();
+  haloCtx.strokeStyle = '#ffffff';
+  haloCtx.lineWidth = 5;
+  haloCtx.beginPath();
+  haloCtx.arc(32, 32, 28, 0, Math.PI * 2);
+  haloCtx.stroke();
+  const haloTex = new THREE.CanvasTexture(haloCanvas);
+  haloTex.colorSpace = THREE.SRGBColorSpace;
+  textures.push(haloTex);
+  const revealHalo = new THREE.Sprite(
+    trackMat(new THREE.SpriteMaterial({ map: haloTex, transparent: true, depthTest: false, depthWrite: false })),
+  );
+  revealHalo.renderOrder = 5;
+  revealHalo.visible = false;
+  group.add(revealHalo);
 
   // Musical notes sprite pool for Lullaby Music Box (6 sprites)
   const musicNotesGroup = new THREE.Group();
@@ -758,6 +788,7 @@ export function buildProps(
     burst,
     heatHazeMesh,
     heatHazeMat,
+    revealHalo,
     musicNotesGroup,
     setMusicNote,
     reloadLineup,
