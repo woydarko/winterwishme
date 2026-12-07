@@ -34,22 +34,22 @@ interface ActiveClip {
 }
 
 const CLIP_DURATIONS: Record<ClipId, number> = {
-  A03_santaUseItem: 1.3,
-  A04_santaHitRock: 1.4,
-  A05_santaHitPlain: 1.2,
-  A07_santaKO: 2.0,
-  A08_santaVictory: 1.8,
-  A09_santaIntro: 2.1,
+  A03_santaUseItem: 3.2,
+  A04_santaHitRock: 1.8,
+  A05_santaHitPlain: 1.5,
+  A07_santaKO: 2.8,
+  A08_santaVictory: 2.6,
+  A09_santaIntro: 2.4,
   B01_aim: 0.75,
   B03_fire: 0.7,
   B04_flight: 0.9,
   B05_reload: 2.0,
-  B06_eject: 1.1,
-  C_playerUseItem: 1.2,
-  C09_gogglesReveal: 1.3,
-  D01_playerHitRock: 1.25,
-  D02_playerHitPlain: 1.1,
-  D04_playerKO: 2.0,
+  B06_eject: 1.8,
+  C_playerUseItem: 3.2,
+  C09_gogglesReveal: 1.4,
+  D01_playerHitRock: 1.4,
+  D02_playerHitPlain: 1.2,
+  D04_playerKO: 2.4,
 };
 
 function easeOutCubic(t: number): number {
@@ -122,23 +122,23 @@ export class SceneAnimator {
     this.fireRecoilAction.loop = THREE.LoopOnce;
     this.fireRecoilAction.clampWhenFinished = true;
 
-    // Keyframed Santa belly-laugh bounce clip
+    // Keyframed Santa belly-laugh bounce clip (2.6s multi-beat shake)
     this.santaMixer = new THREE.AnimationMixer(this.santa.torso);
     const laughTrack = new THREE.VectorKeyframeTrack(
       '.scale',
-      [0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.8],
+      [0, 0.32, 0.65, 1.0, 1.35, 1.7, 2.1, 2.6],
       [
         1, 1, 1,
-        1.07, 0.94, 1.07,
+        1.09, 0.93, 1.09,
+        0.97, 1.06, 0.97,
+        1.10, 0.92, 1.10,
         0.98, 1.05, 0.98,
-        1.08, 0.93, 1.08,
-        0.99, 1.04, 0.99,
-        1.06, 0.95, 1.06,
+        1.08, 0.94, 1.08,
         1.02, 0.98, 1.02,
         1, 1, 1,
       ],
     );
-    const laughClip = new THREE.AnimationClip('A08_laugh', 1.8, [laughTrack]);
+    const laughClip = new THREE.AnimationClip('A08_laugh', 2.6, [laughTrack]);
     this.victoryLaughAction = this.santaMixer.clipAction(laughClip);
     this.victoryLaughAction.loop = THREE.LoopOnce;
     this.victoryLaughAction.clampWhenFinished = true;
@@ -187,7 +187,7 @@ export class SceneAnimator {
     } else if (clip === 'C_playerUseItem' || clip === 'A03_santaUseItem') {
       duration = getItemUseDuration(opts.item ?? 1);
     } else if (clip === 'B06_eject') {
-      duration = 1.6;
+      duration = 1.8;
     }
 
     const startTurret = this.props.cannon.turret.rotation.y;
@@ -208,11 +208,14 @@ export class SceneAnimator {
       this.props.burst.spawn(muzzlePos, 12, 0xe8f2ff, 2.2, 3.0);
     } else if (clip === 'A04_santaHitRock' || clip === 'A05_santaHitPlain') {
       this.santa.playAction('HitStagger', { loop: false, fadeSec: 0.08 });
+      this.santa.impulseSecondary(-0.45, -0.55, 0.65);
     } else if (clip === 'A07_santaKO') {
-      this.santa.playAction('FallKO', { loop: false, fadeSec: 0.12 });
+      this.santa.playAction('FallKO', { loop: false, fadeSec: 0.14 });
+      this.santa.impulseSecondary(0.28, 0.22, -0.45);
     } else if (clip === 'A08_santaVictory') {
       this.victoryLaughAction.reset().play();
       this.santa.playAction('Laugh', { loop: false, fadeSec: 0.12 });
+      this.santa.impulseSecondary(0.55, 0.40, 0.35);
     } else if (clip === 'A09_santaIntro') {
       this.clearKoStates(true, true);
       this.santa.playAction('SipMug', { loop: false, fadeSec: 0.15 });
@@ -393,7 +396,10 @@ export class SceneAnimator {
     // Skeletal rig bones are driven by AnimationMixer; only zero procedural fallback joints
     if (!this.santa.hasSkeletalRig) {
       this.santa.torso.rotation.set(0, 0, 0);
+      this.santa.bellyBone.rotation.set(0, 0, 0);
       this.santa.head.rotation.set(0, 0, 0);
+      this.santa.beardUpperBone.rotation.set(0, 0, 0);
+      this.santa.beardLowerBone.rotation.set(0, 0, 0);
       this.santa.hatTip.rotation.set(0, 0, 0);
       this.santa.leftArm.rotation.set(0, 0, 0);
       this.santa.rightArm.rotation.set(0, 0, 0);
@@ -457,6 +463,7 @@ export class SceneAnimator {
         this.santa.playAction('SipMug', { loop: false, fadeSec: 0.2 });
       } else if (!reducedMotion && sipCycle > 2.4 && sipCycle < 2.46 && this.clips.length === 0 && this.loops.length <= 1) {
         this.santa.playAction('Hiccup', { loop: false, fadeSec: 0.12 });
+        this.santa.impulseSecondary(0.32, 0.26, 0.30);
       } else if (sipCycle > 3.6 && sipCycle < 3.66 && this.clips.length === 0 && this.loops.length <= 1) {
         this.santa.playAction('Idle', { loop: true, fadeSec: 0.3 });
       }
@@ -651,13 +658,18 @@ export class SceneAnimator {
       }
 
       case 'A04_santaHitRock': {
-        const hit = Math.sin(Math.min(1, t * 2.2) * Math.PI);
-        this.santa.head.rotation.x -= (reducedMotion ? 0.25 : 0.55) * hit;
-        this.santa.torso.rotation.x -= (reducedMotion ? 0.12 : 0.24) * hit;
-        this.santa.hatTip.rotation.x -= 0.5 * hit;
-        this.santa.koStars.visible = t < 0.85;
+        const snap = easeOutCubic(Math.min(1, t / 0.22));
+        const wobble = reducedMotion ? 0 : Math.sin(t * 16) * (1 - t);
+        const recover = 1 - easeInOutQuad(Math.max(0, (t - 0.22) / 0.78));
+        this.santa.head.rotation.x -= (reducedMotion ? 0.22 : 0.48) * snap * recover + wobble * 0.16;
+        this.santa.torso.rotation.x -= (reducedMotion ? 0.10 : 0.22) * snap * recover;
+        this.santa.hatTip.rotation.x -= 0.45 * snap * recover + wobble * 0.22;
+        this.santa.koStars.visible = t < 0.88;
         if (!reducedMotion) {
           this.santa.koStars.rotation.y += dt * 7;
+          if (t < 0.25) {
+            this.cameraOffsets.posOffset.y -= 0.025 * Math.sin((t / 0.25) * Math.PI);
+          }
         }
         if (!c.burstFired) {
           c.burstFired = true;
@@ -672,9 +684,9 @@ export class SceneAnimator {
 
       case 'A05_santaHitPlain': {
         this.santa.snowFacePuff.visible = t < 0.85;
-        const sputter = reducedMotion ? 0 : Math.sin(t * 28) * 0.22 * (1 - t);
+        const sputter = reducedMotion ? 0 : Math.sin(t * 24) * 0.22 * (1 - easeInOutQuad(t));
         this.santa.head.rotation.y += sputter;
-        this.santa.head.rotation.x -= 0.18 * Math.sin(t * Math.PI);
+        this.santa.head.rotation.x -= 0.20 * Math.sin(easeInOutQuad(t) * Math.PI);
         if (!c.burstFired) {
           c.burstFired = true;
           this.props.burst.spawn(TABLE_LAYOUT.santaImpactPos, 16, 0xf2f8ff, 2.3, 4.5);
@@ -685,29 +697,47 @@ export class SceneAnimator {
       case 'A07_santaKO': {
         this.santaKoHeld = true;
         this.santa.setKoVisual(true);
-        const k = easeInOutQuad(Math.min(1, t * 1.15));
+        // Slow dramatic teeter-totter anticipation (0..0.22) -> accelerating heavy fall (0.22..0.78) -> snow thud bounce
+        let fallK = 0;
+        if (t < 0.22) {
+          fallK = -Math.sin((t / 0.22) * Math.PI) * 0.08;
+        } else if (t < 0.78) {
+          const p = (t - 0.22) / 0.56;
+          fallK = p * p * (3 - 2 * p);
+        } else {
+          const b = (t - 0.78) / 0.22;
+          fallK = 1 - Math.sin(b * Math.PI) * 0.06;
+        }
+        const k = THREE.MathUtils.clamp(fallK, -0.1, 1.02);
         this.santa.root.position.set(
           this.santa.basePos.x,
-          this.santa.basePos.y - 0.35 * k,
+          this.santa.basePos.y - 0.35 * Math.max(0, k),
           this.santa.basePos.z - 0.52 * k,
         );
-        this.santa.root.rotation.set(-1.18 * k, 0, 0.14 * k);
+        this.santa.root.rotation.set(-1.18 * k, 0, 0.14 * Math.max(0, k));
         if (!reducedMotion) {
           this.santa.koStars.rotation.y += dt * 6;
+          if (t > 0.74 && t < 0.90) {
+            this.cameraOffsets.posOffset.y -= 0.04 * Math.sin(((t - 0.74) / 0.16) * Math.PI);
+          }
         }
-        if (t > 0.45 && !c.burstFired) {
+        if (t > 0.72 && !c.burstFired) {
           c.burstFired = true;
+          this.santa.impulseSecondary(-0.4, -0.35, -0.5);
           this.scratchVecA.set(0, 0.25, TABLE_LAYOUT.santaBasePos.z - 0.55);
-          this.props.burst.spawn(this.scratchVecA, 22, 0xeaf4ff, 3.0, 5.5);
+          this.props.burst.spawn(this.scratchVecA, 24, 0xeaf4ff, 3.0, 5.5);
         }
         break;
       }
 
       case 'A08_santaVictory': {
-        const laugh = Math.sin(t * Math.PI);
-        this.santa.head.rotation.x -= 0.25 * laugh;
-        this.santa.rightArm.rotation.x -= 0.85 * laugh;
-        this.santa.eggnogSplash.visible = t > 0.2 && t < 0.85;
+        const laugh = Math.sin(easeInOutQuad(t) * Math.PI * 3);
+        this.santa.head.rotation.x -= 0.22 * Math.abs(laugh);
+        this.santa.rightArm.rotation.x -= 0.75 * Math.sin(t * Math.PI);
+        this.santa.eggnogSplash.visible = t > 0.18 && t < 0.88;
+        if (!reducedMotion && Math.floor(t * 3) !== Math.floor((t - dt / c.duration) * 3)) {
+          this.santa.impulseSecondary(0.35, 0.25, 0.22);
+        }
         break;
       }
 

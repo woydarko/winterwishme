@@ -53,6 +53,7 @@ export interface SantaRig {
   shrinkTopBump(): void;
   setHeldItem(item: ItemId | 0): void;
   setKoVisual(ko: boolean): void;
+  impulseSecondary(bellyKick: number, beardKick: number, hatKick: number): void;
   updateIdleBumps(dt: number, elapsed: number, reducedMotion: boolean): void;
   dispose(): void;
 }
@@ -428,6 +429,10 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
   let heldItemMesh: THREE.Group | null = null;
   let heldItemId: ItemId | 0 = 0;
 
+  const bellySpring = new Spring(140, 9, 0);
+  const beardSpring = new Spring(125, 8, 0);
+  const hatSpring = new Spring(110, 7, 0);
+
   function applyBumps(count: number, popLatest = false) {
     const clamped = Math.max(0, Math.min(4, count));
     for (let i = 0; i < 4; i++) {
@@ -584,7 +589,24 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
       koStars.visible = ko;
       eyelids.visible = !ko;
     },
+    impulseSecondary(bellyKick: number, beardKick: number, hatKick: number) {
+      bellySpring.impulse(bellyKick);
+      beardSpring.impulse(beardKick);
+      hatSpring.impulse(hatKick);
+    },
     updateIdleBumps(dt: number, elapsed: number, reducedMotion: boolean) {
+      const bellyVal = reducedMotion ? 0 : bellySpring.update(dt);
+      const beardVal = reducedMotion ? 0 : beardSpring.update(dt);
+      const hatVal = reducedMotion ? 0 : hatSpring.update(dt);
+
+      if (!reducedMotion && hasSkeletalRig) {
+        const idleBreath = Math.sin(elapsed * 2.0) * 0.028;
+        bellyBone.rotation.x += idleBreath + bellyVal * 0.18;
+        beardUpperBone.rotation.x += beardVal * 0.22 + Math.sin(elapsed * 2.0 - 0.4) * 0.015;
+        beardLowerBone.rotation.x -= beardVal * 0.14;
+        hatTip.rotation.y += hatVal * 0.24;
+      }
+
       for (let i = 0; i < 4; i++) {
         const b = bumps[i];
         const s = Math.max(0, b.spring.update(dt));

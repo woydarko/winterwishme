@@ -291,12 +291,12 @@ describe('scene helpers and API contract', () => {
     }
   });
 
-  it('keeps all 6 item choreography durations in [1.5, 3.0] s and builds curved pickup paths', () => {
+  it('keeps all 6 item choreography durations in [2.5, 4.0] s and builds curved pickup paths', () => {
     for (const id of [1, 2, 3, 4, 5, 6] as const) {
       const dur = getItemUseDuration(id);
       expect(ITEM_USE_DURATIONS[id]).toBe(dur);
-      expect(dur).toBeGreaterThanOrEqual(1.5);
-      expect(dur).toBeLessThanOrEqual(3.0);
+      expect(dur).toBeGreaterThanOrEqual(2.5);
+      expect(dur).toBeLessThanOrEqual(4.0);
     }
     const start = new THREE.Vector3(-0.6, 0.79, 0.76);
     const end = new THREE.Vector3(0.2, 1.54, 1.63);
@@ -307,6 +307,50 @@ describe('scene helpers and API contract', () => {
     expect(p0.distanceTo(start)).toBeLessThan(1e-4);
     expect(p1.distanceTo(end)).toBeLessThan(1e-4);
     expect(pMid.y).toBeGreaterThan((start.y + end.y) * 0.5);
+  });
+
+  it('syncs C_playerUseItem fallback timeout with updated item durations', async () => {
+    vi.useFakeTimers();
+    const restoreDoc = installFakeDoc();
+    try {
+      const mats = new MaterialLibrary();
+      const env = buildEnvironment(mats);
+      const props = buildProps(mats, env.slotPositions);
+      const santa = buildSanta(mats);
+      const hands = buildPlayerHands(mats);
+      const cam = new THREE.PerspectiveCamera(54, 16 / 9, 0.08, 95);
+      const fxUniforms: Record<string, THREE.IUniform<unknown>> = {
+        uGoggles: { value: 0 },
+        uGogglesWipe: { value: 0 },
+        uSnowSplat: { value: 0 },
+        uSleep: { value: 0 },
+        uHitFlash: { value: 0 },
+        uWhiteout: { value: 0 },
+      };
+      const animator = new SceneAnimator(santa, hands, props, cam, fxUniforms);
+      let done = false;
+      const p = animator.play('C_playerUseItem', { side: 'player', item: 5, slot: 0 }).then(() => {
+        done = true;
+      });
+      // Music Box duration = 3.9s -> must NOT resolve at 2.5s, MUST resolve after 3.9s + 250ms
+      vi.advanceTimersByTime(2500);
+      await Promise.resolve();
+      expect(done).toBe(false);
+
+      vi.advanceTimersByTime(1700);
+      await p;
+      expect(done).toBe(true);
+
+      animator.dispose();
+      hands.dispose();
+      santa.dispose();
+      props.dispose();
+      env.dispose();
+      mats.dispose();
+    } finally {
+      vi.useRealTimers();
+      restoreDoc();
+    }
   });
 
   it('keeps strictly one visible mesh per item across every phase of C_playerUseItem and A03_santaUseItem', () => {
