@@ -43,6 +43,8 @@ const SPECS = [
   ['melt_sizzle', 'sfx', 'Snowball melting with a hot sizzle and dripping water, short steamy hiss', 1.5],
   ['item_musicbox', 'sfx', 'Music box winding crank clicking, then a slow sleepy simple original lullaby tinkling on the music box', 4],
   ['item_mitten', 'sfx', 'Woolen mitten squishing and firmly packing a snowball, crunchy snow compression', 1.2],
+  ['item_coal_pickup', 'sfx', 'Lump of coal picked up from a wooden tray, crunchy gritty stone scrape and a dry hollow clink', 1],
+  ['item_coal_press', 'sfx', 'Short breath blowing on a glowing ember, then a hot coal pressed into packed snow with a sharp steamy sizzle and a soft puff', 1.6],
   ['peek_reveal', 'sfx', 'Soft magical lens focus ping with a small sparkle, short', 1],
   ['zzz_chime', 'sfx', 'Soft dreamy descending chime, sleepy magical twinkle', 1.5],
   ['round_bell', 'sfx', 'Single bright boxing ring bell ding for a round start, with a sleigh bell shimmer', 1.5],
