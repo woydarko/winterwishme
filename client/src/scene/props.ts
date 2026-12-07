@@ -173,7 +173,7 @@ export function createItemMesh(
         mats.createUniqueToon({ color: 0xffe46b, emissive: 0xffc83d, emissiveIntensity: 0.95 }),
       );
     }
-    clone.scale.setScalar(1.22);
+    clone.scale.setScalar(itemId === 6 ? 1.22 * 1.3 : 1.22); // the coal lump is ~60% of the old mitten's size
     root.add(clone);
     return root;
   }
@@ -201,7 +201,7 @@ export function createItemMesh(
       parts.push(createBoxPart(0.12, 0.068, 0.095, 0, 0.034, 0, 0x7b3b24));
       break;
     case 6:
-      parts.push(createBoxPart(0.1, 0.06, 0.12, 0, 0.035, 0, 0xc92b37));
+      parts.push(createBoxPart(0.09, 0.06, 0.08, 0, 0.03, 0, 0x2a2a30));
       break;
   }
   if (parts.length > 0) {

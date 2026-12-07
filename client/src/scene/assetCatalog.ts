@@ -15,7 +15,7 @@ export const MODEL_URLS = {
     3: '/assets/models/item_carrot.glb',
     4: '/assets/models/item_hairdryer.glb',
     5: '/assets/models/item_musicbox.glb',
-    6: '/assets/models/item_mitten.glb',
+    6: '/assets/models/item_coal.glb',
   } as Record<Exclude<ItemId, 0>, string>,
   cc0: {
     treeDecorated: '/assets/models/cc0/tree-decorated-snow.glb',

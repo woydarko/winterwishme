@@ -13,7 +13,7 @@ export const ITEM_USE_DURATIONS: Record<Exclude<ItemId, 0>, number> = {
   3: 3.5, // Magic Carrot
   4: 3.3, // Hair Dryer
   5: 3.9, // Lullaby Music Box
-  6: 3.2, // Packing Mitten
+  6: 3.2, // Lump of Coal
 };
 
 export function getItemUseDuration(item: ItemId): number {
@@ -90,7 +90,7 @@ export interface ItemChoreographyState {
   biteDone: boolean;
   swirlBuilt: boolean;
   compressPuffed: boolean;
-  mittenSlammed: boolean;
+  coalPressed: boolean;
   dryerPuffed: boolean;
   dozeTriggered: boolean;
   followThroughFired: boolean;
@@ -113,6 +113,8 @@ export class ItemChoreographyRunner {
   private readonly itemWobble = new Spring(165, 10, 0);
   private itemMesh: THREE.Group | null = null;
   private activeSlot: { side: Side; slot: number } | null = null;
+  /** Lump of Coal ember cracks: a per-use material clone so only the held coal glows. */
+  private embers: { mesh: THREE.Mesh; original: THREE.Material | THREE.Material[]; mat: THREE.MeshToonMaterial } | null = null;
 
   // Scratch objects (zero per-frame allocations)
   private readonly vecA = new THREE.Vector3();
@@ -199,6 +201,14 @@ export class ItemChoreographyRunner {
         );
       }
       this.activeRoot.add(this.itemMesh);
+      const emberMesh = item === 6 ? (this.itemMesh.getObjectByName('CoalEmbers') as THREE.Mesh | undefined) : undefined;
+      const emberSrc = emberMesh?.isMesh ? (Array.isArray(emberMesh.material) ? emberMesh.material[0] : emberMesh.material) : null;
+      if (emberMesh && emberSrc) {
+        const mat = emberSrc.clone() as THREE.MeshToonMaterial;
+        this.choreoMats.push(mat);
+        this.embers = { mesh: emberMesh, original: emberMesh.material, mat };
+        emberMesh.material = mat;
+      }
     }
 
     const trayPos = this.props.slotGroups[side][safeSlot].position;
@@ -230,7 +240,7 @@ export class ItemChoreographyRunner {
       biteDone: false,
       swirlBuilt: false,
       compressPuffed: false,
-      mittenSlammed: false,
+      coalPressed: false,
       dryerPuffed: false,
       dozeTriggered: false,
       followThroughFired: false,
@@ -545,51 +555,45 @@ export class ItemChoreographyRunner {
       }
 
       case 6: {
-        // Packing Mitten: pull it on over the right mitten -> pack a snowball between both hands -> lob it into the hopper
+        // Lump of Coal: hold it up near the face (tag toward the camera) and blow on it so the embers flare,
+        // then thrust forward and lob it into the hopper, where it is pressed in with a puff of steam and snow.
+        const blowEnd = 0.431; // clip t 0.55
         const hand = this.hands.rightHand.position;
-        if (midT < 0.25) {
-          const pullK = easeOutCubic(midT / 0.25);
-          L.copy(P_HOLD).lerp(this.vecA.set(0.2, -0.17, -0.6), pullK);
-          this.placePlayerItem(L, false);
-          hand.set(0.32 - 0.12 * pullK, -0.27 + 0.02 * pullK, -0.46 - 0.04 * pullK);
-          this.activeRoot.scale.setScalar(P_ITEM_SCALE * (1 + 0.3 * pullK) * consumeScale);
+        if (midT < blowEnd) {
+          const p = midT / blowEnd;
+          const near = easeInOutCubic(Math.min(1, p / 0.4));
+          L.copy(P_HOLD).lerp(this.vecA.set(0.05, -0.1, -0.44), near);
+          this.placePlayerItem(L);
+          this.activeRoot.quaternion.copy(this.camera.quaternion); // front (+Z, the tag) faces the viewer
+          const blow = p > 0.35 && p < 0.8 ? Math.sin(((p - 0.35) / 0.45) * Math.PI) : 0;
+          this.activeRoot.rotateX(-0.35 * blow); // short forward tilt into the breath
+          this.activeRoot.rotateZ(wobble * 0.08);
+          if (!reducedMotion) this.cameraOffsets.posOffset.z -= 0.012 * blow;
+          this.setEmbers(p < 0.6 ? THREE.MathUtils.lerp(1, 4, p / 0.6) : THREE.MathUtils.lerp(4, 2, (p - 0.6) / 0.4));
         } else {
-          const packT = THREE.MathUtils.clamp((midT - 0.25) / 0.35, 0, 1);
-          const squeeze = midT < 0.6 ? Math.abs(Math.sin(easeInOutCubic(packT) * Math.PI * 3)) : 0;
-          const throwT = THREE.MathUtils.clamp((midT - 0.6) / 0.32, 0, 1);
+          const throwT = THREE.MathUtils.clamp((midT - blowEnd) / (0.862 - blowEnd), 0, 1); // lands at clip t 0.80
           const thrust = Math.sin(Math.min(1, throwT * 1.6) * Math.PI);
-          hand.set(0.12 - squeeze * 0.04 - 0.06 * thrust, -0.2 + 0.05 * thrust, -0.5 - 0.18 * thrust);
-          // Worn mitten rides on the right hand (slipped over its tip)
-          L.copy(hand).add(this.vecA.set(-0.02, 0.03, -0.03));
-          this.placePlayerItem(L, false);
-          this.activeRoot.scale.setScalar(P_ITEM_SCALE * 1.3 * consumeScale);
-          this.hands.leftHand.position.set(-0.12 + squeeze * 0.04, -0.2, -0.5);
-
-          // Snowball: packed between the hands, then lobbed in an arc into the hopper
-          this.packedBall.visible = throwT < 0.97;
-          this.camPoint(this.vecA.set(0.0, -0.12, -0.66), this.vecA);
+          hand.set(0.12 - 0.06 * thrust, -0.2 + 0.05 * thrust, -0.5 - 0.18 * thrust);
+          this.camPoint(this.vecA.set(0.05, -0.1, -0.44), this.vecA);
           const fly = easeInOutCubic(throwT);
-          this.packedBall.position.lerpVectors(this.vecA, this.hopper, fly);
-          this.packedBall.position.y += Math.sin(fly * Math.PI) * 0.3;
-          const ballS = 0.55 + 0.15 * packT;
-          this.packedBall.scale.set(ballS * (1 - squeeze * 0.2), ballS * (1 + squeeze * 0.15), ballS * (1 - squeeze * 0.2));
-
-          if (throwT > 0.95 && !s.mittenSlammed) {
-            s.mittenSlammed = true;
+          this.activeRoot.position.lerpVectors(this.vecA, this.hopper, fly);
+          this.activeRoot.position.y += Math.sin(fly * Math.PI) * 0.3;
+          this.activeRoot.quaternion.copy(this.camera.quaternion);
+          this.activeRoot.rotateX(fly * 2.4);
+          this.setEmbers(2);
+          if (throwT >= 1 && !s.coalPressed) {
+            s.coalPressed = true;
             this.itemWobble.impulse(7.0);
-            this.props.burst.spawn(this.hopper, 14, 0xf0f7ff, 1.2, 3.5);
+            this.props.burst.spawn(this.hopper, 12, 0xf0f7ff, 1.0, 2.8);
+            this.props.burst.spawn(this.hopper, 8, 0xd8f1ff, 0.8, -1.4); // steam
           }
-          if (s.mittenSlammed) {
-            const impactK = Math.min(1, (midT - 0.9) / 0.1);
-            this.props.cannon.barrelGroup.position.y =
-              this.props.cannon.barrelRestY - Math.sin(impactK * Math.PI) * 0.03;
-            if (!reducedMotion) {
-              this.cameraOffsets.posOffset.y -= 0.02 * Math.sin(impactK * Math.PI);
-            }
+          if (s.coalPressed) {
+            const impactK = Math.min(1, (midT - 0.862) / 0.138);
+            this.activeRoot.position.y -= 0.05 * easeOutCubic(impactK); // pressed down into the hopper mouth
+            this.props.cannon.barrelGroup.position.y = this.props.cannon.barrelRestY - Math.sin(impactK * Math.PI) * 0.03;
+            if (!reducedMotion) this.cameraOffsets.posOffset.y -= 0.02 * Math.sin(impactK * Math.PI);
           }
         }
-        this.activeRoot.quaternion.copy(this.camera.quaternion);
-        this.activeRoot.rotateZ(wobble * 0.08);
         break;
       }
     }
@@ -741,37 +745,41 @@ export class ItemChoreographyRunner {
       }
 
       case 6: {
-        // Santa pulls on the mitten, packs a snowball, then reaches over and slams it into the hopper
-        if (midT < 0.5) {
-          const squeeze = Math.abs(Math.sin(easeInOutCubic(midT / 0.5) * Math.PI * 3));
+        // Santa grumbles at the coal (head shake), rubs it on his belly in small circles, then drops it in the hopper
+        if (midT < 0.3) {
           pos.copy(S_HOLD);
-          this.activeRoot.scale.setScalar(S_ITEM_SCALE * 1.15);
-          this.packedBall.visible = midT > 0.12;
-          this.packedBall.position.copy(pos).add(this.vecA.set(0.16, 0.04, 0.04));
-          const bs = 1.0;
-          this.packedBall.scale.set(bs * (1 - squeeze * 0.2), bs * (1 + squeeze * 0.18), bs * (1 - squeeze * 0.2));
+          if (!reducedMotion) this.santa.head.rotation.y += Math.sin((midT / 0.3) * Math.PI * 4) * 0.22 * Math.sin((midT / 0.3) * Math.PI);
+          this.setEmbers(1);
+        } else if (midT < 0.65) {
+          const r = (midT - 0.3) / 0.35;
+          const ang = r * Math.PI * 2 * 2.5;
+          const fade = Math.sin(r * Math.PI);
+          pos.set(-0.12 + Math.cos(ang) * 0.07 * fade, 0.98 + Math.sin(ang) * 0.06 * fade, -0.9);
+          this.setEmbers(1 + 2 * fade);
         } else {
-          const slamT = easeInOutCubic(Math.min(1, (midT - 0.5) / 0.38));
+          const k = easeInOutCubic(Math.min(1, (midT - 0.65) / 0.2));
           this.vecA.copy(this.hopper);
-          this.vecA.y += 0.12;
-          pos.lerpVectors(S_HOLD, this.vecA, slamT);
-          pos.y += Math.sin(slamT * Math.PI) * 0.22;
-          this.activeRoot.scale.setScalar(S_ITEM_SCALE * 1.15 * consumeScale);
-          this.packedBall.visible = slamT < 0.9;
-          this.packedBall.scale.setScalar(1);
-          this.packedBall.position.copy(pos).add(this.vecB.set(0, -0.06, 0.04));
-          this.santa.eggnogSplash.visible = slamT > 0.4 && slamT < 0.95;
-          if (slamT > 0.9 && !s.mittenSlammed) {
-            s.mittenSlammed = true;
+          this.vecA.y += 0.25;
+          pos.lerpVectors(this.vecB.set(-0.12, 0.98, -0.9), this.vecA, k);
+          pos.y += Math.sin(k * Math.PI) * 0.12;
+          if (midT > 0.85) pos.y = this.hopper.y + 0.25 * (1 - easeInOutCubic(Math.min(1, (midT - 0.85) / 0.1)));
+          this.setEmbers(2);
+          if (midT >= 0.95 && !s.coalPressed) {
+            s.coalPressed = true;
             this.itemWobble.impulse(6.5);
             this.santa.impulseSecondary(0.32, 0.24, 0.30);
-            this.props.burst.spawn(this.hopper, 14, 0xf0f7ff, 1.2, 3.5);
+            this.props.burst.spawn(this.hopper, 12, 0xf0f7ff, 1.0, 2.8);
+            this.props.burst.spawn(this.hopper, 8, 0xd8f1ff, 0.8, -1.4);
           }
         }
-        this.activeRoot.rotation.set(0, 0, wobble * 0.06);
+        this.activeRoot.rotation.set(0, Math.PI, wobble * 0.06); // tag faces Santa
         break;
       }
     }
+  }
+
+  private setEmbers(intensity: number): void {
+    if (this.embers) this.embers.mat.emissiveIntensity = intensity;
   }
 
   finish(): void {
@@ -785,6 +793,10 @@ export class ItemChoreographyRunner {
   }
 
   private cleanupItem(): void {
+    if (this.embers) {
+      this.embers.mesh.material = this.embers.original;
+      this.embers = null;
+    }
     if (this.activeSlot) {
       this.props.releaseChoreoSlot(this.activeSlot.side, this.activeSlot.slot, true);
       this.activeSlot = null;
