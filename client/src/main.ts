@@ -12,6 +12,7 @@ import { createToasts, toastForError } from './ui/toast';
 import { cashOut, showWallet } from './ui/wallet';
 import { chainReady, createSepoliaBackend, EXPLORER } from './chain/sepolia';
 import { createAudio } from './audio';
+import { withLatencyLog } from './latency';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const root = document.getElementById('ui')!;
@@ -72,8 +73,11 @@ store.subscribe((s) => {
   });
 });
 
+const LATENCY = import.meta.env.DEV && new URLSearchParams(location.search).has('latency');
+
 function attach(backend: GameBackend) {
   unsubscribe?.();
+  if (LATENCY) backend = withLatencyLog(backend);
   deps.backend = backend;
   overShown = false;
   store.reset();

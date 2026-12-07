@@ -1,12 +1,15 @@
 // @zama-fhe/sdk wiring (brief §8). Loaded lazily so the WASM/worker cost is paid on the title screen pre-warm.
 import type { Hex, PublicClient, WalletClient } from 'viem';
+import type { RelayerConfig } from '@zama-fhe/sdk';
 import type { FhePort } from './chainBackend';
 
-export async function createFhe({ publicClient, walletClient, contract }: { publicClient: PublicClient; walletClient: WalletClient; contract: Hex }): Promise<FhePort> {
-  const [{ ZamaSDK }, { createConfig }, { web }, { sepolia }] = await Promise.all([
-    import('@zama-fhe/sdk'), import('@zama-fhe/sdk/viem'), import('@zama-fhe/sdk/web'), import('@zama-fhe/sdk/chains'),
+/** `relayer` defaults to the browser relayer; the Node speed probe passes `node()` from '@zama-fhe/sdk/node'. */
+export async function createFhe({ publicClient, walletClient, contract, relayer }: { publicClient: PublicClient; walletClient: WalletClient; contract: Hex; relayer?: RelayerConfig }): Promise<FhePort> {
+  const [{ ZamaSDK }, { createConfig }, { sepolia }] = await Promise.all([
+    import('@zama-fhe/sdk'), import('@zama-fhe/sdk/viem'), import('@zama-fhe/sdk/chains'),
   ]);
-  const sdk = new ZamaSDK(createConfig({ chains: [sepolia], publicClient, walletClient, relayers: { [sepolia.id]: web() }, telemetry: 'off' }));
+  relayer ??= (await import('@zama-fhe/sdk/web')).web();
+  const sdk = new ZamaSDK(createConfig({ chains: [sepolia], publicClient, walletClient, relayers: { [sepolia.id]: relayer }, telemetry: 'off' }));
   const pick = (r: Record<string, unknown>, h: Hex) => r[h] ?? r[h.toLowerCase()];
   return {
     async decryptPublic(handles) {
