@@ -4,7 +4,7 @@
 // so it is testable without a node; see sepolia.ts for the viem/@zama-fhe/sdk wiring.
 import type { Hex } from 'viem';
 import type { GameBackend, GameEvent, GameView, ItemId, Side } from '../game/types';
-import { interpretReveal, MITTEN, type Pending, type SantaMode } from '../game/rules';
+import { CARROT, interpretReveal, MITTEN, resolve as applyRules, toView as stateView, type Clear, type Pending, type Rng, type SantaMode, type State } from '../game/rules';
 
 export interface RawGame {
   playerBumps: number; santaBumps: number; remaining: number; remainingRocks: number; round: number;
@@ -56,11 +56,16 @@ export function classify(e: unknown): Extract<GameEvent, { type: 'error' }> {
 const isStale = (e: unknown) => /StaleNonce|NoPendingReveal/.test(String((e as Error)?.message ?? e));
 const asBool = (v: unknown) => v === true || v === 1n || v === 1 || v === 'true';
 
-export function createChainBackend({ chain, fhe, player, storage }: { chain: ChainPort; fhe: FhePort; player: Hex; storage: KV }): GameBackend {
+const NO_RNG: Rng = { byte: () => 0, bool: () => false, seed: () => 0n }; // Santa's draws are never used: we only keep player-turn predictions
+const SAME: (keyof GameView)[] = ['phase', 'turn', 'nonce', 'round', 'remaining', 'remainingRocks', 'playerBumps', 'santaBumps', 'playerAsleep', 'santaAsleep'];
+
+export function createChainBackend({ chain, fhe, player, storage }: { chain: ChainPort; fhe: FhePort; player: Hex; storage: KV }): GameBackend & { settled(): Promise<void> } {
   const listeners = new Set<(e: GameEvent) => void>();
   const emit = (e: GameEvent) => listeners.forEach((cb) => cb(e));
   let view: GameView | null = null;
   let announced = -1; // nonce whose pending reveal already got its waiting event
+  let background: Promise<void> = Promise.resolve(); // resolve receipt still being reconciled after an early unlock
+  let inFlight = 0; // player actions sent (possibly queued behind that resolve)
   const peekKey = (nonce: number) => `wwm.peek.${player}.${nonce}`;
 
   async function refresh() {
@@ -129,6 +134,7 @@ export function createChainBackend({ chain, fhe, player, storage }: { chain: Cha
       const handles = await chain.getPendingHandles();
       const { clear, abi, proof } = await fhe.decryptPublic(handles);
       const c = decode(p, handles, clear);
+      if (c.isRock === undefined && raw.nextKnown && p.kind !== 'setup') c.isRock = raw.nextKnownIsRock; // batch was [seed] only
       // The nonce moves on every applied outcome (DEVIATIONS 2): re-read it right before resolving.
       if ((await chain.getGame()).nonce !== raw.nonce) continue;
       let resolveTx: Hex | undefined;
@@ -141,6 +147,16 @@ export function createChainBackend({ chain, fhe, player, storage }: { chain: Cha
       if (shown) emit({ ...interpretReveal(p, { ...c, isRock: c.isRock! }).event, actionTx, resolveTx });
       actionTx = undefined;
       if (!resolveTx) continue;
+      // Pipelining: if the rules say the player moves next, show that now and unlock input; the receipt is
+      // reconciled in the background and the next action queues behind resolve with the next nonce.
+      const guess = (shown || p.kind === 'setup') ? predict(raw, p, c) : null;
+      if (guess) {
+        guess.events.forEach((e) => emit(e.type === 'roundLoaded' ? { ...e, txHash: resolveTx } : e));
+        view = stateView(guess.state);
+        emit({ type: 'state', view });
+        background = reconcile(resolveTx, view, shown);
+        return;
+      }
       const r = await chain.wait(resolveTx);
       if (r.status === 'reverted') continue; // raced; the refresh decides
       fromLogs(r.events, resolveTx, shown).forEach(emit);
@@ -148,8 +164,37 @@ export function createChainBackend({ chain, fhe, player, storage }: { chain: Cha
     }
   }
 
+  /** Post-resolve state from the rules port, only when the turn comes back to the player. */
+  function predict(raw: RawGame, p: Pending, c: { isRock?: boolean; extra?: boolean; seed?: bigint }) {
+    const { pendingKind: _k, ...v } = toView(raw);
+    const state: State = { ...v, next: null, flipped: raw.flippedPublic,
+      mittenArmed: p.kind === 'fire' ? false : raw.mittenArmed, // consumed by a fired shot
+      pending: { ...p, carrotSlot: v.santaItems.indexOf(CARROT), mittenSlot: v.santaItems.indexOf(MITTEN) } };
+    try {
+      const events = applyRules(state, { ...c, isRock: c.isRock ?? false } as Clear, NO_RNG);
+      return state.phase === 'AWAIT_PLAYER' && state.turn === 'player' ? { state, events } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function reconcile(resolveTx: Hex, guess: GameView, shown: boolean) {
+    try {
+      const r = await chain.wait(resolveTx);
+      if (inFlight) return; // the player's next action is queued behind this resolve and refreshes after it
+      const raw = await refresh();
+      if (r.status === 'success' && SAME.every((k) => view![k] === guess[k])) return;
+      // Prediction mismatch: trust the chain. Show what the receipt says and carry on (e.g. Santa's shot).
+      if (r.status === 'success') fromLogs(r.events, resolveTx, shown).forEach(emit);
+      if (raw.phase === PENDING) await settle(resolveTx);
+    } catch (e) {
+      emit(classify(e));
+    }
+  }
+
   async function guard<T>(f: () => Promise<T>): Promise<T> {
-    try { return await f(); } catch (e) { emit(classify(e)); throw e; }
+    inFlight++;
+    try { return await f(); } catch (e) { emit(classify(e)); throw e; } finally { inFlight--; }
   }
 
   async function send(fn: WriteFn, args: readonly unknown[], waiting?: 'fire' | 'eject' | 'goggles') {
@@ -157,7 +202,7 @@ export function createChainBackend({ chain, fhe, player, storage }: { chain: Cha
     if (waiting) { emit({ type: 'waiting', kind: waiting, secretAim: false }); if (waiting !== 'goggles') announced = v.nonce; }
     const hash = await chain.send(fn, args);
     const r = await chain.wait(hash);
-    if (r.status === 'reverted') throw new Error(`${fn} reverted`);
+    if (r.status === 'reverted') { await refresh(); throw new Error(`${fn} reverted`); } // e.g. queued behind a mispredicted resolve
     fromLogs(r.events, hash).forEach(emit);
     return hash;
   }
@@ -191,6 +236,10 @@ export function createChainBackend({ chain, fhe, player, storage }: { chain: Cha
     onEvent(cb) {
       listeners.add(cb);
       return () => listeners.delete(cb);
+    },
+    /** Resolves once no early-unlocked resolve is still being reconciled (tests, speed probe). */
+    async settled() {
+      for (let b: Promise<void> | null = null; b !== background;) { b = background; await b; }
     },
   };
 }

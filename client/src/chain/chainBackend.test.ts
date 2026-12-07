@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Hex } from 'viem';
 import type { GameEvent } from '../game/types';
-import { createChainBackend, type ChainEvent, type ChainPort, type FhePort, type RawGame } from './chainBackend';
+import { createChainBackend, toView, type ChainEvent, type ChainPort, type FhePort, type RawGame } from './chainBackend';
+import { createTxQueue } from './txQueue';
 
 const PLAYER = '0x00000000000000000000000000000000000000aa' as Hex;
 /** bytes32 handle whose byte 30 is the FHE type (0 = ebool, 5 = euint64). */
@@ -179,5 +180,68 @@ describe('ChainBackend', () => {
     await b.resume();
     await expect(b.fire([], true)).rejects.toThrow();
     expect(events.at(-1)).toMatchObject({ type: 'error', code: 'insufficientFunds' });
+  });
+});
+
+describe('ChainBackend pipelining (L-SPEED)', () => {
+  /** Player fired at themself; the reveal will be plain, so the rules predict another player turn. */
+  function selfShot(f: ReturnType<typeof fake>) {
+    f.onWait['0xfire'] = () => { f.pending({ pendingKind: 2, pendingActor: 0, pendingAtSanta: false }, [H(0)], [false]); return []; };
+    let release!: (after: Partial<RawGame>) => void;
+    f.onWait['0xresolve'] = () => new Promise((r) => { release = (after) => { Object.assign(f.raw, after); r([]); }; });
+    return (after: Partial<RawGame>) => release(after);
+  }
+
+  it('input unlocks at decrypt when next turn is predicted for the player', async () => {
+    const f = fake();
+    const { b, events } = backend(f);
+    await b.resume();
+    const release = selfShot(f);
+    await b.fire([], false); // resolves although the resolve receipt has not arrived
+    expect(f.sent.map(([fn]) => fn)).toEqual(['fire', 'resolve']);
+    expect(events.at(-1)).toMatchObject({ type: 'state', view: { phase: 'AWAIT_PLAYER', turn: 'player', remaining: 2, remainingRocks: 1, nonce: 6 } });
+    release({ phase: 1, remaining: 2, nonce: 6n });
+    await b.settled();
+    expect(events.some((e) => e.type === 'error')).toBe(false);
+    expect(events.at(-1)).toMatchObject({ type: 'state', view: { phase: 'AWAIT_PLAYER', remaining: 2, nonce: 6 } });
+  });
+
+  it('next action is queued behind resolve with nonce+1', async () => {
+    const f = fake();
+    const q = createTxQueue({ getTransactionCount: async () => 7, waitForTransactionReceipt: () => new Promise(() => {}) });
+    const log: [string, number, bigint | undefined][] = [];
+    f.chain.send = (fn) => q.enqueue(async (nonce, gas) => { log.push([fn, nonce, gas]); return `0x${fn}` as Hex; }, 1_000_000n);
+    const { b } = backend(f);
+    await b.resume();
+    selfShot(f);
+    await b.fire([], false);
+    void b.fire([], true).catch(() => {});
+    for (let i = 0; i < 10; i++) await tick();
+    expect(log.slice(0, 3)).toEqual([['fire', 7, undefined], ['resolve', 8, 1_000_000n], ['fire', 9, 1_000_000n]]);
+  });
+
+  it('a queued action that reverts refreshes state and reports the error', async () => {
+    const f = fake();
+    const { b, events } = backend(f);
+    await b.resume();
+    f.chain.wait = async (hash) => { if (hash === '0xfire') { f.raw.nonce = 9n; return { status: 'reverted', events: [] }; } return { status: 'success', events: [] }; };
+    await expect(b.fire([], true)).rejects.toThrow('reverted');
+    expect(events.at(-2)).toMatchObject({ type: 'state', view: { nonce: 9 } });
+    expect(events.at(-1)).toMatchObject({ type: 'error', code: 'tx' });
+  });
+
+  it('prediction mismatch refreshes without corrupting state', async () => {
+    const f = fake();
+    const { b, events } = backend(f);
+    await b.resume();
+    const release = selfShot(f);
+    await b.fire([], false);
+    // The chain disagrees: Santa has a shot pending (say the rules port missed something).
+    f.onWait['0xresolve'] = () => { Object.assign(f.raw, { phase: 1, turn: 0, remaining: 1, nonce: 7n }); return []; };
+    f.pending({ turn: 1, pendingKind: 2, pendingActor: 1, santaMode: 1, pendingAtSanta: false, remaining: 2, nonce: 6n }, [H(0, 2)], [false]);
+    release({});
+    await b.settled();
+    expect(events.filter((e) => e.type === 'reveal').at(-1)).toMatchObject({ shooter: 'santa', target: 'player', isRock: false });
+    expect(events.at(-1)).toEqual({ type: 'state', view: toView(f.raw) });
   });
 });
