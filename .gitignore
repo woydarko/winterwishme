@@ -15,3 +15,4 @@ contracts/deployments/hardhat/
 .DS_Store
 art/renders/
 **/__pycache__/
+**/.vitest/
