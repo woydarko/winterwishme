@@ -193,23 +193,25 @@ export const ScreenFxVignetteShader = {
       col.g = texture2D(tDiffuse, uv).g;
       col.b = texture2D(tDiffuse, uv + centered * split).b;
 
-      // Rudolph Goggles dual-lens red tint + frosted fog + wipe-clear reveal
+      // Rudolph Goggles: two wide lenses (frame only at the screen edges) that drop in from the top as
+      // uGoggles ramps up, mild red tint, light fog creeping from the lens rims, cleared by the wipe.
       if (uGoggles > 0.001) {
-        float leftDist = length((uv - vec2(0.32, 0.5)) * vec2(1.15, 1.0));
-        float rightDist = length((uv - vec2(0.68, 0.5)) * vec2(1.15, 1.0));
-        float lensDist = min(leftDist, rightDist);
-        float insideLens = 1.0 - smoothstep(0.24, 0.28, lensDist);
-        float rim = smoothstep(0.23, 0.255, lensDist) * (1.0 - smoothstep(0.275, 0.30, lensDist));
-
-        // Red-nose tint inside lenses, dark frame outside
-        vec3 tinted = mix(col, col * vec3(1.22, 0.76, 0.78) + vec3(0.06, 0.0, 0.0), 0.58 * insideLens);
-        float fogPattern = noise(uv * 9.0 + vec2(uTime * 0.15, 0.0));
-        float wipeMask = smoothstep(uGogglesWipe - 0.25, uGogglesWipe + 0.05, uv.x);
-        float fogAmt = insideLens * (0.35 + 0.45 * fogPattern) * (1.0 - 0.75 * (1.0 - wipeMask));
-        tinted = mix(tinted, vec3(0.86, 0.89, 0.96), fogAmt);
-        tinted = mix(tinted * 0.28, tinted, insideLens);
-        tinted += vec3(0.85, 0.15, 0.15) * rim * 0.65;
-        col = mix(col, tinted, uGoggles);
+        float drop = (1.0 - smoothstep(0.0, 0.6, uGoggles)) * 0.8;
+        vec2 asp = vec2(1.6, 1.0);
+        float lensDist = min(
+          length((uv - vec2(0.29, 0.52 + drop)) * asp),
+          length((uv - vec2(0.71, 0.52 + drop)) * asp)
+        );
+        float insideLens = 1.0 - smoothstep(0.40, 0.425, lensDist);
+        float rim = smoothstep(0.385, 0.405, lensDist) * (1.0 - smoothstep(0.425, 0.445, lensDist));
+        vec3 lensCol = col * vec3(1.10, 0.86, 0.86) + vec3(0.035, 0.0, 0.0);
+        float fogN = noise(uv * 8.0 + vec2(uTime * 0.12, 0.0));
+        float cleared = 1.0 - smoothstep(uGogglesWipe - 0.2, uGogglesWipe + 0.05, uv.x);
+        float fogAmt = insideLens * smoothstep(0.16, 0.40, lensDist) * (0.22 + 0.33 * fogN) * (1.0 - 0.8 * cleared);
+        lensCol = mix(lensCol, vec3(0.88, 0.90, 0.96), fogAmt);
+        vec3 goggled = mix(col * vec3(0.45, 0.24, 0.24), lensCol, insideLens);
+        goggled = mix(goggled, vec3(0.80, 0.20, 0.17), rim * 0.85);
+        col = mix(col, goggled, clamp(uGoggles, 0.0, 1.0));
       }
 
       // Snow splat on camera lens (D02_playerHitPlain)
