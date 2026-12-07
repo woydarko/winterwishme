@@ -684,10 +684,10 @@ export function buildProps(
   addCc0Prop('presentRound', 0.44, [-2.55, 0, -4.05], [0, 0.8, 0]);
 
   // CC0 Crooked Sleigh + Reindeer + Snow Pile + Snowman + Lantern + Candy Cane
-  addCc0Prop('sledLong', 0.88, [3.0, 0.05, -5.3], [0.16, -0.58, -0.22], true);
+  addCc0Prop('sledLong', 0.88, [3.0, 0.05, -5.3], [0.16, -0.58, -0.22], false);
   addCc0Prop('snowPile', 0.65, [3.1, 0, -5.4], [0, 0.2, 0]);
-  addCc0Prop('reindeer', 1.35, [1.95, 0, -5.7], [0, -0.42, 0], true);
-  addCc0Prop('snowman', 1.45, [-3.8, 0, -4.6], [0, 0.52, 0], true);
+  addCc0Prop('reindeer', 1.35, [1.95, 0, -5.7], [0, -0.42, 0], false);
+  addCc0Prop('snowman', 1.45, [-3.8, 0, -4.6], [0, 0.52, 0], false);
   addCc0Prop('lantern', 0.72, [-1.45, 0, -3.55], [0, 0.2, 0]);
   addCc0Prop('candyCane', 1.2, [1.45, 0, -4.0], [0.06, -0.25, -0.14]);
 
@@ -705,7 +705,6 @@ export function buildProps(
     ]),
   );
   const signPostMesh = new THREE.Mesh(signPostGeo, mats.vertexToon);
-  signPostMesh.castShadow = true;
   signGroup.add(signPostMesh);
 
   const signFaceGeo = trackGeo(new THREE.PlaneGeometry(0.86, 0.41));

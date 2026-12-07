@@ -20,6 +20,7 @@ from common import (
     metaball_mesh,
     parse_out_arg,
     reset_scene,
+    unify_vertex_colored_mesh,
 )
 
 
@@ -107,7 +108,7 @@ def build_single_mitten(side: str, mirror_x: float, mat_red, mat_cream, mat_navy
     apply_transforms(sleeve)
     bake_vertical_gradient(sleeve, (0.08, 0.16, 0.30, 1.0), PALETTE["navy"])
 
-    joined = join_objects(f"MittenMesh_{side}", [palm, cuff, sleeve])
+    joined = unify_vertex_colored_mesh(f"MittenMesh_{side}", [palm, cuff, sleeve], mat_name=f"MittenKnitVertex_{side}", roughness=0.80)
     joined.parent = root
     make_empty(f"HeldItemAnchor_{side}", loc=(-0.02 * mirror_x, 0.08, 0.045), parent=root)
     return root

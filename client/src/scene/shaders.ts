@@ -262,6 +262,7 @@ export function injectToonRimAndSparkle(
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uRimColor = { value: rimCol };
     shader.uniforms.uRimStrength = { value: rimStrength };
+    shader.uniforms.uHoverGlow = { value: 0 };
     shader.uniforms.uSparkle = { value: sparkle };
     shader.uniforms.uTime = { value: 0 };
     mat.userData.rimShader = shader;
@@ -285,6 +286,7 @@ export function injectToonRimAndSparkle(
         `#include <common>
          uniform vec3 uRimColor;
          uniform float uRimStrength;
+         uniform float uHoverGlow;
          uniform float uSparkle;
          uniform float uTime;
          varying vec3 vCustomWorldPos;
@@ -297,8 +299,13 @@ export function injectToonRimAndSparkle(
       .replace(
         '#include <dithering_fragment>',
         `vec3 viewDirCustom = normalize(vViewPosition);
-         float rimFactor = pow(1.0 - max(0.0, dot(viewDirCustom, normalize(normal))), 3.0);
+         float ndotv = max(0.0, dot(viewDirCustom, normalize(normal)));
+         float rimFactor = pow(1.0 - ndotv, 3.0);
          gl_FragColor.rgb += uRimColor * rimFactor * uRimStrength;
+         if (uHoverGlow > 0.01) {
+           float hoverRim = pow(1.0 - ndotv, 2.0);
+           gl_FragColor.rgb += vec3(1.0, 0.85, 0.42) * hoverRim * uHoverGlow * 0.95;
+         }
          if (uSparkle > 0.01) {
            vec3 cell = floor(vCustomWorldPos * 22.0);
            float rnd = snowHash(cell);

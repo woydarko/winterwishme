@@ -54,6 +54,7 @@ export class SceneInteraction {
 
   private lastHoverCheckMs = 0;
   private lastHoveredItem: { side: Side; slot: number } | null = null;
+  private lastHoverGlowObj: THREE.Object3D | null = null;
   private lastTargetClickMs = 0;
   private downX = 0;
   private downY = 0;
@@ -135,7 +136,7 @@ export class SceneInteraction {
       this.targetPitch = 0;
       this.props.setItemHighlight(null, -1);
       this.clearItemHover();
-      this.outlineTargetCb?.(null);
+      this.setHoverGlow(null);
       this.canvas.style.cursor = 'default';
     };
 
@@ -159,6 +160,32 @@ export class SceneInteraction {
 
   setOutlineTargetCallback(cb: (target: THREE.Object3D | null) => void): void {
     this.outlineTargetCb = cb;
+  }
+
+  private applyGlowToObj(obj: THREE.Object3D, glow: number): void {
+    obj.traverse((child) => {
+      const m = child as THREE.Mesh;
+      if (!m.isMesh) return;
+      const matList = Array.isArray(m.material) ? m.material : [m.material];
+      for (const mat of matList) {
+        const shader = mat?.userData?.rimShader as { uniforms?: { uHoverGlow?: { value: number } } } | undefined;
+        if (shader?.uniforms?.uHoverGlow) {
+          shader.uniforms.uHoverGlow.value = glow;
+        }
+      }
+    });
+  }
+
+  private setHoverGlow(nextTarget: THREE.Object3D | null): void {
+    if (this.lastHoverGlowObj === nextTarget) return;
+    if (this.lastHoverGlowObj) {
+      this.applyGlowToObj(this.lastHoverGlowObj, 0);
+    }
+    this.lastHoverGlowObj = nextTarget;
+    if (nextTarget) {
+      this.applyGlowToObj(nextTarget, 1);
+    }
+    this.outlineTargetCb?.(nextTarget);
   }
 
   private clearItemHover(): void {
@@ -230,19 +257,19 @@ export class SceneInteraction {
         this.lastHoveredItem = { side: hit.side, slot: hit.slot };
         const screen = { x: e.clientX, y: e.clientY };
         for (const cb of this.itemHoverCbs) cb(hit.side, hit.slot, screen);
-        this.outlineTargetCb?.(this.props.getSlotItemRoot(hit.side, hit.slot));
+        this.setHoverGlow(this.props.getSlotItemRoot(hit.side, hit.slot));
       } else {
         this.props.setItemHighlight(null, -1);
         this.clearItemHover();
-        if (hit.kind === 'santa') this.outlineTargetCb?.(this.santa.root);
-        else if (hit.kind === 'myself') this.outlineTargetCb?.(this.props.myselfGroup);
-        else if (hit.kind === 'cannon') this.outlineTargetCb?.(this.props.cannon.barrelGroup);
+        if (hit.kind === 'santa') this.setHoverGlow(this.santa.root);
+        else if (hit.kind === 'myself') this.setHoverGlow(this.props.myselfGroup);
+        else if (hit.kind === 'cannon') this.setHoverGlow(this.props.cannon.barrelGroup);
       }
     } else {
       this.canvas.style.cursor = 'default';
       this.props.setItemHighlight(null, -1);
       this.clearItemHover();
-      this.outlineTargetCb?.(null);
+      this.setHoverGlow(null);
     }
   }
 
@@ -272,6 +299,7 @@ export class SceneInteraction {
 
   dispose(): void {
     this.clearItemHover();
+    this.setHoverGlow(null);
     this.canvas.removeEventListener('pointermove', this.onPointerMoveBound);
     this.canvas.removeEventListener('pointerdown', this.onPointerDownBound);
     this.canvas.removeEventListener('pointerup', this.onPointerUpBound);

@@ -24,6 +24,7 @@ from common import (
     parse_out_arg,
     reset_scene,
     set_active,
+    unify_vertex_colored_mesh,
 )
 
 
@@ -202,7 +203,7 @@ def build_santa():
                 ((sx, -0.22, -0.28), 0.085, 1.2),
                 ((sx, -0.32, -0.30), 0.080, 1.2),
             ],
-            resolution=0.022,
+            resolution=0.028,
             mat=mat_belt,
         )
         boot_parts.extend([thigh, boot])
@@ -219,7 +220,7 @@ def build_santa():
             ((-0.14, -0.02, 0.68), 0.18, 1.1),
             ((0.14, -0.02, 0.68), 0.18, 1.1),
         ],
-        resolution=0.032,
+        resolution=0.044,
         mat=mat_red,
     )
     add_subsurf(belly, levels=1)
@@ -261,21 +262,21 @@ def build_santa():
     head_base = metaball_mesh(
         "HeadBase",
         [
-            ((0.0, -0.04, 1.05), 0.24, 1.3),
-            ((0.0, -0.09, 1.01), 0.19, 1.1),
+            ((0.0, -0.04, 1.03), 0.25, 1.3),
+            ((0.0, -0.09, 0.99), 0.19, 1.1),
             ((-0.11, -0.19, 1.01), 0.08, 1.0),
             ((0.11, -0.19, 1.01), 0.08, 1.0),
         ],
-        resolution=0.022,
+        resolution=0.030,
         mat=mat_skin,
     )
     add_subsurf(head_base, levels=1)
     bake_vertical_gradient(head_base, (0.86, 0.60, 0.48, 1.0), PALETTE["skin"])
 
     # Rosy cheeks & shiny tipsy red nose
-    cheek_l = metaball_mesh("CheekL", [((-0.135, -0.24, 1.00), 0.050, 1.1)], resolution=0.014, mat=mat_cheek)
-    cheek_r = metaball_mesh("CheekR", [((0.135, -0.24, 1.00), 0.050, 1.1)], resolution=0.014, mat=mat_cheek)
-    nose = metaball_mesh("SantaNose", [((0.0, -0.295, 1.015), 0.056, 1.2)], resolution=0.012, mat=mat_nose)
+    cheek_l = metaball_mesh("CheekL", [((-0.135, -0.24, 1.00), 0.050, 1.1)], resolution=0.020, mat=mat_cheek)
+    cheek_r = metaball_mesh("CheekR", [((0.135, -0.24, 1.00), 0.050, 1.1)], resolution=0.020, mat=mat_cheek)
+    nose = metaball_mesh("SantaNose", [((0.0, -0.295, 1.015), 0.056, 1.2)], resolution=0.018, mat=mat_nose)
     nose.scale = (1.12, 1.0, 0.92)
     apply_transforms(nose)
 
@@ -283,17 +284,17 @@ def build_santa():
     beard = metaball_mesh(
         "Beard",
         [
-            ((0.0, -0.22, 0.90), 0.145, 1.2),
-            ((-0.11, -0.19, 0.93), 0.11, 1.1),
-            ((0.11, -0.19, 0.93), 0.11, 1.1),
-            ((0.0, -0.23, 0.77), 0.125, 1.15),
-            ((-0.07, -0.20, 0.79), 0.085, 1.05),
-            ((0.07, -0.20, 0.79), 0.085, 1.05),
+            ((0.0, -0.21, 0.92), 0.155, 1.25),
+            ((-0.11, -0.18, 0.94), 0.115, 1.1),
+            ((0.11, -0.18, 0.94), 0.115, 1.1),
+            ((0.0, -0.22, 0.79), 0.135, 1.2),
+            ((-0.07, -0.19, 0.81), 0.095, 1.05),
+            ((0.07, -0.19, 0.81), 0.095, 1.05),
         ],
-        resolution=0.020,
+        resolution=0.028,
         mat=mat_fur,
     )
-    add_displace(beard, strength=0.012, noise_scale=0.10)
+    add_displace(beard, strength=0.010, noise_scale=0.10)
 
     stache_l = curve_tube(
         "MustacheL",
@@ -387,7 +388,7 @@ def build_santa():
         bevel_res=3,
         res_u=8,
     )
-    pom = metaball_mesh("HatPom", [((-0.36, 0.025, 1.35), 0.068, 1.2)], resolution=0.016, mat=mat_fur)
+    pom = metaball_mesh("HatPom", [((-0.36, 0.025, 1.35), 0.068, 1.2)], resolution=0.022, mat=mat_fur)
     add_displace(pom, strength=0.012, noise_scale=0.08)
     hat_tip_mesh = join_objects("SantaHatTip", [tip_cone, pom])
     assign_single_bone_weights(hat_tip_mesh, "HatTip")
@@ -413,7 +414,7 @@ def build_santa():
                 ((sx * 1.10, -0.46, 0.50), 0.062, 1.2),
                 ((sx * 0.96, -0.41, 0.53), 0.036, 1.1),
             ],
-            resolution=0.016,
+            resolution=0.022,
             mat=mat_belt,
         )
         arm_joined = join_objects(f"SantaArm_{side}", [arm_tube, cuff, mitten])
@@ -438,7 +439,7 @@ def build_santa():
         bevel_res=3,
         res_u=8,
     )
-    foam = metaball_mesh("MugFoam", [((0.0, 0.0, 0.122), 0.052, 1.2)], resolution=0.014, mat=mat_cream)
+    foam = metaball_mesh("MugFoam", [((0.0, 0.0, 0.122), 0.052, 1.2)], resolution=0.018, mat=mat_cream)
     foam.scale = (1.0, 1.0, 0.45)
     apply_transforms(foam)
     cinn = curve_tube("Cinnamon", [(0.01, 0.0, 0.115), (0.04, -0.01, 0.175)], [0.009, 0.008], mat_cin, bevel_res=2, res_u=4)
@@ -447,11 +448,16 @@ def build_santa():
     apply_transforms(mug)
     assign_single_bone_weights(mug, "Hand_R")
 
-    # Parent all meshes to SantaArmature with Armature modifier
-    for obj in [boots_mesh, torso_mesh, head_mesh, hat_tip_mesh, bpy.data.objects["SantaArm_L"], bpy.data.objects["SantaArm_R"], mug]:
-        obj.parent = arm_obj
-        mod = obj.modifiers.new(name="Armature", type="ARMATURE")
-        mod.object = arm_obj
+    # Unify all skinned Santa meshes into 1 single draw call while keeping all vertex groups!
+    santa_body = unify_vertex_colored_mesh(
+        "SantaBody",
+        [boots_mesh, torso_mesh, head_mesh, hat_tip_mesh, bpy.data.objects["SantaArm_L"], bpy.data.objects["SantaArm_R"], mug],
+        mat_name="SantaToonVertex",
+        roughness=0.68,
+    )
+    santa_body.parent = arm_obj
+    mod = santa_body.modifiers.new(name="Armature", type="ARMATURE")
+    mod.object = arm_obj
 
     # Bone-parented Empty Anchors for runtime attachments (bumps, held items, stars, Zzz)
     head_anchor = make_empty("HeadAnchor")

@@ -363,7 +363,7 @@ export class ItemChoreographyRunner {
           const openK = easeOutCubic(Math.min(1, (midT - 0.35) / 0.25));
           if (boxLid) boxLid.rotation.x = -1.35 * openK;
           if (reindeer) {
-            reindeer.position.y = 0.072 + 0.025 * openK;
+            reindeer.position.y = 0.072 + 0.055 * openK;
             reindeer.rotation.y += dt * 4.5;
           }
 
@@ -550,7 +550,7 @@ export class ItemChoreographyRunner {
           const openK = easeOutCubic(Math.min(1, (midT - 0.35) / 0.25));
           if (boxLid) boxLid.rotation.x = -1.35 * openK;
           if (reindeer) {
-            reindeer.position.y = 0.072 + 0.025 * openK;
+            reindeer.position.y = 0.072 + 0.055 * openK;
             reindeer.rotation.y += dt * 4.5;
           }
           this.props.musicNotesGroup.visible = true;

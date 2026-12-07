@@ -18,6 +18,7 @@ from common import (
     metaball_mesh,
     parse_out_arg,
     reset_scene,
+    unify_vertex_colored_mesh,
 )
 
 
@@ -25,11 +26,11 @@ def make_beveled_box(name, w, d, h, loc, mat, rot=(0.0, 0.0, 0.0), bevel_w=0.009
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
     bmesh.ops.scale(bm, vec=(w, d, h), verts=bm.verts)
-    bmesh.ops.subdivide_edges(bm, edges=bm.edges, cuts=2, use_grid_fill=True)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges, cuts=1, use_grid_fill=True)
     obj = create_bmesh_object(name, bm, mat=mat)
     obj.location = loc
     obj.rotation_euler = rot
-    add_bevel(obj, width=bevel_w, segments=2)
+    add_bevel(obj, width=bevel_w, segments=1)
     return obj
 
 
@@ -122,8 +123,7 @@ def build_table():
         for by in (-1.55, 1.55):
             snow_balls.append(((bx, by, 0.452), 0.10, 1.2))
             snow_balls.append(((bx * 0.85, by + (0.06 if by > 0 else -0.06), 0.448), 0.08, 1.1))
-    snow_obj = metaball_mesh("TableSnowDrifts", snow_balls, resolution=0.045, mat=mat_snow)
-    add_subsurf(snow_obj, levels=1)
+    snow_obj = metaball_mesh("TableSnowDrifts", snow_balls, resolution=0.055, mat=mat_snow)
 
     wood_joined = join_objects("TablePlanks", wood_parts, mat=mat_wood)
     bake_vertical_gradient(wood_joined, (0.28, 0.16, 0.09, 1.0), (0.50, 0.31, 0.18, 1.0))
@@ -131,8 +131,10 @@ def build_table():
     frame_joined = join_objects("TableFrame", frame_parts, mat=mat_dark_wood)
     bake_vertical_gradient(frame_joined, (0.14, 0.08, 0.04, 1.0), (0.30, 0.18, 0.10, 1.0))
 
-    join_objects("TrayFelts", felt_parts, mat=mat_felt)
-    join_objects("TableBolts", iron_parts, mat=mat_iron)
+    felts_joined = join_objects("TrayFelts", felt_parts, mat=mat_felt)
+    bolts_joined = join_objects("TableBolts", iron_parts, mat=mat_iron)
+
+    unify_vertex_colored_mesh("TableMesh", [wood_joined, frame_joined, felts_joined, bolts_joined, snow_obj], mat_name="TableToonVertex", roughness=0.78)
 
     out_path = parse_out_arg("client/public/assets/models/table.glb")
     export_glb(out_path, animated=False)

@@ -407,9 +407,9 @@ export class SceneAnimator {
       this.santa.setHeldItem(0);
     }
 
-    this.hands.leftHand.position.set(-0.34, -0.26, -0.44);
+    this.hands.leftHand.position.set(-0.34, -0.21, -0.48);
     this.hands.leftHand.rotation.set(0.18, 0.24, 0.08);
-    this.hands.rightHand.position.set(0.34, -0.26, -0.44);
+    this.hands.rightHand.position.set(0.34, -0.21, -0.48);
     this.hands.rightHand.rotation.set(0.18, -0.24, -0.08);
     if (!this.hasClip('C_playerUseItem') && this.getLoopWeight('C07_gogglesFog') < 0.01 && this.getLoopWeight('C08_hairDryer') < 0.01) {
       this.hands.setHeldItem(0);

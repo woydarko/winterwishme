@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
@@ -35,7 +34,6 @@ export const createScene: CreateScene = (): SceneAPI => {
   let scene: THREE.Scene | null = null;
   let camera: THREE.PerspectiveCamera | null = null;
   let composer: EffectComposer | null = null;
-  let outlinePass: OutlinePass | null = null;
   let bloomPass: UnrealBloomPass | null = null;
   let fxPass: ShaderPass | null = null;
   let mats: MaterialLibrary | null = null;
@@ -122,16 +120,6 @@ export const createScene: CreateScene = (): SceneAPI => {
       composer = new EffectComposer(renderer);
       composer.addPass(new RenderPass(scene, camera));
 
-      outlinePass = new OutlinePass(new THREE.Vector2(width, height), scene, camera);
-      outlinePass.edgeStrength = 2.4;
-      outlinePass.edgeGlow = 0.0;
-      outlinePass.edgeThickness = 1.0;
-      outlinePass.pulsePeriod = 0;
-      outlinePass.visibleEdgeColor.set(0xffe08a);
-      outlinePass.hiddenEdgeColor.set(0x2a1f16);
-      outlinePass.enabled = false;
-      composer.addPass(outlinePass);
-
       bloomPass = new UnrealBloomPass(
         new THREE.Vector2(Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2))),
         0.42,
@@ -153,16 +141,6 @@ export const createScene: CreateScene = (): SceneAPI => {
         santa,
         () => animator?.getAimTarget() ?? 'santa',
       );
-      interaction.setOutlineTargetCallback((target) => {
-        if (!outlinePass) return;
-        if (target) {
-          outlinePass.selectedObjects = [target];
-          outlinePass.enabled = true;
-        } else {
-          outlinePass.selectedObjects = [];
-          outlinePass.enabled = false;
-        }
-      });
       scene.add(interaction.group);
       for (const cb of pendingItemCbs) interaction.onItemClick(cb);
       for (const cb of pendingTargetCbs) interaction.onTargetClick(cb);
@@ -186,7 +164,6 @@ export const createScene: CreateScene = (): SceneAPI => {
         renderer.setSize(w, h, false);
         composer.setPixelRatio(pr);
         composer.setSize(w, h);
-        outlinePass?.setSize(w, h);
         bloomPass.resolution.set(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2)));
         camera.aspect = w / h;
         camera.fov = computeBaseFov(camera.aspect);
@@ -312,7 +289,6 @@ export const createScene: CreateScene = (): SceneAPI => {
       hands?.dispose();
       mats?.dispose();
       loader?.dispose();
-      outlinePass?.dispose();
       bloomPass?.dispose();
       composer?.dispose();
       renderer?.dispose();
@@ -325,7 +301,6 @@ export const createScene: CreateScene = (): SceneAPI => {
       hands = null;
       mats = null;
       loader = null;
-      outlinePass = null;
       bloomPass = null;
       fxPass = null;
       composer = null;

@@ -103,7 +103,7 @@ export function buildEnvironment(mats: MaterialLibrary, catalog?: LoadedAssetCat
       });
       materials.push(m);
       const inst = new THREE.InstancedMesh(sm.geometry, m, pineCount);
-      inst.castShadow = true;
+      inst.castShadow = false;
       inst.receiveShadow = true;
       group.add(inst);
       return inst;
@@ -140,7 +140,7 @@ export function buildEnvironment(mats: MaterialLibrary, catalog?: LoadedAssetCat
     trunkGeo.translate(0, 0.75, 0);
     const trunkMat = mats.getToon(0x4d301e);
     const trunksInst = new THREE.InstancedMesh(trunkGeo, trunkMat, pineCount);
-    trunksInst.castShadow = true;
+    trunksInst.castShadow = false;
     trunksInst.receiveShadow = true;
     geometries.push(trunkGeo);
 
@@ -156,7 +156,7 @@ export function buildEnvironment(mats: MaterialLibrary, catalog?: LoadedAssetCat
     const foliageGeo = new THREE.LatheGeometry(boughPts, 10);
     const foliageMat = mats.createUniqueToon({ color: 0xffffff });
     const foliageInst = new THREE.InstancedMesh(foliageGeo, foliageMat, pineCount);
-    foliageInst.castShadow = true;
+    foliageInst.castShadow = false;
     foliageInst.receiveShadow = true;
     geometries.push(foliageGeo);
 

@@ -153,6 +153,30 @@ def add_displace(obj, strength: float = 0.015, noise_scale: float = 0.25, apply_
     return obj
 
 
+def fill_vertex_color(obj, rgba):
+    if obj.type != "MESH":
+        return
+    mesh = obj.data
+    if "Col" not in mesh.color_attributes:
+        mesh.color_attributes.new(name="Col", type="FLOAT_COLOR", domain="CORNER")
+    col_attr = mesh.color_attributes["Col"]
+    r, g, b = float(rgba[0]), float(rgba[1]), float(rgba[2])
+    a = float(rgba[3]) if len(rgba) > 3 else 1.0
+    for d in col_attr.data:
+        d.color = (r, g, b, a)
+
+
+def _get_object_base_rgba(obj):
+    if obj.type == "MESH" and obj.data.materials:
+        mat = obj.data.materials[0]
+        if mat and mat.use_nodes:
+            for node in mat.node_tree.nodes:
+                if node.type == "BSDF_PRINCIPLED":
+                    c = node.inputs["Base Color"].default_value
+                    return (c[0], c[1], c[2], c[3])
+    return (1.0, 1.0, 1.0, 1.0)
+
+
 def bake_vertical_gradient(obj, bottom_rgba, top_rgba, power: float = 1.0):
     mesh = obj.data
     if "Col" not in mesh.color_attributes:
@@ -280,6 +304,11 @@ def metaball_mesh(name: str, balls, resolution: float = 0.04, mat=None):
 def join_objects(name: str, objs, mat=None):
     if not objs:
         return None
+    has_col = any(o.type == "MESH" and "Col" in o.data.color_attributes for o in objs)
+    if has_col:
+        for o in objs:
+            if o.type == "MESH" and "Col" not in o.data.color_attributes:
+                fill_vertex_color(o, _get_object_base_rgba(o))
     bpy.ops.object.select_all(action="DESELECT")
     for o in objs:
         o.select_set(True)
@@ -292,6 +321,20 @@ def join_objects(name: str, objs, mat=None):
         joined.data.materials.append(mat)
     shade_smooth(joined)
     return joined
+
+
+def unify_vertex_colored_mesh(name: str, objs, mat_name: str = "ToonVertex", roughness: float = 0.68, metallic: float = 0.0):
+    if not objs:
+        return None
+    shared_mat = make_material(mat_name, (1.0, 1.0, 1.0, 1.0), roughness=roughness, metallic=metallic, use_vertex_color=True)
+    for o in objs:
+        if o.type != "MESH":
+            continue
+        if "Col" not in o.data.color_attributes:
+            fill_vertex_color(o, _get_object_base_rgba(o))
+        o.data.materials.clear()
+        o.data.materials.append(shared_mat)
+    return join_objects(name, objs, mat=shared_mat)
 
 
 def make_empty(name: str, loc=(0.0, 0.0, 0.0), parent=None):

@@ -20,6 +20,7 @@ from common import (
     make_material,
     parse_out_arg,
     reset_scene,
+    unify_vertex_colored_mesh,
 )
 
 
@@ -80,7 +81,6 @@ def build_cannon():
         segments=32,
     )
     platter_joined = join_objects("PlatterMesh", [platter, gold_ring])
-    platter_joined.parent = turret
 
     # Wooden cannon carriage cheeks + trunnion caps
     carriage_parts = [
@@ -90,7 +90,6 @@ def build_cannon():
     ]
     carriage = join_objects("CarriageMesh", carriage_parts, mat=mat_wood)
     bake_vertical_gradient(carriage, (0.24, 0.13, 0.07, 1.0), (0.44, 0.26, 0.14, 1.0))
-    carriage.parent = turret
 
     # Brass trunnions
     trunnion_bm = bmesh.new()
@@ -99,7 +98,9 @@ def build_cannon():
     trunnion = create_bmesh_object("TrunnionBar", trunnion_bm, mat=mat_gold)
     trunnion.location = (0.0, 0.0, 0.148)
     add_bevel(trunnion, width=0.004, segments=2)
-    trunnion.parent = turret
+
+    turret_mesh = unify_vertex_colored_mesh("TurretMesh", [platter_joined, carriage, trunnion], mat_name="TurretVertex", roughness=0.45)
+    turret_mesh.parent = turret
 
     # 3. Barrel Group (pivots at trunnion z = 0.148; points along -Y_blender = +Z_three!)
     barrel = make_empty("Barrel", loc=(0.0, 0.0, 0.148), parent=turret)
@@ -229,7 +230,7 @@ def build_cannon():
         res_u=10,
     )
 
-    barrel_mesh = join_objects("BarrelMesh", [tube_obj, casc, hopper, bore, ribbon_joined, fuse])
+    barrel_mesh = unify_vertex_colored_mesh("BarrelMesh", [tube_obj, casc, hopper, bore, ribbon_joined, fuse], mat_name="BarrelBrassVertex", roughness=0.30, metallic=0.35)
     barrel_mesh.parent = barrel
 
     # Named Empty Anchors on Barrel

@@ -622,9 +622,9 @@ export function buildPlayerHands(mats: MaterialLibrary, catalog?: LoadedAssetCat
     const mR = mScene.getObjectByName('Mitten_R') as THREE.Group | undefined;
     leftHand = mL ?? new THREE.Group();
     rightHand = mR ?? new THREE.Group();
-    leftHand.position.set(-0.34, -0.26, -0.44);
+    leftHand.position.set(-0.34, -0.21, -0.48);
     leftHand.rotation.set(0.18, 0.24, 0.08);
-    rightHand.position.set(0.34, -0.26, -0.44);
+    rightHand.position.set(0.34, -0.21, -0.48);
     rightHand.rotation.set(0.18, -0.24, -0.08);
     root.add(leftHand, rightHand);
 
@@ -644,12 +644,12 @@ export function buildPlayerHands(mats: MaterialLibrary, catalog?: LoadedAssetCat
       return g;
     }
     leftHand = makeFallbackMitten(-1);
-    leftHand.position.set(-0.34, -0.26, -0.44);
+    leftHand.position.set(-0.34, -0.21, -0.48);
     leftHand.rotation.set(0.18, 0.24, 0.08);
     root.add(leftHand);
 
     rightHand = makeFallbackMitten(1);
-    rightHand.position.set(0.34, -0.26, -0.44);
+    rightHand.position.set(0.34, -0.21, -0.48);
     rightHand.rotation.set(0.18, -0.24, -0.08);
     root.add(rightHand);
 

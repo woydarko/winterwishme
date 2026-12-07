@@ -22,6 +22,7 @@ from common import (
     metaball_mesh,
     parse_out_arg,
     reset_scene,
+    unify_vertex_colored_mesh,
 )
 
 
@@ -67,7 +68,7 @@ def build_goggles(out_dir):
         add_subsurf(cup, levels=1)
         parts.append(cup)
 
-    join_objects("GogglesBody", parts)
+    unify_vertex_colored_mesh("GogglesBody", parts, mat_name="GogglesVertex", roughness=0.45)
 
     # Glowing dome red-nose lenses kept as named mesh "Lenses"
     lens_parts = []
@@ -125,11 +126,11 @@ def build_compress(out_dir):
     bow1 = curve_tube("TieBowL", [(0.0, -0.022, 0.080), (-0.028, -0.032, 0.092), (-0.018, -0.024, 0.072)], [0.004, 0.006, 0.004], mat_red, bevel_res=2, res_u=6)
     bow2 = curve_tube("TieBowR", [(0.0, -0.022, 0.080), (0.028, -0.032, 0.092), (0.018, -0.024, 0.072)], [0.004, 0.006, 0.004], mat_red, bevel_res=2, res_u=6)
 
-    # Cross emblem on front
-    c1 = make_bevel_box("SnowCross1", 0.044, 0.012, 0.010, (0.0, -0.062, 0.040), mat_snow, bevel_w=0.002)
-    c2 = make_bevel_box("SnowCross2", 0.010, 0.012, 0.044, (0.0, -0.062, 0.040), mat_snow, bevel_w=0.002)
+    # Cross emblem on front (flush against bag surface)
+    c1 = make_bevel_box("SnowCross1", 0.044, 0.014, 0.010, (0.0, -0.056, 0.040), mat_snow, bevel_w=0.002)
+    c2 = make_bevel_box("SnowCross2", 0.010, 0.014, 0.044, (0.0, -0.056, 0.040), mat_snow, bevel_w=0.002)
 
-    join_objects("SnowCompress", [bag, ruffle, tie, bow1, bow2, c1, c2])
+    unify_vertex_colored_mesh("SnowCompress", [bag, ruffle, tie, bow1, bow2, c1, c2], mat_name="CompressVertex", roughness=0.62)
     export_glb(os.path.join(out_dir, "item_compress.glb"), animated=False)
 
 
@@ -196,7 +197,7 @@ def build_carrot(out_dir):
     leaves_joined = join_objects("CarrotLeaves", leaves, mat=mat_green)
     bake_vertical_gradient(leaves_joined, PALETTE["green"], PALETTE["light_green"])
 
-    join_objects("CarrotMain", [body, leaves_joined])
+    unify_vertex_colored_mesh("CarrotMain", [body, leaves_joined], mat_name="CarrotVertex", roughness=0.55)
 
     # Floating golden star sparkles named "MagicSparkles"
     sparkles = []
@@ -276,7 +277,7 @@ def build_hairdryer(out_dir):
     )
     plug = make_bevel_box("CordPlug", 0.020, 0.026, 0.016, (-0.108, 0.048, 0.010), mat_cord, rot=(0.0, 0.0, 0.4), bevel_w=0.003)
 
-    join_objects("HairDryer", [barrel, rear, handle, cord, plug])
+    unify_vertex_colored_mesh("HairDryer", [barrel, rear, handle, cord, plug], mat_name="DryerVertex", roughness=0.35)
     make_empty("NozzleAnchor", loc=(0.0, -0.118, 0.092))
     export_glb(os.path.join(out_dir, "item_hairdryer.glb"), animated=False)
 
@@ -297,13 +298,13 @@ def build_musicbox(out_dir):
     bmesh.ops.create_cone(stage_bm, cap_ends=True, cap_tris=False, segments=20, radius1=0.036, radius2=0.036, depth=0.008)
     stage = create_bmesh_object("Turntable", stage_bm, mat=mat_brass)
     stage.location = (0.0, 0.0, 0.068)
-    join_objects("MusicBoxBody", [base, trim, stage])
+    unify_vertex_colored_mesh("MusicBoxBody", [base, trim, stage], mat_name="BoxBodyVertex", roughness=0.42)
 
     # Hinged BoxLid pivoted at rear edge (+Y_blender = 0.050, z = 0.068)
     lid_pivot = make_empty("BoxLid", loc=(0.0, 0.050, 0.068))
     lid_geo = make_bevel_box("LidPanel", 0.128, 0.102, 0.016, (0.0, -0.050, 0.008), mat_mahogany, bevel_w=0.005)
     lid_inlay = make_bevel_box("LidInlay", 0.088, 0.064, 0.005, (0.0, -0.050, 0.017), mat_brass, bevel_w=0.002)
-    lid_mesh = join_objects("BoxLidMesh", [lid_geo, lid_inlay])
+    lid_mesh = unify_vertex_colored_mesh("BoxLidMesh", [lid_geo, lid_inlay], mat_name="BoxLidVertex", roughness=0.42)
     lid_mesh.parent = lid_pivot
 
     # Curved brass WindKey pivoted on right side (+X = 0.065, z = 0.034)
@@ -332,7 +333,7 @@ def build_musicbox(out_dir):
     bmesh.ops.create_icosphere(nose_bm, subdivisions=1, radius=0.0045)
     nose = create_bmesh_object("DeerNose", nose_bm, mat=mat_nose)
     nose.location = (0.0, -0.036, 0.043)
-    deer_mesh = join_objects("MusicReindeerMesh", [deer_body, ant_l, ant_r, nose])
+    deer_mesh = unify_vertex_colored_mesh("MusicReindeerMesh", [deer_body, ant_l, ant_r, nose], mat_name="DeerVertex", roughness=0.55)
     deer_mesh.parent = deer_pivot
 
     export_glb(os.path.join(out_dir, "item_musicbox.glb"), animated=False)
@@ -375,7 +376,7 @@ def build_mitten_item(out_dir):
     s1 = make_bevel_box("Flake1", 0.036, 0.008, 0.006, (0.0, -0.020, 0.058), mat_snow, bevel_w=0.001)
     s2 = make_bevel_box("Flake2", 0.008, 0.036, 0.006, (0.0, -0.020, 0.058), mat_snow, bevel_w=0.001)
 
-    join_objects("PackingMitten", [palm, cuff, s1, s2])
+    unify_vertex_colored_mesh("PackingMitten", [palm, cuff, s1, s2], mat_name="PackMittenVertex", roughness=0.72)
     export_glb(os.path.join(out_dir, "item_mitten.glb"), animated=False)
 
 
