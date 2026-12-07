@@ -114,7 +114,7 @@ export class SceneInteraction {
     };
 
     // Explicit Santa torso/chest target hitbox (excludes limbs, hat tip, and bumps)
-    makeHitBox(0.72, 0.84, 0.62, this.santa.basePos.x, this.santa.basePos.y + 0.56, this.santa.basePos.z + 0.06, {
+    makeHitBox(0.92, 0.88, 0.74, this.santa.basePos.x, this.santa.basePos.y + 0.56, this.santa.basePos.z + 0.08, {
       kind: 'santa',
     });
 

@@ -25,7 +25,10 @@ export type SantaActionName =
 export interface SantaRig {
   root: THREE.Group;
   torso: THREE.Object3D;
+  bellyBone: THREE.Object3D;
   head: THREE.Object3D;
+  beardUpperBone: THREE.Object3D;
+  beardLowerBone: THREE.Object3D;
   hatTip: THREE.Object3D;
   eyelids: THREE.Object3D;
   swirlEyes: THREE.Group;
@@ -170,7 +173,10 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
   };
 
   let torso: THREE.Object3D;
+  let bellyBone: THREE.Object3D;
   let head: THREE.Object3D;
+  let beardUpperBone: THREE.Object3D;
+  let beardLowerBone: THREE.Object3D;
   let hatTip: THREE.Object3D;
   let leftArm: THREE.Object3D;
   let rightArm: THREE.Object3D;
@@ -204,7 +210,10 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
     root.add(santaScene);
 
     torso = santaScene.getObjectByName('Chest') ?? santaScene;
+    bellyBone = santaScene.getObjectByName('Belly') ?? torso;
     head = santaScene.getObjectByName('Head') ?? santaScene;
+    beardUpperBone = santaScene.getObjectByName('BeardUpper') ?? head;
+    beardLowerBone = santaScene.getObjectByName('BeardLower') ?? beardUpperBone;
     hatTip = santaScene.getObjectByName('HatTip') ?? head;
     leftArm = santaScene.getObjectByName('UpperArm_L') ?? torso;
     rightArm = santaScene.getObjectByName('UpperArm_R') ?? torso;
@@ -258,18 +267,24 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
     torso = new THREE.Group();
     torso.position.set(0, 0.15, 0);
     root.add(torso);
-    const bellyGeo = trackGeo(mergeColoredParts([spherePart(0.42, 10, 8, 1.05, 0.98, 1.0, 0, 0.34, 0.05, 0xc92531)]));
+    bellyBone = new THREE.Group();
+    torso.add(bellyBone);
+    const bellyGeo = trackGeo(mergeColoredParts([spherePart(0.46, 10, 8, 1.05, 0.98, 1.05, 0, 0.34, 0.05, 0xc92531)]));
     const bellyMesh = new THREE.Mesh(bellyGeo, mats.vertexToon);
     bellyMesh.castShadow = true;
     torso.add(bellyMesh);
 
     head = new THREE.Group();
-    head.position.set(0, 0.90, 0.04);
+    head.position.set(0, 0.88, 0.06);
     torso.add(head);
     const headGeo = trackGeo(mergeColoredParts([spherePart(0.26, 10, 8, 1, 0.96, 1, 0, 0.16, 0, 0xf7c5a6)]));
     head.add(new THREE.Mesh(headGeo, mats.vertexToon));
     headAttach = new THREE.Group();
     head.add(headAttach);
+    beardUpperBone = new THREE.Group();
+    beardLowerBone = new THREE.Group();
+    head.add(beardUpperBone);
+    beardUpperBone.add(beardLowerBone);
 
     hatTip = new THREE.Group();
     head.add(hatTip);
@@ -286,18 +301,19 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
     leftArm.add(heldItemAnchor);
   }
 
-  // Symmetric animated upper eyelids attached to Head bone
+  // Symmetric animated upper eyelids attached to Head bone (closed geometry, FrontSide safe)
   const eyelidsGeo = trackGeo(
     mergeColoredParts(
-      [-0.088, 0.088].map((sx) => {
-        const g = new THREE.SphereGeometry(0.034, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55);
+      [-0.090, 0.090].map((sx) => {
+        const g = new THREE.SphereGeometry(0.032, 8, 6);
+        g.scale(1.05, 0.72, 0.92);
         g.translate(sx, 0, 0);
         return { geo: g, color: 0xe8af8f };
       }),
     ),
   );
   const eyelids = new THREE.Mesh(eyelidsGeo, mats.vertexToon);
-  eyelids.position.set(0, 0.172, 0.224);
+  eyelids.position.set(0, 0.194, 0.224);
   eyelids.rotation.x = 0.25;
   headAttach.add(eyelids);
 
@@ -309,9 +325,9 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
   const swirlEyes = new THREE.Group();
   swirlEyes.visible = false;
   const swirlL = new THREE.Mesh(swirlGeo, swirlMat);
-  swirlL.position.set(-0.088, 0.172, 0.256);
+  swirlL.position.set(-0.090, 0.192, 0.258);
   const swirlR = new THREE.Mesh(swirlGeo, swirlMat);
-  swirlR.position.set(0.088, 0.172, 0.256);
+  swirlR.position.set(0.090, 0.192, 0.258);
   swirlEyes.add(swirlL, swirlR);
   headAttach.add(swirlEyes);
 
@@ -323,7 +339,7 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
   const bumps: BumpSlot[] = [];
   for (let i = 0; i < 4; i++) {
     const bm = new THREE.Mesh(bumpGeo, bumpMat);
-    bm.position.set(0.11 + (i % 2 === 0 ? -0.015 : 0.015), 0.42 + i * 0.11, 0.04);
+    bm.position.set(0.08 + (i % 2 === 0 ? -0.015 : 0.015), 0.48 + i * 0.105, 0.02);
     bm.scale.set(0, 0, 0);
     bm.visible = false;
     headAttach.add(bm);
@@ -336,7 +352,7 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
 
   // Orbiting KO stars above Santa's head
   const koStars = new THREE.Group();
-  koStars.position.set(0, 0.64, 0.04);
+  koStars.position.set(0, 0.70, 0.04);
   koStars.visible = false;
   const starMat = trackMat(
     new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 1.5, 0.35), toneMapped: false }),
@@ -432,7 +448,10 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
   return {
     root,
     torso,
+    bellyBone,
     head,
+    beardUpperBone,
+    beardLowerBone,
     hatTip,
     eyelids,
     swirlEyes,
