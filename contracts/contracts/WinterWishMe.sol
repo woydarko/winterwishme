@@ -54,8 +54,11 @@ contract WinterWishMe is IWinterWishMe, ZamaEthereumConfig {
     // ================================================================ player actions
 
     /// @notice Creates or resets the caller's game and opens the SETUP reveal of the round-1 seed.
+    ///         Resetting a match in play emits GameOver(player, false) first.
     function startGame() external {
         Game storage g = games[msg.sender];
+        // abandoning a match in play is a recorded forfeit; still allowed while pending (relayer-stall escape hatch)
+        if (g.phase == Phase.AWAIT_PLAYER || g.phase == Phase.PENDING_REVEAL) emit GameOver(msg.sender, false);
         uint64 nonce = g.nonce;
         delete games[msg.sender];
         g.nonce = nonce + 1;

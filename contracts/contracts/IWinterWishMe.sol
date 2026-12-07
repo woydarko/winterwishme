@@ -31,7 +31,7 @@ interface IWinterWishMe {
         Actor pendingActor;
         SantaMode santaMode;
         bool pendingAtSanta;   // target of the pending shot when the aim is public
-        uint64 nonce;          // increments on every successful resolve
+        uint64 nonce;          // increments on startGame and on every applied outcome (incl. certain shots resolved inside an action tx); never resets
     }
 
     event GameStarted(address indexed player);

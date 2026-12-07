@@ -26,7 +26,10 @@ describe("WinterWishMe Santa", function () {
   const game = () => c.getGame(alice.address);
   const force = async (isRock: boolean) => (await c.forceNext(alice.address, isRock)).wait();
   function events(receipt: ContractTransactionReceipt | null, name: string) {
-    return receipt!.logs.map((l) => c.interface.parseLog(l)).filter((e) => e?.name === name).map((e) => e!.args);
+    return receipt!.logs
+      .map((l) => c.interface.parseLog(l))
+      .filter((e) => e?.name === name)
+      .map((e) => e!.args);
   }
   /** Sets the table, optionally forces the chambered snowball, runs Santa's action-set. */
   async function santa(n: number, r: number, santaItems: Slots, opts: { sBumps?: number; next?: boolean } = {}) {
@@ -239,6 +242,8 @@ describe("WinterWishMe Santa", function () {
     const hcu = fhevm.computeTransactionHCU(receipt!);
     expect(hcu.globalHCU).to.be.lt(20_000_000);
     expect(hcu.maxHCUDepth).to.be.lt(5_000_000);
-    console.log(`      resolve + Santa PEEK_CARROT gas=${receipt!.gasUsed} HCU=${hcu.globalHCU} depth=${hcu.maxHCUDepth}`);
+    console.log(
+      `      resolve + Santa PEEK_CARROT gas=${receipt!.gasUsed} HCU=${hcu.globalHCU} depth=${hcu.maxHCUDepth}`,
+    );
   });
 });

@@ -102,4 +102,24 @@ describe("WinterWishMe setup", function () {
     await resolvePending(c, alice.address);
     expect((await c.getGame(alice.address)).round).to.eq(1n);
   });
+
+  it("startGame mid-match records a loss", async () => {
+    // AWAIT_PLAYER: abandoning is a forfeit
+    await (await c.connect(alice).startGame()).wait();
+    await resolvePending(c, alice.address);
+    await expect(c.connect(alice).startGame()).to.emit(c, "GameOver").withArgs(alice.address, false);
+
+    // PENDING_REVEAL: still allowed (relayer-stall escape hatch), still a loss, old proof is dead
+    const handles = await c.getPendingHandles(alice.address);
+    const { nonce } = await c.getGame(alice.address);
+    const res = await fhevm.publicDecrypt([...handles]);
+    await expect(c.connect(alice).startGame()).to.emit(c, "GameOver").withArgs(alice.address, false);
+    await expect(
+      c.resolve(alice.address, nonce, res.abiEncodedClearValues, res.decryptionProof),
+    ).to.be.revertedWithCustomError(c, "StaleNonce");
+  });
+
+  it("startGame from IDLE emits no GameOver", async () => {
+    await expect(c.connect(alice).startGame()).to.not.emit(c, "GameOver");
+  });
 });
