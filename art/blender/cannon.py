@@ -145,6 +145,9 @@ def build_cannon():
         (0.0, 0.118),
     ]
     pedestal = lathe_profile("Pedestal", pedestal_rz, mat_ceramic, segments=18)
+    # Bead ring around the stem so the pedestal is not a bare lathe
+    stem_bead = lathe_profile("StemBead", [(0.050, 0.074), (0.066, 0.078), (0.066, 0.090), (0.050, 0.094)], mat_ceramic, segments=18, closed_loop=True)
+    pedestal = join_objects("Pedestal", [pedestal, stem_bead])
 
     # 2. Rotating Turret Group (parented at z_blender = 0.118)
     turret = make_empty("Turret", loc=(0.0, 0.0, 0.118))
@@ -157,7 +160,17 @@ def build_cannon():
         segments=24,
         closed_loop=True,
     )
-    platter_joined = join_objects("PlatterMesh", [platter, gold_ring])
+    # Frosting dollops topped with cherries around the cake-stand rim (between the wheels' reach)
+    frosting = []
+    for k in range(12):
+        ang = (k / 12) * math.tau + math.pi / 12
+        fx, fy = math.cos(ang) * 0.205, math.sin(ang) * 0.205
+        dollop = faceted_ellipsoid(f"Frosting_{k}", 0.022, (1.0, 1.0, 0.85), (fx, fy, 0.040), mat_ceramic, subdivisions=1, noise_amp=0.06, seed=300 + k)
+        fill_vertex_color(dollop, PALETTE["snow"])
+        cherry = faceted_ellipsoid(f"Cherry_{k}", 0.010, (1.0, 1.0, 1.0), (fx, fy, 0.062), mat_ceramic, subdivisions=1)
+        fill_vertex_color(cherry, PALETTE["ruby"])
+        frosting.extend([dollop, cherry])
+    platter_joined = join_objects("PlatterMesh", [platter, gold_ring] + frosting)
 
     # Stepped wooden carriage cheeks + axle transoms + 4 spoked wheels + iron plates
     carriage_parts = [
@@ -331,9 +344,12 @@ def build_cannon():
         subdiv_per_seg=2,
     )
 
+    fuse_char = faceted_ellipsoid("FuseChar", 0.013, (1.0, 1.0, 1.2), (0.02, 0.33, 0.228), mat_rope, subdivisions=1)
+    fill_vertex_color(fuse_char, PALETTE["charcoal"])
+
     barrel_mesh = unify_vertex_colored_mesh(
         "BarrelMesh",
-        [tube_obj, casc, hopper, bore, ribbon_joined, fuse] + band_parts,
+        [tube_obj, casc, hopper, bore, ribbon_joined, fuse, fuse_char] + band_parts,
         mat_name="BarrelBrassVertex",
         roughness=0.30,
         metallic=0.35,

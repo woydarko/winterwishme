@@ -42,23 +42,41 @@ def belly_front_y(z: float) -> float:
     return -0.22 - 0.15 * bulge - 0.27 * belly_peak
 
 
+TORSO_RINGS = [
+    # (z, rx, ry_front, ry_back, y_offset)
+    (0.16, 0.44, 0.39, 0.34, -0.04),
+    (0.20, 0.47, 0.45, 0.35, -0.06),
+    (0.25, 0.49, 0.51, 0.36, -0.07),
+    (0.31, 0.50, 0.55, 0.36, -0.08),
+    (0.38, 0.49, 0.56, 0.35, -0.08),
+    (0.45, 0.46, 0.52, 0.33, -0.07),
+    (0.52, 0.41, 0.44, 0.30, -0.05),
+    (0.59, 0.36, 0.36, 0.27, -0.04),
+    (0.66, 0.32, 0.30, 0.24, -0.03),
+    (0.73, 0.28, 0.24, 0.21, -0.02),
+    (0.79, 0.23, 0.20, 0.18, -0.02),
+    (0.83, 0.18, 0.16, 0.16, -0.03),
+]
+
+
+def torso_front_y(x: float, z: float) -> float:
+    """Front surface Y of the torso mesh at (x, z), interpolated from TORSO_RINGS (ignores the 1.5% rib)."""
+    if z >= TORSO_RINGS[-1][0]:
+        return -0.20
+    z = max(z, TORSO_RINGS[0][0])
+    for a, b in zip(TORSO_RINGS, TORSO_RINGS[1:]):
+        if a[0] <= z <= b[0]:
+            t = (z - a[0]) / (b[0] - a[0])
+            rx, ryf, yo = (a[i] + (b[i] - a[i]) * t for i in (1, 2, 4))
+            u = min(0.98, abs(x) / rx)
+            return yo - ryf * math.sqrt(1.0 - u * u)
+    return -0.20
+
+
 def build_fat_torso_mesh(mat_red):
     """Builds a sculpted faceted pear-bellied Santa coat torso (belly width ~ 1.65x shoulder width)."""
     # (z, rx, ry_front, ry_back, y_offset)
-    rings_spec = [
-        (0.16, 0.44, 0.39, 0.34, -0.04),
-        (0.20, 0.47, 0.45, 0.35, -0.06),
-        (0.25, 0.49, 0.51, 0.36, -0.07),
-        (0.31, 0.50, 0.55, 0.36, -0.08),
-        (0.38, 0.49, 0.56, 0.35, -0.08),  # belly crest ~ 0.98m wide!
-        (0.45, 0.46, 0.52, 0.33, -0.07),
-        (0.52, 0.41, 0.44, 0.30, -0.05),
-        (0.59, 0.36, 0.36, 0.27, -0.04),
-        (0.66, 0.32, 0.30, 0.24, -0.03),
-        (0.73, 0.28, 0.24, 0.21, -0.02),
-        (0.79, 0.23, 0.20, 0.18, -0.02),
-        (0.83, 0.18, 0.16, 0.16, -0.03),
-    ]
+    rings_spec = TORSO_RINGS
     segs = 28
     bm = bmesh.new()
     bot_pole = bm.verts.new((0.0, -0.04, 0.155))
@@ -144,6 +162,31 @@ def assign_single_bone_weights(obj, bone_name: str):
         vg.add(all_verts, 1.0, "REPLACE")
 
 
+def assign_hat_weights(obj, path, radii, tip_from: float = 0.42, tip_to: float = 0.62):
+    """Blends hat verts Head -> HatTip by arc length of the nearest path point (distance measured in local tube radii)."""
+    pts = [Vector(p) for p in path]
+    cum = [0.0]
+    for a, b in zip(pts, pts[1:]):
+        cum.append(cum[-1] + (b - a).length)
+    vg_h = obj.vertex_groups.get("Head") or obj.vertex_groups.new(name="Head")
+    vg_t = obj.vertex_groups.get("HatTip") or obj.vertex_groups.new(name="HatTip")
+    for v in obj.data.vertices:
+        best, best_s = 1e9, 0.0
+        for i in range(len(pts) - 1):
+            seg = pts[i + 1] - pts[i]
+            u = max(0.0, min(1.0, (v.co - pts[i]).dot(seg) / seg.length_squared))
+            # radius-normalised so the fat base is not claimed by the nearby thin drooping tip
+            d = (v.co - (pts[i] + seg * u)).length / (radii[i] + (radii[i + 1] - radii[i]) * u)
+            if d < best:
+                best, best_s = d, (cum[i] + u * seg.length) / cum[-1]
+        t = max(0.0, min(1.0, (best_s - tip_from) / (tip_to - tip_from)))
+        t = t * t * (3.0 - 2.0 * t)
+        if t < 0.999:
+            vg_h.add([v.index], 1.0 - t, "REPLACE")
+        if t > 0.001:
+            vg_t.add([v.index], t, "REPLACE")
+
+
 def assign_torso_weights(obj):
     """Weights torso cleanly across Root, Spine, Chest, Neck, and Belly jiggle bone."""
     names = ("Root", "Spine", "Chest", "Neck", "Belly")
@@ -177,25 +220,33 @@ def assign_torso_weights(obj):
 
 
 def assign_beard_weights(obj):
-    """Weights beard tufts across Head, BeardUpper, and BeardLower jiggle bones."""
-    vgs = {n: (obj.vertex_groups.get(n) or obj.vertex_groups.new(name=n)) for n in ("Head", "BeardUpper", "BeardLower")}
+    """Weights beard across Head, BeardUpper and BeardLower jiggle bones; the lower beard is partly
+    anchored to Chest so it stays draped on the belly when the head tips back (no rigid plank)."""
+    names = ("Head", "BeardUpper", "BeardLower", "Chest")
+    vgs = {n: (obj.vertex_groups.get(n) or obj.vertex_groups.new(name=n)) for n in names}
     for v in obj.data.vertices:
         z = v.co.z
+        w = {}
         if z >= 0.88:
             t = max(0.0, min(1.0, (0.98 - z) / 0.10))
-            vgs["Head"].add([v.index], 1.0 - t * 0.6, "REPLACE")
-            if t > 0.02:
-                vgs["BeardUpper"].add([v.index], t * 0.6, "REPLACE")
+            w["Head"] = 1.0 - t * 0.6
+            w["BeardUpper"] = t * 0.6
         elif z >= 0.60:
             t = (0.88 - z) / 0.28
-            vgs["Head"].add([v.index], 0.4 * (1.0 - t), "REPLACE")
-            vgs["BeardUpper"].add([v.index], 0.6 + 0.4 * (1.0 - t * 0.7), "REPLACE")
-            if t > 0.25:
-                vgs["BeardLower"].add([v.index], (t - 0.25) * 0.5, "REPLACE")
+            w["Head"] = 0.4 * (1.0 - t)
+            w["BeardUpper"] = 0.6 + 0.4 * (1.0 - t * 0.7)
+            w["BeardLower"] = max(0.0, (t - 0.25) * 0.5)
         else:
             t = max(0.0, min(1.0, (0.60 - z) / 0.22))
-            vgs["BeardUpper"].add([v.index], 0.35 * (1.0 - t), "REPLACE")
-            vgs["BeardLower"].add([v.index], 0.65 + 0.35 * t, "REPLACE")
+            w["BeardUpper"] = 0.35 * (1.0 - t)
+            w["BeardLower"] = 0.65 + 0.35 * t
+        tot = sum(w.values())
+        anchor = max(0.0, min(0.6, (0.86 - z) / 0.40))
+        w = {k: val / tot * (1.0 - anchor) for k, val in w.items()}
+        w["Chest"] = anchor
+        for k, val in w.items():
+            if val > 0.005:
+                vgs[k].add([v.index], val, "REPLACE")
 
 
 def assign_arm_weights(obj, side: str, x_shoulder: float):
@@ -248,7 +299,7 @@ def create_armature():
     b_chest = add_bone("Chest", (0.0, -0.03, 0.44), (0.0, -0.04, 0.78), b_spine, True)
     b_neck = add_bone("Neck", (0.0, -0.04, 0.78), (0.0, -0.06, 0.88), b_chest, True)
     b_head = add_bone("Head", (0.0, -0.06, 0.88), (0.0, -0.06, 1.22), b_neck, True)
-    add_bone("HatTip", (-0.12, -0.04, 1.38), (-0.37, -0.01, 1.25), b_head, False)
+    add_bone("HatTip", (-0.09, -0.03, 1.45), (-0.38, 0.032, 1.262), b_head, False)
 
     # Secondary-motion jiggle bones (belly + two-segment long beard)
     add_bone("Belly", (0.0, -0.14, 0.37), (0.0, -0.52, 0.37), b_spine, False)
@@ -347,31 +398,28 @@ def build_santa():
     # 2. Huge Round Belly Torso + Fur Trim + Buttons + Belt & Buckle
     belly = build_fat_torso_mesh(mat_red)
 
-    # Chunky faceted fur hem around coat bottom (26 overlapping puffs)
-    fur_parts = []
-    for i in range(26):
-        ang = (i / 26) * math.tau
-        ca, sa = math.cos(ang), math.sin(ang)
-        rx = 0.465
-        ry = 0.44 if sa < 0.0 else 0.36
-        fx = ca * rx
-        fy = -0.05 + sa * ry
-        p = faceted_ellipsoid(f"FurHem_{i}", 0.076, (1.05, 1.05, 0.85), (fx, fy, 0.185), mat_fur, subdivisions=2, noise_amp=0.10, seed=10 + i)
-        fur_parts.append(p)
+    # Continuous scalloped fur rolls (one closed swept tube each: no bead gaps)
+    def fur_ring(name, cy, z, rx, ry_f, ry_b, tube_r, lobes, aspect=(1.0, 0.85)):
+        pts, rads = [], []
+        for i in range(lobes * 2):
+            ang = (i / (lobes * 2)) * math.tau
+            ca, sa = math.cos(ang), math.sin(ang)
+            ry = ry_f if sa < 0.0 else ry_b
+            pts.append((ca * rx, cy + sa * ry, z + (0.006 if i % 2 == 0 else -0.004)))
+            rads.append(tube_r if i % 2 == 0 else tube_r * 0.80)
+        ring = swept_tube(name, pts, rads, mat_fur, sides=8, closed=True, subdiv_per_seg=2, aspect_xy=aspect)
+        bake_vertical_gradient(ring, PALETTE["snow_shadow"], PALETTE["snow"])
+        return ring
+
+    fur_parts = [
+        fur_ring("FurHem", -0.05, 0.19, 0.468, 0.445, 0.365, 0.074, 15),
+        fur_ring("Collar", -0.05, 0.80, 0.235, 0.215, 0.215, 0.062, 9),
+    ]
 
     # Vertical coat fur placket running up the belly front
     placket_pts = [(0.0, belly_front_y(z) + 0.015, z) for z in (0.20, 0.30, 0.40, 0.52, 0.65, 0.78)]
     fur_strip = faceted_tuft("FurStrip", placket_pts, [0.058, 0.064, 0.062, 0.058, 0.052, 0.044], [0.044] * 6, mat_fur, sides=10)
 
-    # Plush collar puffs around neck
-    for i in range(16):
-        ang = (i / 16) * math.tau
-        fx = math.cos(ang) * 0.23
-        fy = -0.05 + math.sin(ang) * 0.21
-        p = faceted_ellipsoid(f"Collar_{i}", 0.064, (1.05, 1.0, 0.82), (fx, fy, 0.80), mat_fur, subdivisions=2, noise_amp=0.08, seed=60 + i)
-        fur_parts.append(p)
-
-    # 3 faceted brass coat buttons below & above belt
     buttons = []
     for bz in (0.24, 0.50, 0.64):
         by = belly_front_y(bz) - 0.025
@@ -382,147 +430,130 @@ def build_santa():
     torso_mesh = join_objects("SantaTorso", [belly, fur_strip] + fur_parts + buttons + belt_parts)
     assign_torso_weights(torso_mesh)
 
-    # 3. Expressive Round Head, Rosy Cheeks, Big Red Nose, Bushy Brows & Hat Base
-    head_base = faceted_ellipsoid("HeadBase", 0.25, (1.06, 1.00, 0.96), (0.0, -0.06, 1.04), mat_skin, subdivisions=2)
-    bake_vertical_gradient(head_base, (0.86, 0.60, 0.48, 1.0), PALETTE["skin"])
+    # 3. Round head + face. Eye centres stay at (+-0.09, -0.282, 1.072): characters.ts lids/KO swirls sit there.
+    head_base = faceted_ellipsoid("HeadBase", 0.245, (1.08, 0.96, 1.0), (0.0, -0.045, 1.05), mat_skin, subdivisions=3)
+    bake_vertical_gradient(head_base, (0.88, 0.62, 0.50, 1.0), PALETTE["skin"])
 
-    ear_l = faceted_ellipsoid("EarL", 0.052, (0.55, 0.85, 1.15), (-0.255, -0.05, 1.04), mat_skin, subdivisions=1)
-    ear_r = faceted_ellipsoid("EarR", 0.052, (0.55, 0.85, 1.15), (0.255, -0.05, 1.04), mat_skin, subdivisions=1)
+    ear_l = faceted_ellipsoid("EarL", 0.046, (0.50, 0.80, 1.05), (-0.258, -0.05, 1.04), mat_skin, subdivisions=2)
+    ear_r = faceted_ellipsoid("EarR", 0.046, (0.50, 0.80, 1.05), (0.258, -0.05, 1.04), mat_skin, subdivisions=2)
 
-    cheek_l = faceted_ellipsoid("CheekL", 0.058, (1.1, 0.75, 0.95), (-0.140, -0.255, 1.005), mat_cheek, subdivisions=1)
-    cheek_r = faceted_ellipsoid("CheekR", 0.058, (1.1, 0.75, 0.95), (0.140, -0.255, 1.005), mat_cheek, subdivisions=1)
-    nose = faceted_ellipsoid("SantaNose", 0.064, (1.14, 1.05, 0.94), (0.0, -0.320, 1.022), mat_nose, subdivisions=2)
+    # Full rosy cheeks bulging out of the face, big round nose between them
+    cheek_l = faceted_ellipsoid("CheekL", 0.074, (1.1, 0.78, 0.92), (-0.128, -0.232, 1.008), mat_cheek, subdivisions=2)
+    cheek_r = faceted_ellipsoid("CheekR", 0.074, (1.1, 0.78, 0.92), (0.128, -0.232, 1.008), mat_cheek, subdivisions=2)
+    nose = faceted_ellipsoid("SantaNose", 0.072, (1.08, 1.0, 0.96), (0.0, -0.300, 1.018), mat_nose, subdivisions=2)
 
     eye_parts = []
     for sx in (-0.090, 0.090):
-        e = faceted_ellipsoid(f"Eye_{sx}", 0.030, (1.0, 0.72, 1.18), (sx, -0.282, 1.072), mat_eye, subdivisions=1)
-        eye_parts.append(e)
+        eye_parts.append(faceted_ellipsoid(f"Eye_{sx}", 0.029, (0.92, 0.62, 1.20), (sx, -0.282, 1.072), mat_eye, subdivisions=2))
+        glint = faceted_ellipsoid(f"Glint_{sx}", 0.0072, (1.0, 0.6, 1.0), (sx + 0.010, -0.297, 1.064), mat_fur, subdivisions=1)
+        fill_vertex_color(glint, PALETTE["snow"])
+        eye_parts.append(glint)
 
-    # Bushy faceted eyebrows
-    brow_l = faceted_tuft("BrowL", [(-0.042, -0.288, 1.118), (-0.095, -0.290, 1.140), (-0.155, -0.258, 1.116)], [0.022, 0.028, 0.014], [0.018, 0.024, 0.012], mat_fur, sides=6)
-    brow_r = faceted_tuft("BrowR", [(0.042, -0.288, 1.118), (0.095, -0.290, 1.140), (0.155, -0.258, 1.116)], [0.022, 0.028, 0.014], [0.018, 0.024, 0.012], mat_fur, sides=6)
+    # Bushy brows: one chunky arched tuft each, tucked under the hat band
+    brow_parts = []
+    for sx in (-1.0, 1.0):
+        b = faceted_tuft(
+            f"Brow_{sx}",
+            [(sx * 0.030, -0.270, 1.120), (sx * 0.062, -0.282, 1.138), (sx * 0.104, -0.282, 1.146), (sx * 0.150, -0.262, 1.126)],
+            [0.016, 0.022, 0.022, 0.012],
+            [0.016, 0.024, 0.024, 0.012],
+            mat_fur,
+            sides=6,
+        )
+        fill_vertex_color(b, PALETTE["snow"])
+        brow_parts.append(b)
 
-    # Sweeping curly faceted moustache
-    stache_l = faceted_tuft(
-        "MustacheL",
-        [(0.0, -0.305, 0.968), (-0.065, -0.312, 0.952), (-0.130, -0.288, 0.960), (-0.172, -0.252, 0.992)],
-        [0.036, 0.046, 0.032, 0.014],
-        [0.030, 0.038, 0.026, 0.012],
-        mat_fur,
-        sides=7,
-    )
-    stache_r = faceted_tuft(
-        "MustacheR",
-        [(0.0, -0.305, 0.968), (0.065, -0.312, 0.952), (0.130, -0.288, 0.960), (0.172, -0.252, 0.992)],
-        [0.036, 0.046, 0.032, 0.014],
-        [0.030, 0.038, 0.026, 0.012],
-        mat_fur,
-        sides=7,
-    )
+    # Curly moustache sitting on the upper lip, tucked into the nose bottom, tips curling up
+    stache_parts = []
+    for sx in (-1.0, 1.0):
+        st = faceted_tuft(
+            f"Mustache_{sx}",
+            [(sx * 0.004, -0.330, 0.978), (sx * 0.066, -0.336, 0.952), (sx * 0.132, -0.314, 0.948), (sx * 0.186, -0.280, 0.974), (sx * 0.200, -0.270, 1.018), (sx * 0.180, -0.274, 1.046)],
+            [0.042, 0.050, 0.042, 0.030, 0.021, 0.013],
+            [0.032, 0.038, 0.032, 0.024, 0.016, 0.008],
+            mat_fur,
+            sides=7,
+        )
+        fill_vertex_color(st, PALETTE["snow"])
+        stache_parts.append(st)
 
-    # Bushy faceted white hair wrapping around back & sides of head beneath hat band
-    hair_parts = []
-    for i in range(9):
-        ang = math.radians(-128 + i * 32)
-        hx = math.sin(ang) * 0.228
-        hy = -0.06 + math.cos(ang) * 0.222
-        for row_z, row_r in ((1.09, 0.072), (0.98, 0.068)):
-            hp = faceted_ellipsoid(
-                f"Hair_{i}_{row_z}",
-                row_r,
-                (1.15, 0.90, 1.12),
-                (hx, hy, row_z),
-                mat_fur,
-                subdivisions=1,
-            )
-            fill_vertex_color(hp, PALETTE["snow"])
-            hair_parts.append(hp)
+    # Hair: one lumpy shell behind/around the head (face stays in front of it) + chunky locks at the nape
+    hair = faceted_ellipsoid("HairMass", 0.245, (1.08, 0.90, 0.86), (0.0, 0.02, 1.0), mat_fur, subdivisions=2, noise_amp=0.05, seed=31)
+    bake_vertical_gradient(hair, PALETTE["snow_shadow"], PALETTE["snow"])
+    hair_parts = [hair]
 
-    # Hat fur band (chunky faceted puffs seated slightly higher so eyes & brows read clearly)
-    hat_band_parts = []
-    for i in range(18):
-        ang = (i / 18) * math.tau
-        hx = math.cos(ang) * 0.246
-        hy = -0.06 + math.sin(ang) * 0.240
-        hb = faceted_ellipsoid(f"HatBand_{i}", 0.062, (1.05, 1.0, 0.85), (hx, hy, 1.185), mat_fur, subdivisions=2, noise_amp=0.08, seed=100 + i)
-        hat_band_parts.append(hb)
-
-    hat_cone = swept_tube(
-        "HatMain",
-        [(0.0, -0.06, 1.20), (-0.03, -0.055, 1.31), (-0.12, -0.04, 1.41)],
-        [0.244, 0.168, 0.088],
-        mat_red,
-        sides=16,
-        subdiv_per_seg=2,
-    )
-    bake_vertical_gradient(hat_cone, PALETTE["dark_red"], PALETTE["red"])
+    # Hat fur band: one continuous scalloped roll fully wrapping the head
+    hat_band = fur_ring("HatBand", -0.045, 1.212, 0.212, 0.196, 0.196, 0.060, 10, aspect=(1.0, 0.95))
 
     head_mesh = join_objects(
         "SantaHead",
-        [head_base, ear_l, ear_r, cheek_l, cheek_r, nose, brow_l, brow_r, stache_l, stache_r, hat_cone] + eye_parts + hair_parts + hat_band_parts,
+        [head_base, ear_l, ear_r, cheek_l, cheek_r, nose, hat_band] + eye_parts + brow_parts + stache_parts + hair_parts,
     )
     assign_single_bone_weights(head_mesh, "Head")
 
-    # 4. LONG Chunky Faceted Beard Flowing Over the Huge Belly to the Belt (z = 1.02 -> 0.34)!
+    # 4. Long beard: jaw mass under the cheeks + layered chunky locks flowing over the belly to the belt
     beard_parts = []
-    tuft_configs = [
-        # (x_top, x_mid, x_tip, z_top, z_tip, w_base, depth_offset)
-        (0.00, 0.00, 0.00, 0.95, 0.33, 0.135, -0.055),    # Center king lock reaching buckle!
-        (-0.08, -0.10, -0.09, 0.96, 0.36, 0.112, -0.046), # Left-center long lock
-        (0.08, 0.10, 0.09, 0.96, 0.36, 0.112, -0.046),    # Right-center long lock
-        (-0.15, -0.19, -0.17, 0.98, 0.44, 0.092, -0.032), # Outer-left mid lock
-        (0.15, 0.19, 0.17, 0.98, 0.44, 0.092, -0.032),    # Outer-right mid lock
-        (-0.21, -0.25, -0.22, 1.01, 0.56, 0.072, -0.018), # Left sideburn cascade
-        (0.21, 0.25, 0.22, 1.01, 0.56, 0.072, -0.018),    # Right sideburn cascade
-        (-0.04, -0.05, -0.04, 0.92, 0.42, 0.088, -0.075), # Front layered mid-tuft L
-        (0.04, 0.05, 0.04, 0.92, 0.42, 0.088, -0.075),    # Front layered mid-tuft R
-        (0.00, 0.00, 0.00, 0.89, 0.48, 0.098, -0.088),    # Front volume ridge
-        (-0.11, -0.13, -0.12, 0.91, 0.52, 0.075, -0.055), # Mid-left overlap lock
-        (0.11, 0.13, 0.12, 0.91, 0.52, 0.075, -0.055),    # Mid-right overlap lock
-    ]
-    for idx, (xt, xm, xb, zt, zb, wb, doff) in enumerate(tuft_configs):
-        z1 = zt
-        z2 = zt * 0.68 + zb * 0.32
-        z3 = zt * 0.34 + zb * 0.66
-        z4 = zb
-        def y_at(z_val, d):
-            base_y = -0.25 if z_val > 0.84 else belly_front_y(z_val) * (1.0 - (abs(xm) / 0.58) * 0.35)
-            return min(-0.25, base_y + d)
+    jaw = faceted_ellipsoid("BeardJaw", 0.20, (1.32, 0.78, 0.80), (0.0, -0.172, 0.868), mat_fur, subdivisions=2, noise_amp=0.05, seed=41)
+    # slightly shaded top so the pure-white moustache reads against it
+    bake_vertical_gradient(jaw, PALETTE["snow_shadow"], (0.86, 0.91, 0.97, 1.0))
+    beard_parts.append(jaw)
 
-        pts = [
-            (xt, y_at(z1, doff * 0.6), z1),
-            (xm, y_at(z2, doff * 1.15), z2),
-            ((xm + xb) * 0.5, y_at(z3, doff * 1.1), z3),
-            (xb, y_at(z4, doff * 0.7), z4),
-        ]
-        rxs = [wb * 0.85, wb, wb * 0.74, wb * 0.24]
-        rys = [wb * 0.55, wb * 0.68, wb * 0.52, wb * 0.18]
-        t_obj = faceted_tuft(f"BeardTuft_{idx}", pts, rxs, rys, mat_fur, sides=8)
+    # (x_top, x_tip, z_top, z_tip, width, extra_depth, wave): back layer first, front layer last
+    lock_cfg = [
+        (-0.20, -0.21, 0.98, 0.58, 0.072, 0.000, 1.0),
+        (0.20, 0.21, 0.98, 0.58, 0.072, 0.000, -1.0),
+        (-0.14, -0.15, 0.95, 0.47, 0.088, 0.008, -1.0),
+        (0.14, 0.15, 0.95, 0.47, 0.088, 0.008, 1.0),
+        (-0.06, -0.07, 0.93, 0.41, 0.100, 0.016, 1.0),
+        (0.06, 0.07, 0.93, 0.41, 0.100, 0.016, -1.0),
+        (0.00, 0.00, 0.92, 0.43, 0.094, 0.040, -1.0),
+        (-0.10, -0.10, 0.90, 0.55, 0.074, 0.044, 1.0),
+        (0.10, 0.10, 0.90, 0.55, 0.074, 0.044, -1.0),
+        (-0.035, -0.04, 0.89, 0.62, 0.064, 0.070, -1.0),
+        (0.035, 0.04, 0.89, 0.62, 0.064, 0.070, 1.0),
+    ]
+    for idx, (xt, xb, zt, zb, wb, depth, wave) in enumerate(lock_cfg):
+        n = 6
+        pts, rxs, rys = [], [], []
+        for k in range(n):
+            t = k / (n - 1)
+            z = zt + (zb - zt) * t
+            x = xt + (xb - xt) * t + wave * 0.016 * math.sin(t * math.pi * 1.5)
+            prof = (0.80, 1.0, 1.0, 0.92, 0.72, 0.26)[k]
+            ry = wb * 0.70 * prof
+            # rest the lock on the jaw/chest/belly surface, then lift it by its layer depth
+            y = min(torso_front_y(x, z), -0.24) - ry * 0.55 - depth
+            if k == n - 1:
+                y -= 0.018  # tip curls outward
+            pts.append((x, y, z))
+            rxs.append(wb * prof)
+            rys.append(ry)
+        t_obj = faceted_tuft(f"BeardLock_{idx}", pts, rxs, rys, mat_fur, sides=7)
         bake_vertical_gradient(t_obj, PALETTE["snow_shadow"], PALETTE["snow"])
         beard_parts.append(t_obj)
-
-    # Jaw/chin fullness backing
-    chin_puff = faceted_ellipsoid("BeardChin", 0.17, (1.38, 0.88, 0.95), (0.0, -0.26, 0.90), mat_fur, subdivisions=2)
-    bake_vertical_gradient(chin_puff, PALETTE["snow_shadow"], PALETTE["snow"])
-    beard_parts.append(chin_puff)
 
     beard_mesh = join_objects("SantaBeard", beard_parts)
     assign_beard_weights(beard_mesh)
 
-    # 5. Droopy Hat Tip & Faceted Fluffy Pom-Pom (weighted to HatTip bone)
-    tip_cone = swept_tube(
-        "HatTipCurve",
-        [(-0.11, -0.04, 1.38), (-0.25, -0.02, 1.36), (-0.36, -0.01, 1.25)],
-        [0.088, 0.056, 0.026],
-        mat_red,
-        sides=10,
-        subdiv_per_seg=1,
-    )
-    bake_vertical_gradient(tip_cone, PALETTE["dark_red"], PALETTE["red"])
-    pom = faceted_ellipsoid("HatPom", 0.072, (1.05, 1.05, 1.0), (-0.38, -0.01, 1.22), mat_fur, subdivisions=2, noise_amp=0.12, seed=77)
+    # 5. Hat: ONE continuous faceted cone drooping to the side; tip half skinned to HatTip
+    hat_path = [
+        (0.0, -0.045, 1.19),
+        (-0.008, -0.042, 1.29),
+        (-0.030, -0.036, 1.375),
+        (-0.075, -0.028, 1.445),
+        (-0.150, -0.016, 1.478),
+        (-0.235, 0.000, 1.455),
+        (-0.310, 0.014, 1.400),
+        (-0.360, 0.026, 1.330),
+        (-0.380, 0.032, 1.262),
+    ]
+    hat_radii = [0.226, 0.196, 0.152, 0.108, 0.078, 0.060, 0.046, 0.034, 0.024]
+    hat_cone = swept_tube("HatMain", hat_path, hat_radii, mat_red, sides=14, subdiv_per_seg=3)
+    bake_vertical_gradient(hat_cone, PALETTE["dark_red"], PALETTE["red"])
+    pom = faceted_ellipsoid("HatPom", 0.072, (1.05, 1.05, 1.0), (-0.383, 0.033, 1.220), mat_fur, subdivisions=2, noise_amp=0.10, seed=77)
     fill_vertex_color(pom, PALETTE["snow"])
-    hat_tip_mesh = join_objects("SantaHatTip", [tip_cone, pom])
-    assign_single_bone_weights(hat_tip_mesh, "HatTip")
+    hat_tip_mesh = join_objects("SantaHatTip", [hat_cone, pom])
+    assign_hat_weights(hat_tip_mesh, hat_path + [(-0.383, 0.033, 1.17)], hat_radii + [0.07])
 
     # 6. Broad Shoulders, Short Thick Sleeves, Chunky Fur Cuffs & Big Mittens
     for side, sx in (("L", -1.0), ("R", 1.0)):
@@ -548,8 +579,8 @@ def build_santa():
         apply_transforms(cuff)
         fill_vertex_color(cuff, PALETTE["snow"])
 
-        m_palm = faceted_ellipsoid(f"MittenPalm_{side}", 0.085, (0.95, 1.25, 0.72), (sx * 0.44, -0.47, 0.50), mat_belt, subdivisions=2)
-        m_thumb = faceted_ellipsoid(f"MittenThumb_{side}", 0.044, (0.85, 1.25, 0.80), (sx * 0.365, -0.445, 0.53), mat_belt, subdivisions=1)
+        m_palm = faceted_ellipsoid(f"MittenPalm_{side}", 0.096, (0.95, 1.25, 0.72), (sx * 0.44, -0.47, 0.50), mat_belt, subdivisions=2)
+        m_thumb = faceted_ellipsoid(f"MittenThumb_{side}", 0.050, (0.85, 1.25, 0.80), (sx * 0.365, -0.445, 0.53), mat_belt, subdivisions=1)
         m_thumb.rotation_euler = (0.0, 0.0, -sx * 0.35)
         apply_transforms(m_thumb)
 
@@ -592,6 +623,21 @@ def build_santa():
     santa_body.parent = arm_obj
     mod = santa_body.modifiers.new(name="Armature", type="ARMATURE")
     mod.object = arm_obj
+
+    # Half-lidded upper eyelids as their own "Eyelids" mesh: shown in Blender/turntables,
+    # hidden at runtime by characters.ts, which swaps in procedural blinking lids at the same spot.
+    lids = []
+    for sx in (-0.090, 0.090):
+        lid = faceted_ellipsoid(f"Lid_{sx}", 0.031, (1.08, 0.62, 0.62), (sx, -0.283, 1.096), mat_skin, subdivisions=2)
+        lid.rotation_euler = (0.35, 0.0, 0.0)
+        apply_transforms(lid)
+        fill_vertex_color(lid, (0.86, 0.60, 0.48, 1.0))
+        lids.append(lid)
+    eyelids = unify_vertex_colored_mesh("Eyelids", lids, mat_name="SantaToonVertex", roughness=0.68)
+    assign_single_bone_weights(eyelids, "Head")
+    eyelids.parent = arm_obj
+    lid_mod = eyelids.modifiers.new(name="Armature", type="ARMATURE")
+    lid_mod.object = arm_obj
 
     # Bone-parented Empty Anchors
     head_anchor = make_empty("HeadAnchor")
@@ -663,10 +709,10 @@ def build_santa():
         arm_obj,
         "HitStagger",
         {
-            1: {"Spine": {"rot": (0.0, 0.0, 0.0)}, "Head": {"rot": (0.0, 0.0, 0.0)}},
-            8: {"Spine": {"rot": (-0.34, 0.0, 0.08)}, "Belly": {"rot": (-0.22, 0.0, 0.0)}, "Head": {"rot": (-0.50, 0.0, -0.10)}, "BeardUpper": {"rot": (-0.28, 0.0, 0.0)}, "HatTip": {"rot": (0.0, 0.45, 0.0)}, "UpperArm_L": {"rot": (0.25, 0.0, -0.35)}, "UpperArm_R": {"rot": (0.25, 0.0, 0.35)}},
-            22: {"Spine": {"rot": (0.08, 0.0, -0.04)}, "Belly": {"rot": (0.12, 0.0, 0.0)}, "Head": {"rot": (0.12, 0.0, 0.05)}, "BeardUpper": {"rot": (0.14, 0.0, 0.0)}, "HatTip": {"rot": (0.0, -0.18, 0.0)}},
-            36: {"Spine": {"rot": (0.0, 0.0, 0.0)}, "Belly": {"rot": (0.0, 0.0, 0.0)}, "Head": {"rot": (0.0, 0.0, 0.0)}, "BeardUpper": {"rot": (0.0, 0.0, 0.0)}, "HatTip": {"rot": (0.0, 0.0, 0.0)}},
+            1: {"Spine": {"rot": (0.0, 0.0, 0.0)}, "Head": {"rot": (0.0, 0.0, 0.0)}, "BeardUpper": {"rot": (0.0, 0.0, 0.0)}, "BeardLower": {"rot": (0.0, 0.0, 0.0)}},
+            8: {"Spine": {"rot": (-0.34, 0.0, 0.08)}, "Belly": {"rot": (-0.22, 0.0, 0.0)}, "Head": {"rot": (-0.50, 0.0, -0.10)}, "BeardUpper": {"rot": (0.22, 0.0, 0.0)}, "BeardLower": {"rot": (0.12, 0.0, 0.0)}, "HatTip": {"rot": (0.0, 0.45, 0.0)}, "UpperArm_L": {"rot": (0.25, 0.0, -0.35)}, "UpperArm_R": {"rot": (0.25, 0.0, 0.35)}},
+            22: {"Spine": {"rot": (0.08, 0.0, -0.04)}, "Belly": {"rot": (0.12, 0.0, 0.0)}, "Head": {"rot": (0.12, 0.0, 0.05)}, "BeardUpper": {"rot": (-0.06, 0.0, 0.0)}, "BeardLower": {"rot": (-0.04, 0.0, 0.0)}, "HatTip": {"rot": (0.0, -0.18, 0.0)}},
+            36: {"Spine": {"rot": (0.0, 0.0, 0.0)}, "Belly": {"rot": (0.0, 0.0, 0.0)}, "Head": {"rot": (0.0, 0.0, 0.0)}, "BeardUpper": {"rot": (0.0, 0.0, 0.0)}, "BeardLower": {"rot": (0.0, 0.0, 0.0)}, "HatTip": {"rot": (0.0, 0.0, 0.0)}},
         },
     )
     add_keyed_action(

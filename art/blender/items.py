@@ -117,8 +117,12 @@ def build_compress(out_dir):
     bake_vertical_gradient(bag, PALETTE["ice_dark"], PALETTE["ice"])
 
     # Ruffle rim ring
-    ruffle = faceted_ellipsoid("BagRuffleTip", 0.028, (1.1, 1.0, 0.65), (0.0, 0.0, 0.102), mat_snow, subdivisions=1)
-    fill_vertex_color(ruffle, PALETTE["snow"])
+    # Ice cubes peeking out of the gathered top (it is an ice bag)
+    ruffle = []
+    for k, (cx, cy, cz, rz) in enumerate(((-0.010, 0.004, 0.100, 0.4), (0.011, -0.006, 0.104, -0.5), (0.002, 0.012, 0.110, 1.1))):
+        cube = faceted_box(f"IceCube_{k}", 0.020, 0.020, 0.020, (cx, cy, cz), mat_snow, rot=(0.35 * (k - 1), 0.3, rz), bevel_w=0.003)
+        fill_vertex_color(cube, (0.80, 0.93, 1.0, 1.0))
+        ruffle.append(cube)
 
     # Red string tie + knot + bow loops & tails around gathered neck (z = 0.078)
     tie_pts = [(math.cos((i / 12) * math.tau) * 0.022, math.sin((i / 12) * math.tau) * 0.022, 0.078) for i in range(12)]
@@ -130,12 +134,15 @@ def build_compress(out_dir):
     tail2 = faceted_tuft("TieTail2", [(0.004, -0.024, 0.075), (0.016, -0.036, 0.056)], [0.004, 0.003], [0.004, 0.003], mat_red, sides=5)
 
     # Raised white cross emblem sitting cleanly on front slope of pleated bag
-    c1 = faceted_box("SnowCross1", 0.042, 0.014, 0.010, (0.0, -0.066, 0.042), mat_snow, rot=(-0.36, 0.0, 0.0), bevel_w=0.002)
-    c2 = faceted_box("SnowCross2", 0.010, 0.014, 0.042, (0.0, -0.066, 0.042), mat_snow, rot=(-0.36, 0.0, 0.0), bevel_w=0.002)
+    # Round label patch bridging the slanted pleat faces, with the raised cross on it (nothing floats)
+    patch = faceted_prism("CrossPatch", 10, 0.023, 0.023, 0.012, (0.002, -0.066, 0.036), mat_snow, rot=(math.pi / 2, 0.0, 0.0), bevel_w=0.002)
+    fill_vertex_color(patch, PALETTE["red"])
+    c1 = faceted_box("SnowCross1", 0.026, 0.006, 0.008, (0.002, -0.073, 0.036), mat_snow, bevel_w=0.0015)
+    c2 = faceted_box("SnowCross2", 0.008, 0.006, 0.026, (0.002, -0.073, 0.036), mat_snow, bevel_w=0.0015)
     fill_vertex_color(c1, PALETTE["snow"])
     fill_vertex_color(c2, PALETTE["snow"])
 
-    unify_vertex_colored_mesh("SnowCompress", [bag, ruffle, tie, knot, bow1, bow2, tail1, tail2, c1, c2], mat_name="CompressVertex", roughness=0.62)
+    unify_vertex_colored_mesh("SnowCompress", [bag, tie, knot, bow1, bow2, tail1, tail2, patch, c1, c2] + ruffle, mat_name="CompressVertex", roughness=0.62)
     export_glb(os.path.join(out_dir, "item_compress.glb"), animated=False)
 
 
@@ -148,14 +155,16 @@ def build_carrot(out_dir):
     # Crisply ridged faceted carrot split into CarrotMain + CarrotTipBite
     body_rz = [
         (0.0, -0.074),
-        (0.038, -0.066),
-        (0.047, -0.052),
-        (0.040, -0.038),
-        (0.045, -0.022),
-        (0.037, -0.006),
-        (0.041, 0.010),
-        (0.033, 0.026),
-        (0.036, 0.040),
+        (0.036, -0.068),
+        (0.046, -0.056),
+        (0.046, -0.040),
+        (0.042, -0.032),
+        (0.043, -0.020),
+        (0.039, -0.004),
+        (0.036, 0.006),
+        (0.036, 0.018),
+        (0.031, 0.034),
+        (0.029, 0.042),
         (0.026, 0.056),
         (0.0, 0.056),
     ]
@@ -168,9 +177,9 @@ def build_carrot(out_dir):
     tip_rz = [
         (0.0, 0.054),
         (0.026, 0.055),
-        (0.022, 0.076),
-        (0.024, 0.088),
-        (0.015, 0.108),
+        (0.022, 0.074),
+        (0.020, 0.084),
+        (0.015, 0.104),
         (0.008, 0.124),
         (0.0, 0.130),
     ]
@@ -380,8 +389,9 @@ def build_musicbox(out_dir):
     # Ornate brass WindKey pivoted on right side (+X = 0.064, z = 0.038)
     key_pivot = make_empty("WindKey", loc=(0.064, 0.0, 0.038))
     shaft = swept_tube("KeyShaft", [(0.0, 0.0, 0.0), (0.024, 0.0, 0.0)], [0.005, 0.005], mat_brass, sides=6, subdiv_per_seg=1)
-    loop1 = swept_tube("KeyLoop", [(0.024, 0.0, 0.0), (0.042, 0.0, 0.018), (0.050, 0.0, 0.0), (0.042, 0.0, -0.018)], [0.004] * 4, mat_brass, sides=6, closed=True, subdiv_per_seg=1)
-    key_mesh = join_objects("WindKeyMesh", [shaft, loop1])
+    hub = faceted_prism("KeyHub", 8, 0.008, 0.008, 0.010, (0.026, 0.0, 0.0), mat_brass, rot=(0.0, math.pi / 2, 0.0), bevel_w=0.0015)
+    wings = [faceted_ellipsoid(f"KeyWing_{w}", 0.016, (0.42, 0.32, 1.0), (0.034, 0.0, w * 0.016), mat_brass, subdivisions=2) for w in (-1.0, 1.0)]
+    key_mesh = join_objects("WindKeyMesh", [shaft, hub] + wings)
     key_mesh.parent = key_pivot
 
     # Faceted low-poly Mini Reindeer tucked inside cavity (z = 0.030) so closed lid covers it cleanly!
@@ -418,7 +428,14 @@ def build_mitten_item(out_dir):
     mat_snow = make_material("PackMittenMotif", PALETTE["snow"], roughness=0.55)
 
     # Oversized chunky faceted crimson mitten + separate thumb
-    palm = faceted_ellipsoid("PackPalm", 0.056, (0.95, 1.38, 0.56), (0.0, -0.022, 0.034), mat_red, subdivisions=2)
+    palm = faceted_tuft(
+        "PackPalm",
+        [(0.0, 0.040, 0.034), (0.0, 0.000, 0.035), (0.0, -0.040, 0.036), (0.0, -0.070, 0.035), (0.0, -0.092, 0.034), (0.0, -0.104, 0.034)],
+        [0.046, 0.054, 0.056, 0.050, 0.036, 0.012],
+        [0.026, 0.031, 0.032, 0.030, 0.023, 0.008],
+        mat_red,
+        sides=12,
+    )
     bake_vertical_gradient(palm, PALETTE["dark_red"], PALETTE["red"])
 
     thumb = faceted_tuft(
@@ -458,7 +475,7 @@ def build_mitten_item(out_dir):
     # 6-pointed snowflake motif on back of mitten
     flakes = []
     for k in range(3):
-        f = faceted_box(f"Flake_{k}", 0.042, 0.009, 0.007, (0.0, -0.024, 0.064), mat_snow, rot=(0.0, 0.0, (k / 3) * math.pi), bevel_w=0.001)
+        f = faceted_box(f"Flake_{k}", 0.036, 0.008, 0.010, (0.0, -0.028, 0.064), mat_snow, rot=(0.0, 0.0, (k / 3) * math.pi), bevel_w=0.001)
         fill_vertex_color(f, PALETTE["snow"])
         flakes.append(f)
 

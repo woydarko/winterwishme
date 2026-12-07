@@ -308,7 +308,7 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
       [-0.090, 0.090].map((sx) => {
         const g = new THREE.SphereGeometry(0.032, 8, 6);
         g.scale(1.05, 0.72, 0.92);
-        g.translate(sx, 0, 0);
+        g.translate(sx, 0.02, 0); // upper lid: rests over the top of the eye, rotation.x swings it down to blink
         return { geo: g, color: 0xe8af8f };
       }),
     ),

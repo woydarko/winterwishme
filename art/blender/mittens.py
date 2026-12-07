@@ -67,13 +67,14 @@ def build_single_mitten(side: str, mirror_x: float, mat_red, mat_cream, mat_navy
 
     # Mitten points forward along +Y_blender (-Z_three in first-person camera space)
     # 1. Chunky faceted palm (full proportions, overlaps inside cuff cleanly so zero wrist gap!)
-    palm = faceted_ellipsoid(
+    # Mitten body lofted along +Y: flat-ish wide hand that swells then rounds off at the fingertips
+    palm = faceted_tuft(
         f"Palm_{side}",
-        0.068,
-        (0.95, 1.48, 0.56),
-        (0.0, 0.068, 0.002),
+        [(0.0, -0.010, 0.002), (0.0, 0.040, 0.004), (0.0, 0.090, 0.006), (0.0, 0.128, 0.006), (0.0, 0.156, 0.004), (0.0, 0.170, 0.002)],
+        [0.052, 0.062, 0.065, 0.060, 0.044, 0.016],
+        [0.032, 0.038, 0.040, 0.037, 0.029, 0.011],
         mat_red,
-        subdivisions=2,
+        sides=12,
     )
     bake_vertical_gradient(palm, PALETTE["dark_red"], PALETTE["red"])
 
@@ -94,8 +95,21 @@ def build_single_mitten(side: str, mirror_x: float, mat_red, mat_cream, mat_navy
     bake_vertical_gradient(thumb, PALETTE["dark_red"], PALETTE["red"])
 
     # Back-of-hand stitched cream diamond motif
-    stitch1 = faceted_box(f"StitchA_{side}", 0.036, 0.036, 0.008, (0.0, 0.072, 0.038), mat_cream, rot=(0.0, 0.0, math.pi / 4), bevel_w=0.001)
-    fill_vertex_color(stitch1, PALETTE["cream"])
+    # Snowflake motif knitted on the back of the hand (3 crossed bars + centre stud), seated on the surface
+    motif = []
+    for k in range(3):
+        bar = faceted_box(f"Flake_{side}_{k}", 0.046, 0.008, 0.010, (0.0, 0.088, 0.042), mat_cream, rot=(0.0, 0.0, k * math.pi / 3), bevel_w=0.0015)
+        fill_vertex_color(bar, PALETTE["cream"])
+        motif.append(bar)
+    stud = faceted_ellipsoid(f"FlakeStud_{side}", 0.009, (1.0, 1.0, 0.6), (0.0, 0.088, 0.047), mat_cream, subdivisions=1)
+    fill_vertex_color(stud, PALETTE["snow"])
+    motif.append(stud)
+    # Cream knit stripe just above the cuff
+    stripe = lathe_profile(f"Stripe_{side}", [(0.056, 0.020), (0.068, 0.025), (0.068, 0.043), (0.056, 0.048)], mat_cream, segments=16, axis="Y", closed_loop=True)
+    stripe.scale = (1.06, 1.0, 0.66)
+    apply_transforms(stripe)
+    fill_vertex_color(stripe, PALETTE["cream"])
+    motif.append(stripe)
 
     # 2. Chunky scalloped knitted ribbed cuff (watertight solid collar wrapping wrist with zero gaps)
     cuff_segs = 28  # 14 crisp vertical knit ribs
@@ -143,10 +157,15 @@ def build_single_mitten(side: str, mirror_x: float, mat_red, mat_cream, mat_navy
     sleeve.scale = (1.04, 1.0, 0.74)
     apply_transforms(sleeve)
     bake_vertical_gradient(sleeve, (0.08, 0.16, 0.30, 1.0), PALETTE["navy"])
+    # Rolled sweater seam ring so the sleeve is not a bare tube
+    seam = lathe_profile(f"SleeveSeam_{side}", [(0.058, -0.150), (0.067, -0.142), (0.067, -0.118), (0.058, -0.110)], mat_navy, segments=14, axis="Y", closed_loop=True)
+    seam.scale = (1.04, 1.0, 0.74)
+    apply_transforms(seam)
+    fill_vertex_color(seam, (0.09, 0.19, 0.36, 1.0))
 
     joined = unify_vertex_colored_mesh(
         f"MittenMesh_{side}",
-        [palm, thumb, stitch1, cuff_ring, sleeve],
+        [palm, thumb, cuff_ring, sleeve, seam] + motif,
         mat_name=f"MittenKnitVertex_{side}",
         roughness=0.80,
     )

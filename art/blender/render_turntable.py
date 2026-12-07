@@ -1,3 +1,11 @@
+"""Turntable inspection renders for hero GLBs (Workbench, flat facets, neutral studio light).
+
+blender --background --factory-startup --python render_turntable.py -- \
+    [--dir client/public/assets/models] [--out art/renders] [--only santa] [--action Laugh --frame 10]
+
+Writes <out>/<model>/<model>_{front,34,side,back}.png (768px); santa also gets head_{front,34,side}.
+With --action, Santa is posed at that action/frame and files get an _<action>_<frame> suffix.
+"""
 import math
 import os
 import subprocess
@@ -6,166 +14,186 @@ import tempfile
 import bpy
 from mathutils import Vector
 
+RES = 768
+ANGLES = (("front", 0.0), ("34", 40.0), ("side", 90.0), ("back", 180.0))
+
+
+def arg(rest, flag, default=None):
+    return rest[rest.index(flag) + 1] if flag in rest and rest.index(flag) + 1 < len(rest) else default
+
 
 def parse_args():
-    argv = sys.argv
-    models_dir = "client/public/assets/models"
-    out_dir = "art/renders"
-    only = None
-    if "--" in argv:
-        rest = argv[argv.index("--") + 1 :]
-        if "--dir" in rest:
-            i = rest.index("--dir")
-            if i + 1 < len(rest):
-                models_dir = rest[i + 1]
-        if "--out" in rest:
-            i = rest.index("--out")
-            if i + 1 < len(rest):
-                out_dir = rest[i + 1]
-        if "--only" in rest:
-            i = rest.index("--only")
-            if i + 1 < len(rest):
-                only = rest[i + 1]
-    return os.path.abspath(models_dir), os.path.abspath(out_dir), only
-
-
-def setup_studio(center: Vector, radius: float):
-    scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items] else "CYCLES"
-    if scene.render.engine == "CYCLES":
-        scene.cycles.device = "CPU"
-        scene.cycles.samples = 16
-        scene.cycles.use_denoising = False
-    scene.render.resolution_x = 512
-    scene.render.resolution_y = 512
-    scene.render.resolution_percentage = 100
-    scene.render.image_settings.file_format = "PNG"
-    scene.view_settings.view_transform = "Standard"
-
-    world = bpy.data.worlds.new("StudioWorld")
-    scene.world = world
-    world.use_nodes = True
-    bg = world.node_tree.nodes.get("Background")
-    if bg:
-        bg.inputs["Color"].default_value = (0.09, 0.14, 0.24, 1.0)
-        bg.inputs["Strength"].default_value = 0.85
-
-    def add_sun(name, rot_deg, energy, color):
-        ld = bpy.data.lights.new(name, type="SUN")
-        ld.energy = energy
-        ld.color = color
-        lo = bpy.data.objects.new(name, ld)
-        lo.rotation_euler = tuple(math.radians(a) for a in rot_deg)
-        scene.collection.objects.link(lo)
-
-    add_sun("KeyLight", (45, 0, -35), 3.0, (1.0, 0.94, 0.86))
-    add_sun("RimLight", (35, 0, 145), 1.8, (0.65, 0.82, 1.0))
-    add_sun("FillLight", (-25, 0, 60), 0.9, (0.75, 0.85, 1.0))
-
-    cam_data = bpy.data.cameras.new("TurntableCam")
-    cam_data.lens = 45
-    cam_obj = bpy.data.objects.new("TurntableCam", cam_data)
-    scene.collection.objects.link(cam_obj)
-    scene.camera = cam_obj
-
-    pivot = bpy.data.objects.new("CamPivot", None)
-    pivot.location = center
-    scene.collection.objects.link(pivot)
-    cam_obj.parent = pivot
-
-    dist = max(0.38, radius * 2.75)
-    cam_obj.location = (0.0, -dist, dist * 0.34)
-    direction = (Vector((0.0, 0.0, 0.0)) - cam_obj.location).normalized()
-    cam_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
-    return scene, pivot
-
-
-def compute_bounds():
-    min_v = Vector((1e9, 1e9, 1e9))
-    max_v = Vector((-1e9, -1e9, -1e9))
-    found = False
-    depsgraph = bpy.context.evaluated_depsgraph_get()
-    for obj in bpy.data.objects:
-        if obj.type != "MESH":
-            continue
-        found = True
-        eval_obj = obj.evaluated_get(depsgraph)
-        for corner in eval_obj.bound_box:
-            wc = eval_obj.matrix_world @ Vector(corner)
-            min_v.x = min(min_v.x, wc.x)
-            min_v.y = min(min_v.y, wc.y)
-            min_v.z = min(min_v.z, wc.z)
-            max_v.x = max(max_v.x, wc.x)
-            max_v.y = max(max_v.y, wc.y)
-            max_v.z = max(max_v.z, wc.z)
-    if not found:
-        return Vector((0, 0, 0)), 1.0
-    center = (min_v + max_v) * 0.5
-    radius = max(0.05, (max_v - min_v).length * 0.5)
-    return center, radius
+    rest = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    return (
+        os.path.abspath(arg(rest, "--dir", "client/public/assets/models")),
+        os.path.abspath(arg(rest, "--out", "art/renders")),
+        arg(rest, "--only"),
+        arg(rest, "--action"),
+        int(arg(rest, "--frame", "1")),
+    )
 
 
 def import_glb_any(filepath: str):
-    import struct
     with open(filepath, "rb") as f:
-        hdr = f.read(20)
-        json_len = struct.unpack("<I", hdr[12:16])[0] if len(hdr) >= 20 else 8192
-        json_bytes = f.read(min(json_len, 4 * 1024 * 1024))
-    if b"EXT_meshopt_compression" in json_bytes:
-        tmp = os.path.join(tempfile.gettempdir(), f"ren_{os.getpid()}_{os.path.basename(filepath)}")
-        subprocess.run(
-            f'npx --yes @gltf-transform/cli copy "{filepath}" "{tmp}"',
-            shell=True,
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        try:
-            bpy.ops.import_scene.gltf(filepath=tmp)
-        finally:
-            if os.path.exists(tmp):
-                os.remove(tmp)
-    else:
+        head = f.read(4 * 1024 * 1024)
+    if b"EXT_meshopt_compression" not in head:
         bpy.ops.import_scene.gltf(filepath=filepath)
+        return
+    # Blender's importer cannot decode meshopt; decompress to a temp copy first.
+    tmp = os.path.join(tempfile.gettempdir(), f"ren_{os.getpid()}_{os.path.basename(filepath)}")
+    subprocess.run(f'npx --yes @gltf-transform/cli copy "{filepath}" "{tmp}"', shell=True, check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        bpy.ops.import_scene.gltf(filepath=tmp)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
 
 
-def render_model(glb_path: str, out_dir: str):
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    import_glb_any(glb_path)
-    # Ensure flat-shaded rendering in Cycles/EEVEE
+def base_color(mat):
+    if mat and mat.use_nodes:
+        for n in mat.node_tree.nodes:
+            if n.type == "BSDF_PRINCIPLED":
+                return tuple(n.inputs["Base Color"].default_value)
+    return (0.8, 0.8, 0.8, 1.0)
+
+
+def bake_display_colors():
+    """Workbench shows one colour source scene-wide, so bake material colour x vertex colour into 'RenderCol'."""
     for obj in bpy.data.objects:
-        if obj.type == "MESH":
-            for poly in obj.data.polygons:
-                poly.use_smooth = False
+        if obj.type != "MESH":
+            continue
+        me = obj.data
+        src = me.color_attributes.active_color if me.color_attributes else None
+        mats = [base_color(m) for m in me.materials] or [(0.8, 0.8, 0.8, 1.0)]
+        dst = me.color_attributes.new("RenderCol", "FLOAT_COLOR", "CORNER")
+        for poly in me.polygons:
+            mc = mats[min(poly.material_index, len(mats) - 1)]
+            for li in poly.loop_indices:
+                if src is None:
+                    c = (1, 1, 1, 1)
+                elif src.domain == "CORNER":
+                    c = src.data[li].color
+                else:
+                    c = src.data[me.loops[li].vertex_index].color
+                dst.data[li].color = (mc[0] * c[0], mc[1] * c[1], mc[2] * c[2], 1.0)
+        me.color_attributes.active_color = dst
+        for poly in me.polygons:
+            poly.use_smooth = False
 
-    center, radius = compute_bounds()
-    scene, pivot = setup_studio(center, radius)
 
-    stem = os.path.splitext(os.path.basename(glb_path))[0]
-    angles = [0, 60, 180, 270]
-    for deg in angles:
-        pivot.rotation_euler = (0.0, 0.0, math.radians(deg))
-        out_png = os.path.join(out_dir, f"{stem}_{deg:03d}.png")
-        scene.render.filepath = out_png
-        bpy.ops.render.render(write_still=True)
-        print(f"Rendered: {out_png}")
+def bounds():
+    dg = bpy.context.evaluated_depsgraph_get()
+    lo = Vector((1e9,) * 3)
+    hi = Vector((-1e9,) * 3)
+    for obj in bpy.data.objects:
+        if obj.type != "MESH" or obj.name not in bpy.context.view_layer.objects:
+            continue
+        ev = obj.evaluated_get(dg)
+        me = ev.to_mesh()
+        for v in me.vertices:
+            w = ev.matrix_world @ v.co
+            lo = Vector(map(min, lo, w))
+            hi = Vector(map(max, hi, w))
+        ev.to_mesh_clear()
+    return (lo + hi) * 0.5, max(0.05, max(hi - lo) * 0.62)
+
+
+def setup_scene():
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_WORKBENCH"
+    scene.render.resolution_x = RES
+    scene.render.resolution_y = RES
+    scene.render.film_transparent = False
+    scene.render.image_settings.file_format = "PNG"
+    scene.view_settings.view_transform = "Standard"
+    sh = scene.display.shading
+    sh.light = "STUDIO"
+    sh.color_type = "VERTEX"
+    sh.show_cavity = False
+    sh.show_object_outline = False
+    sh.show_specular_highlight = False
+    sh.background_type = "VIEWPORT"
+    sh.background_color = (0.32, 0.34, 0.38)
+    if not scene.world:
+        scene.world = bpy.data.worlds.new("W")
+    scene.world.color = (0.32, 0.34, 0.38)
+    cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam"))
+    cam.data.lens = 50
+    cam.data.clip_start = 0.005
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    return scene, cam
+
+
+def shoot(scene, cam, target: Vector, radius: float, yaw_deg: float, path: str, elev: float = 0.22):
+    dist = radius / math.tan(cam.data.angle * 0.5) * 1.08
+    yaw = math.radians(yaw_deg)
+    # yaw 0 = front: models face -Y in Blender space
+    d = Vector((math.sin(yaw), -math.cos(yaw), elev)).normalized()
+    cam.location = target + d * dist
+    cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
+    scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+    print(f"Rendered: {path}")
+
+
+def pose_action(action_name: str, frame: int):
+    arm = next((o for o in bpy.data.objects if o.type == "ARMATURE"), None)
+    act = next((a for a in bpy.data.actions if a.name == action_name or a.name.startswith(action_name + "_")), None)
+    if arm is None or act is None:
+        raise SystemExit(f"action {action_name} not found: {[a.name for a in bpy.data.actions]}")
+    arm.animation_data_create()
+    arm.animation_data.action = act
+    if hasattr(arm.animation_data, "action_slot") and act.slots and arm.animation_data.action_slot is None:
+        arm.animation_data.action_slot = act.slots[0]
+    bpy.context.scene.frame_set(frame)
+
+
+def head_target():
+    arm = next((o for o in bpy.data.objects if o.type == "ARMATURE"), None)
+    if arm is None or "Head" not in arm.pose.bones:
+        return None
+    pb = arm.pose.bones["Head"]
+    return arm.matrix_world @ (pb.head + (pb.tail - pb.head) * 0.75)
+
+
+def render_model(glb: str, out_root: str, action, frame):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    import_glb_any(glb)
+    stem = os.path.splitext(os.path.basename(glb))[0]
+    suffix = ""
+    if action:
+        pose_action(action, frame)
+        suffix = f"_{action}_{frame}"
+    else:
+        # the glTF importer leaves the first clip active; render the true bind pose instead
+        for o in bpy.data.objects:
+            if o.type == "ARMATURE":
+                print(f"rest pose (importer had {o.animation_data.action.name if o.animation_data and o.animation_data.action else None})")
+                o.data.pose_position = "REST"
+    bake_display_colors()
+    scene, cam = setup_scene()
+    center, radius = bounds()
+    out_dir = os.path.join(out_root, stem)
+    os.makedirs(out_dir, exist_ok=True)
+    for label, yaw in ANGLES:
+        shoot(scene, cam, center, radius, yaw, os.path.join(out_dir, f"{stem}_{label}{suffix}.png"))
+    ht = head_target()
+    if ht is not None:
+        for label, yaw in (("front", 0.0), ("34", 40.0), ("side", 90.0)):
+            shoot(scene, cam, ht, 0.40, yaw, os.path.join(out_dir, f"{stem}_head_{label}{suffix}.png"), elev=0.12)
 
 
 def main():
-    models_dir, out_dir, only = parse_args()
-    os.makedirs(out_dir, exist_ok=True)
-    glb_files = sorted(
-        os.path.join(models_dir, f)
-        for f in os.listdir(models_dir)
-        if f.lower().endswith(".glb") and os.path.isfile(os.path.join(models_dir, f))
-    )
+    models_dir, out_dir, only, action, frame = parse_args()
+    glbs = sorted(os.path.join(models_dir, f) for f in os.listdir(models_dir) if f.lower().endswith(".glb"))
     if only:
-        glb_files = [p for p in glb_files if os.path.splitext(os.path.basename(p))[0] == only]
-    if not glb_files:
-        print(f"No matching GLBs in {models_dir} (only={only})", file=sys.stderr)
-        sys.exit(1)
-    for p in glb_files:
-        render_model(p, out_dir)
+        glbs = [p for p in glbs if os.path.splitext(os.path.basename(p))[0] == only]
+    if not glbs:
+        sys.exit(f"No matching GLBs in {models_dir} (only={only})")
+    for p in glbs:
+        render_model(p, out_dir, action, frame)
 
 
 if __name__ == "__main__":
