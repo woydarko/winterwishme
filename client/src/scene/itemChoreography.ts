@@ -361,9 +361,9 @@ export class ItemChoreographyRunner {
         } else {
           this.hands.rightHand.position.set(0.30, -0.24, -0.44);
           const openK = easeOutCubic(Math.min(1, (midT - 0.35) / 0.25));
-          if (boxLid) boxLid.rotation.x = -1.35 * openK;
+          if (boxLid) boxLid.rotation.x = 1.45 * openK;
           if (reindeer) {
-            reindeer.position.y = 0.072 + 0.055 * openK;
+            reindeer.position.y = 0.072 + 0.065 * openK;
             reindeer.rotation.y += dt * 4.5;
           }
 
@@ -548,9 +548,9 @@ export class ItemChoreographyRunner {
           if (windKey) windKey.rotation.x = (midT / 0.35) * Math.PI * 6;
         } else {
           const openK = easeOutCubic(Math.min(1, (midT - 0.35) / 0.25));
-          if (boxLid) boxLid.rotation.x = -1.35 * openK;
+          if (boxLid) boxLid.rotation.x = 1.45 * openK;
           if (reindeer) {
-            reindeer.position.y = 0.072 + 0.055 * openK;
+            reindeer.position.y = 0.072 + 0.065 * openK;
             reindeer.rotation.y += dt * 4.5;
           }
           this.props.musicNotesGroup.visible = true;

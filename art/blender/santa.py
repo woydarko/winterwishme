@@ -118,7 +118,7 @@ def create_armature():
     b_chest = add_bone("Chest", (0.0, -0.02, 0.44), (0.0, -0.03, 0.78), b_spine, True)
     b_neck = add_bone("Neck", (0.0, -0.03, 0.78), (0.0, -0.04, 0.90), b_chest, True)
     b_head = add_bone("Head", (0.0, -0.04, 0.90), (0.0, -0.04, 1.24), b_neck, True)
-    add_bone("HatTip", (-0.11, -0.02, 1.44), (-0.34, 0.02, 1.38), b_head, False)
+    add_bone("HatTip", (-0.11, -0.02, 1.39), (-0.34, 0.02, 1.33), b_head, False)
 
     # Left Arm (-X in Blender -> Santa's left on player's left when facing player? Wait: +X right, -X left)
     b_sh_l = add_bone("Shoulder_L", (-0.22, -0.02, 0.68), (-0.42, -0.02, 0.68), b_chest, False)
@@ -340,14 +340,14 @@ def build_santa():
         apply_transforms(e)
         eye_parts.append(e)
 
-    # Sculpted Santa Hat base + fur cuff (curved Bezier hat body)
-    hat_cuff_pts = [(math.cos(i / 18 * math.tau) * 0.25, math.sin(i / 18 * math.tau) * 0.24 - 0.04, 1.22) for i in range(18)]
-    hat_cuff = curve_tube("HatCuff", hat_cuff_pts, [0.055] * 18, mat_fur, bevel_res=3, res_u=6, closed=True)
+    # Sculpted Santa Hat base + fur cuff seated snugly on forehead (curved Bezier hat body)
+    hat_cuff_pts = [(math.cos(i / 18 * math.tau) * 0.23, math.sin(i / 18 * math.tau) * 0.22 - 0.04, 1.155) for i in range(18)]
+    hat_cuff = curve_tube("HatCuff", hat_cuff_pts, [0.058] * 18, mat_fur, bevel_res=3, res_u=6, closed=True)
     add_displace(hat_cuff, strength=0.012, noise_scale=0.10)
     hat_cone = curve_tube(
         "HatMain",
-        [(0.0, -0.04, 1.24), (-0.04, -0.03, 1.38), (-0.12, -0.02, 1.46)],
-        [0.23, 0.145, 0.078],
+        [(0.0, -0.04, 1.175), (-0.04, -0.03, 1.32), (-0.12, -0.02, 1.41)],
+        [0.225, 0.142, 0.078],
         mat_red,
         bevel_res=4,
         res_u=10,
@@ -382,13 +382,13 @@ def build_santa():
     # Droopy Hat Tip & Fluffy Pom-Pom (weighted to HatTip bone)
     tip_cone = curve_tube(
         "HatTipCurve",
-        [(-0.11, -0.02, 1.45), (-0.24, 0.00, 1.44), (-0.34, 0.02, 1.37)],
+        [(-0.11, -0.02, 1.40), (-0.24, 0.00, 1.39), (-0.34, 0.02, 1.32)],
         [0.075, 0.048, 0.025],
         mat_red,
         bevel_res=3,
         res_u=8,
     )
-    pom = metaball_mesh("HatPom", [((-0.36, 0.025, 1.35), 0.068, 1.2)], resolution=0.022, mat=mat_fur)
+    pom = metaball_mesh("HatPom", [((-0.36, 0.025, 1.30), 0.068, 1.2)], resolution=0.022, mat=mat_fur)
     add_displace(pom, strength=0.012, noise_scale=0.08)
     hat_tip_mesh = join_objects("SantaHatTip", [tip_cone, pom])
     assign_single_bone_weights(hat_tip_mesh, "HatTip")
