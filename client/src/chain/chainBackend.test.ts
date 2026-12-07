@@ -1,0 +1,183 @@
+import { describe, expect, it } from 'vitest';
+import type { Hex } from 'viem';
+import type { GameEvent } from '../game/types';
+import { createChainBackend, type ChainEvent, type ChainPort, type FhePort, type RawGame } from './chainBackend';
+
+const PLAYER = '0x00000000000000000000000000000000000000aa' as Hex;
+/** bytes32 handle whose byte 30 is the FHE type (0 = ebool, 5 = euint64). */
+const H = (type: number, tag = 1) => `0x${tag.toString(16).padStart(2, '0').repeat(30)}${type.toString(16).padStart(2, '0')}00` as Hex;
+
+function memStorage() {
+  const m = new Map<string, string>();
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+}
+
+function fake(over: Partial<RawGame> = {}) {
+  const raw: RawGame = {
+    playerBumps: 0, santaBumps: 0, remaining: 3, remainingRocks: 1, round: 1,
+    playerItems: [1, 0, 0, 0], santaItems: [0, 0, 0, 0], playerAsleep: false, santaAsleep: false,
+    mittenArmed: false, flippedPublic: false, nextKnown: false, nextKnownIsRock: false,
+    turn: 0, phase: 1, pendingKind: 0, pendingActor: 0, santaMode: 0, pendingAtSanta: false, nonce: 5n, ...over,
+  };
+  const sent: [string, readonly unknown[]][] = [];
+  const onSend: Record<string, (args: readonly unknown[]) => Hex> = {};
+  const onWait: Record<string, () => ChainEvent[] | Promise<ChainEvent[]>> = {};
+  let handles: Hex[] = [];
+  let clear: unknown[] = [];
+  const chain: ChainPort = {
+    getGame: async () => ({ ...raw }),
+    getPendingHandles: async () => handles,
+    getNextHandle: async () => H(0, 9),
+    send: async (fn, args) => { sent.push([fn, args]); return onSend[fn] ? onSend[fn](args) : (`0x${fn}` as Hex); },
+    wait: async (hash) => ({ status: 'success', events: (await onWait[hash]?.()) ?? [] }),
+  };
+  const fhe: FhePort = {
+    decryptPublic: async () => ({ clear, abi: '0xabi', proof: '0xproof' }),
+    decryptUser: async () => true,
+  };
+  return {
+    raw, sent, onSend, onWait, chain, fhe,
+    pending(o: Partial<RawGame>, h: Hex[], c: unknown[]) { Object.assign(raw, { phase: 2, ...o }); handles = h; clear = c; },
+  };
+}
+
+function backend(f: ReturnType<typeof fake>, storage = memStorage()) {
+  const b = createChainBackend({ chain: f.chain, fhe: f.fhe, player: PLAYER, storage });
+  const events: GameEvent[] = [];
+  b.onEvent((e) => events.push(e));
+  return { b, events, storage };
+}
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+describe('ChainBackend', () => {
+  it('emits the reveal at decrypt time, before the resolve receipt', async () => {
+    const f = fake();
+    const { b, events } = backend(f);
+    await b.resume(); // load view
+    f.onWait['0xfire'] = () => { f.pending({ pendingKind: 2, pendingActor: 0, pendingAtSanta: true }, [H(0)], [true]); return []; };
+    let release!: () => void;
+    f.onWait['0xresolve'] = () => new Promise((r) => { release = () => { Object.assign(f.raw, { phase: 1, nonce: 6n }); r([]); }; });
+    const done = b.fire([], true);
+    for (let i = 0; i < 10; i++) await tick();
+    expect(events).toContainEqual({ type: 'waiting', kind: 'fire', secretAim: false });
+    expect(events.find((e) => e.type === 'reveal')).toEqual({ type: 'reveal', kind: 'fire', shooter: 'player', target: 'santa', isRock: true, damage: 1, actionTx: '0xfire', resolveTx: '0xresolve' });
+    expect(f.sent.at(-1)).toEqual(['resolve', [PLAYER, 5n, '0xabi', '0xproof']]);
+    release();
+    await done;
+    expect(events.at(-1)).toMatchObject({ type: 'state', view: { phase: 'AWAIT_PLAYER', nonce: 6 } });
+  });
+
+  it('ignores a StaleNonce revert: someone else resolved, just refresh', async () => {
+    const f = fake();
+    f.pending({ pendingKind: 2, pendingActor: 0, pendingAtSanta: false }, [H(0)], [false]);
+    f.onSend.resolve = () => { Object.assign(f.raw, { phase: 1, nonce: 6n }); throw new Error('The contract function "resolve" reverted. Error: StaleNonce()'); };
+    const { b, events } = backend(f);
+    await b.resume();
+    expect(events.some((e) => e.type === 'error')).toBe(false);
+    expect(events.find((e) => e.type === 'reveal')).toMatchObject({ target: 'player', isRock: false });
+    expect(events.at(-1)).toMatchObject({ type: 'state', view: { phase: 'AWAIT_PLAYER' } });
+  });
+
+  it('resumes pending reveal after reload (SETUP)', async () => {
+    const f = fake({ round: 0, remaining: 0 });
+    f.pending({ pendingKind: 1 }, [H(5)], [42n]);
+    f.onWait['0xresolve'] = () => { Object.assign(f.raw, { phase: 1, round: 1, nonce: 6n }); return [
+      { eventName: 'RoundLoaded', args: { round: 1, n: 2, r: 1, playerItems: [2, 4, 0, 0], santaItems: [2, 2, 0, 0] } }]; };
+    const { b, events } = backend(f);
+    await b.resume();
+    expect(f.sent).toEqual([['resolve', [PLAYER, 5n, '0xabi', '0xproof']]]);
+    expect(events.map((e) => e.type)).toEqual(['state', 'waiting', 'roundLoaded', 'state']);
+    expect(events[2]).toMatchObject({ round: 1, n: 2, r: 1, txHash: '0xresolve' });
+  });
+
+  it("santa's turn: item use from logs, public aim, then his reveal", async () => {
+    const f = fake();
+    f.pending({ pendingKind: 2, pendingActor: 0, pendingAtSanta: true }, [H(0)], [false]);
+    f.onWait['0xresolve'] = () => {
+      f.onWait['0xresolve'] = () => { Object.assign(f.raw, { phase: 1, turn: 0, nonce: 7n }); return []; };
+      f.pending({ turn: 1, pendingKind: 2, pendingActor: 1, santaMode: 1, pendingAtSanta: false, mittenArmed: true, nonce: 6n }, [H(0, 2)], [true]);
+      return [{ eventName: 'Resolved', args: { nonce: 6n, kind: 2, actor: 0, targetIsSanta: true, isRock: false, damage: 0 } },
+        { eventName: 'ItemUsed', args: { actor: 1, item: 6, slot: 2 } }];
+    };
+    const { b, events } = backend(f);
+    await b.resume();
+    const kinds = events.map((e) => e.type);
+    expect(events).toContainEqual({ type: 'itemUsed', side: 'santa', item: 6, slot: 2 });
+    expect(events).toContainEqual({ type: 'aim', side: 'santa', target: 'player' });
+    expect(events).toContainEqual({ type: 'waiting', kind: 'santa', secretAim: false });
+    expect(events.filter((e) => e.type === 'reveal')).toHaveLength(2); // the resolve's own Resolved log is not repeated
+    const santaReveal = events.filter((e) => e.type === 'reveal')[1];
+    expect(santaReveal).toMatchObject({ shooter: 'santa', target: 'player', isRock: true, damage: 2, actionTx: '0xresolve' });
+    expect(kinds.indexOf('itemUsed')).toBeLessThan(kinds.lastIndexOf('reveal'));
+  });
+
+  it('PEEK: secret aim shown as wild spin, target from the reveal', async () => {
+    const f = fake({ santaItems: [6, 0, 0, 0] });
+    f.pending({ turn: 1, pendingKind: 2, pendingActor: 1, santaMode: 3 }, [H(0)], [false]);
+    f.onWait['0xresolve'] = () => { Object.assign(f.raw, { phase: 1, turn: 0 }); return []; };
+    const { b, events } = backend(f);
+    await b.resume();
+    expect(events).toContainEqual({ type: 'waiting', kind: 'santa', secretAim: true });
+    expect(events.find((e) => e.type === 'reveal')).toMatchObject({ target: 'santa', isRock: false, damage: 0 });
+  });
+
+  it('certain shot resolved inside the action tx: reveal comes from the Resolved log', async () => {
+    const f = fake({ remaining: 3, remainingRocks: 3 });
+    const { b, events } = backend(f);
+    await b.resume();
+    f.onWait['0xfire'] = () => { Object.assign(f.raw, { remainingRocks: 2, remaining: 2, santaBumps: 1, turn: 0, nonce: 6n }); return [
+      { eventName: 'Resolved', args: { nonce: 5n, kind: 2, actor: 0, targetIsSanta: true, isRock: true, damage: 1 } }]; };
+    await b.fire([], true);
+    expect(events.some((e) => e.type === 'waiting')).toBe(false);
+    expect(events.find((e) => e.type === 'reveal')).toEqual({ type: 'reveal', kind: 'fire', shooter: 'player', target: 'santa', isRock: true, damage: 1, actionTx: '0xfire' });
+  });
+
+  it("santa's whole certain turn inside the player's action tx is emitted in log order", async () => {
+    const f = fake({ remaining: 3, remainingRocks: 0 });
+    const { b, events } = backend(f);
+    await b.resume();
+    events.length = 0;
+    f.onWait['0xfire'] = () => { Object.assign(f.raw, { remaining: 1, nonce: 7n }); return [
+      { eventName: 'Resolved', args: { nonce: 6n, kind: 2, actor: 0, targetIsSanta: true, isRock: false, damage: 0 } },
+      { eventName: 'ItemUsed', args: { actor: 1, item: 2, slot: 0 } },
+      { eventName: 'Resolved', args: { nonce: 7n, kind: 2, actor: 1, targetIsSanta: true, isRock: false, damage: 0 } }]; };
+    await b.fire([], true);
+    expect(events.map((e) => e.type === 'reveal' ? `reveal:${e.shooter}` : e.type)).toEqual(['reveal:player', 'itemUsed', 'reveal:santa', 'state']);
+  });
+
+  it('goggles peek is persisted by (player, nonce) and restored after reload', async () => {
+    const f = fake();
+    const first = backend(f);
+    await first.b.resume();
+    await first.b.useGoggles([], 0);
+    expect(first.events).toContainEqual({ type: 'peek', isRock: true });
+    const again = backend(f, first.storage);
+    await again.b.resume();
+    expect(again.events).toContainEqual({ type: 'peek', isRock: true });
+    f.raw.nonce = 6n;
+    const later = backend(f, first.storage);
+    await later.b.resume();
+    expect(later.events.some((e) => e.type === 'peek')).toBe(false);
+  });
+
+  it('re-reads the nonce right before resolving and re-decrypts if it moved', async () => {
+    const f = fake();
+    f.pending({ pendingKind: 2, pendingActor: 0, pendingAtSanta: true }, [H(0)], [false]);
+    let reads = 0;
+    const getGame = f.chain.getGame;
+    f.chain.getGame = async () => { if (++reads === 2) f.raw.nonce = 7n; return getGame(); };
+    f.onWait['0xresolve'] = () => { Object.assign(f.raw, { phase: 1 }); return []; };
+    const { b } = backend(f);
+    await b.resume();
+    expect(f.sent).toEqual([['resolve', [PLAYER, 7n, '0xabi', '0xproof']]]);
+  });
+
+  it('insufficient funds emits an error event and rejects', async () => {
+    const f = fake();
+    f.onSend.fire = () => { throw new Error('insufficient funds for gas * price + value'); };
+    const { b, events } = backend(f);
+    await b.resume();
+    await expect(b.fire([], true)).rejects.toThrow();
+    expect(events.at(-1)).toMatchObject({ type: 'error', code: 'insufficientFunds' });
+  });
+});

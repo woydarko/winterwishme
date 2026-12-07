@@ -1,0 +1,74 @@
+// Client game store: mirrors backend state, plus local-only knowledge (queued items, goggles peek, ledger).
+import type { GameEvent, GameView, ItemId, Side } from './game/types';
+
+export type LedgerRow =
+  | { round: number; kind: 'fire' | 'eject'; shooter: Side; target: Side | null; isRock: boolean; damage: number; actionTx?: string; resolveTx?: string }
+  | { round: number; kind: 'load'; n: number; r: number; resolveTx?: string };
+
+export interface UiState {
+  view: GameView | null;
+  queue: number[]; // instant item slots clicked this turn, flushed with the next chain action
+  peek: boolean | null; // private Goggles knowledge of the chambered snowball (true = rock)
+  busy: boolean; // a chain action is in flight
+  status: string; // in-world ticker line
+  ledger: LedgerRow[];
+  over: { playerWon: boolean } | null;
+}
+
+const WAIT_COPY: Record<Extract<GameEvent, { type: 'waiting' }>['kind'], string> = {
+  setup: 'Santa is waddling over to the table…',
+  fire: 'Lighting the fuse…',
+  eject: 'The hair dryer is doing its best…',
+  goggles: 'Wiping the goggles…',
+  santa: 'Santa is thinking (badly)…',
+};
+
+function revealCopy(e: Extract<GameEvent, { type: 'reveal' }>): string {
+  if (e.kind === 'eject') return e.isRock ? 'The dryer melts it down to a rock. One less to worry about.' : 'Just a puddle. It was plain snow.';
+  const who = e.target === 'santa' ? 'Santa' : 'You';
+  if (!e.isRock) return e.target === e.shooter ? 'Fwump. Plain snow. Go again.' : `Fwump. Plain snow. ${who} just look${who === 'You' ? '' : 's'} cold.`;
+  return `BONK! ${who} take${who === 'You' ? '' : 's'} ${e.damage === 2 ? 'two bumps' : 'a bump'}.`;
+}
+
+export function createStore() {
+  let st: UiState = { view: null, queue: [], peek: null, busy: false, status: '', ledger: [], over: null };
+  const subs = new Set<(s: UiState) => void>();
+  const set = (patch: Partial<UiState>) => {
+    st = { ...st, ...patch };
+    subs.forEach((f) => f(st));
+  };
+
+  function apply(e: GameEvent) {
+    switch (e.type) {
+      case 'state': {
+        const mine = e.view.phase === 'AWAIT_PLAYER' && e.view.turn === 'player';
+        return set({ view: e.view, ...(mine && !st.over ? { status: 'Your move.' } : {}) });
+      }
+      case 'waiting': return set({ status: WAIT_COPY[e.kind] });
+      case 'peek': return set({ peek: e.isRock, status: e.isRock ? 'The goggles show a rock. Only you know.' : 'The goggles show plain snow. Only you know.' });
+      case 'reveal': {
+        const { kind, shooter, target, isRock, damage, actionTx, resolveTx } = e;
+        const row: LedgerRow = { round: st.view?.round ?? 0, kind, shooter, target, isRock, damage, actionTx, resolveTx };
+        return set({ peek: null, ledger: [...st.ledger, row], status: revealCopy(e) });
+      }
+      case 'roundLoaded':
+        return set({ peek: null, ledger: [...st.ledger, { round: e.round, kind: 'load', n: e.n, r: e.r, resolveTx: e.txHash }],
+          status: e.round === 1 ? `Round 1: ${e.r} rocks, ${e.n - e.r} plain.` : `Santa reloads with suspicious enthusiasm. ${e.r} rocks, ${e.n - e.r} plain.` });
+      case 'asleep': return set({ status: e.side === 'santa' ? 'Santa dozes off. Five more minutes…' : 'The music box gets you. Zzz…' });
+      case 'gameOver':
+        return set({ over: { playerWon: e.playerWon }, status: e.playerWon ? 'Santa is taking a nap. A long one. Merry Christmas.' : 'You see four Santas. All of them are laughing.' });
+      default: return;
+    }
+  }
+
+  return {
+    get: () => st,
+    set,
+    apply,
+    subscribe(f: (s: UiState) => void) { subs.add(f); return () => subs.delete(f); },
+    /** Player items as displayed: queued slots look used already (optimistic). */
+    tray: (): ItemId[] => (st.view?.playerItems ?? [0, 0, 0, 0]).map((it, i) => (st.queue.includes(i) ? 0 : it)),
+    reset: () => set({ queue: [], peek: null, busy: false, ledger: [], over: null, status: '' }),
+  };
+}
+export type Store = ReturnType<typeof createStore>;
