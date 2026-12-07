@@ -1,15 +1,14 @@
 import math
 import os
-import random
 import sys
 import bpy
 import bmesh
-from mathutils import Euler, Matrix, Vector
-from mathutils.bvhtree import BVHTree
+from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (
     PALETTE,
+    add_bevel,
     apply_transforms,
     bake_vertical_gradient,
     clean_watertight_mesh,
@@ -487,141 +486,54 @@ def build_mitten_item(out_dir):
     export_glb(os.path.join(out_dir, "item_mitten.glb"), animated=False)
 
 
-def _hull_bm(points):
-    """Convex hull of points as a fresh bmesh (crisp planar facets, always closed)."""
-    bm = bmesh.new()
-    verts = [bm.verts.new(p) for p in points]
-    res = bmesh.ops.convex_hull(bm, input=verts)
-    junk = {v for v in res["geom_interior"] + res["geom_unused"] if isinstance(v, bmesh.types.BMVert)}
-    bmesh.ops.delete(bm, geom=list(junk), context="VERTS")
-    return bm
-
-
-def _shade_faces(obj, color_fn):
-    col = obj.data.color_attributes.get("Col") or obj.data.color_attributes.new(name="Col", type="FLOAT_COLOR", domain="CORNER")
-    for poly in obj.data.polygons:
-        c = color_fn(poly)
-        for li in poly.loop_indices:
-            col.data[li].color = c
-
-
-def build_coal(out_dir):
+def build_weight(out_dir):
     reset_scene()
-    rng = random.Random(1225)
-    mat_coal = make_material("CoalRock", PALETTE["charcoal"], roughness=0.42, use_vertex_color=True)
-    mat_ember = make_material("CoalEmber", PALETTE["orange"], roughness=0.6, emission=PALETTE["orange"], emission_strength=2.0, use_vertex_color=True)
-    ember_hot = (1.0, 0.58, 0.10, 1.0)
-    ember_deep = (0.88, 0.18, 0.04, 1.0)
+    iron_top = (0.30, 0.31, 0.36, 1.0)
+    iron_low = (0.12, 0.12, 0.15, 1.0)
+    mat_iron = make_material("WeightIron", PALETTE["charcoal"], roughness=0.5, use_vertex_color=True)
 
-    # Chunky lump: main hull of few jittered points (big crisp facets) + two fused nubs to break the silhouette
-    def lump(n, r, centre, base_z=None):
-        out = []
-        for _ in range(n):
-            d = Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1))).normalized() * rng.uniform(0.80, 1.10)
-            p = Vector((d.x * r[0], d.y * r[1], d.z * r[2])) + centre
-            if base_z is not None:
-                p.z = max(p.z, base_z)
-            out.append(p)
-        return out
+    # Classic cartoon weight: chunky trapezoid block, wide at the base (front = -Y here = glTF +Z)
+    bw, bd, tw, td, h, lip = 0.112, 0.074, 0.076, 0.054, 0.074, 0.010
+    bm = bmesh.new()
+    vs = [bm.verts.new((sx * w * 0.5, sy * d * 0.5, z)) for z, w, d in ((lip, bw, bd), (h, tw, td)) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    for f in ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)):
+        bm.faces.new([vs[i] for i in f])
+    body = create_bmesh_object("WeightBody", bm, mat=mat_iron)
+    add_bevel(body, width=0.006, segments=2)
+    bake_vertical_gradient(body, iron_low, iron_top)
 
-    base = -0.017
-    lumps = [
-        lump(30, (0.042, 0.037, 0.034), Vector((0.0, 0.0, 0.0)), base),
-        lump(12, (0.021, 0.019, 0.018), Vector((-0.024, 0.010, 0.004)), base),
-        lump(12, (0.018, 0.017, 0.016), Vector((0.021, 0.013, 0.008)), base),
+    # Foot plinth so it sits heavy, plus the lug and thick ring handle on top
+    foot = faceted_box("WeightFoot", bw + 0.008, bd + 0.008, lip + 0.002, (0.0, 0.0, (lip + 0.002) * 0.5), mat_iron, bevel_w=0.003, bevel_seg=2)
+    fill_vertex_color(foot, (0.09, 0.09, 0.11, 1.0))
+    lug = faceted_box("WeightLug", 0.018, 0.022, 0.014, (0.0, 0.0, h + 0.005), mat_iron, bevel_w=0.003)
+    fill_vertex_color(lug, iron_low)
+    ring_r, ring_z = 0.021, h + 0.024
+    ring_pts = [(math.cos(i / 16 * math.tau) * ring_r * 1.1, 0.0, ring_z + math.sin(i / 16 * math.tau) * ring_r) for i in range(16)]
+    ring = swept_tube("WeightRing", ring_pts, [0.0064] * 16, mat_iron, sides=8, closed=True, subdiv_per_seg=1)
+    bake_vertical_gradient(ring, iron_low, iron_top)
+
+    # Big chunky embossed "1T" (block letters so the 1 keeps its flag), cream paint, flush on the sloped front face
+    slope = math.atan2((bd - td) * 0.5, h - lip)
+    zc = 0.039
+    yc = -td * 0.5 - (bd - td) * 0.5 * (h - zc) / (h - lip)
+    face = Matrix.Translation((0.0, yc, zc)) @ Matrix.Rotation(-slope, 4, "X")
+    H, s, x1, xt = 0.042, 0.0095, -0.016, 0.014
+    glyphs = [
+        ("OneStem", s, H, (x1, 0.0), 0.0),
+        ("OneFlag", s * 0.95, 0.017, (x1 - 0.0062, H * 0.5 - 0.0070), math.radians(52.0)),
+        ("OneBase", 0.022, s * 0.85, (x1, -H * 0.5 + s * 0.425), 0.0),
+        ("TeeBar", 0.032, s, (xt, H * 0.5 - s * 0.5), 0.0),
+        ("TeeStem", s, H, (xt, 0.0), 0.0),
     ]
-    rock_parts = []
-    for i, pts in enumerate(lumps):
-        obj = create_bmesh_object(f"CoalLump_{i}", _hull_bm(pts), mat=mat_coal)
-        _shade_faces(obj, lambda poly: (lambda g: (g, g, g * 1.15, 1.0))(rng.uniform(0.04, 0.16)))
-        rock_parts.append(obj)
-    coal = unify_vertex_colored_mesh("CoalRock", rock_parts, mat_name="CoalRockVertex", roughness=0.42)
+    letters = []
+    for name, w, hh, (x, z), rot in glyphs:
+        g = faceted_box(name, w, 0.005, hh, (x, -0.0012, z), mat_iron, rot=(0.0, rot, 0.0), bevel_w=0.0012)
+        g.matrix_world = face @ g.matrix_world
+        fill_vertex_color(g, PALETTE["cream"])
+        letters.append(g)
 
-    bm_rock = bmesh.new()
-    bm_rock.from_mesh(coal.data)
-    bvh = BVHTree.FromBMesh(bm_rock)
-    bm_rock.free()
-    centre = Vector((0.0, 0.0, 0.004))
-
-    def surface(dirn, lift=0.0016):
-        dirn = dirn.normalized()
-        hit, n, _, _ = bvh.ray_cast(centre + dirn * 0.2, -dirn)
-        return hit + n * lift
-
-    # Glowing jagged cracks: thin ridges barely proud of the surface, own emissive mesh "CoalEmbers"
-    # so the scene can pulse emissiveIntensity when the coal is blown on
-    def crack(name, d0, d1, steps, zig, w):
-        d0, d1 = Vector(d0).normalized(), Vector(d1).normalized()
-        side = d0.cross(d1).normalized()
-        dirs = [d0.lerp(d1, t / steps) + side * (zig * (1 if t % 2 else -1) * (0 < t < steps)) for t in range(steps + 1)]
-        pts = [surface(d, lift=-0.0002) for d in dirs]
-        return swept_tube(name, pts, [w] * len(pts), mat_ember, sides=4, subdiv_per_seg=1)
-
-    cracks = [
-        crack("CrackA", (-0.9, -0.5, 0.7), (0.6, -0.8, 0.5), 7, 0.10, 0.0016),
-        crack("CrackA2", (-0.05, -0.75, 0.70), (0.25, -1.0, -0.25), 4, 0.08, 0.0012),
-        crack("CrackB", (0.2, 0.6, 1.0), (1.0, 0.2, 0.1), 5, 0.09, 0.0014),
-        crack("CrackC", (-1.0, 0.2, 0.4), (-0.6, -0.9, -0.3), 5, 0.10, 0.0014),
-        crack("CrackD", (-0.4, 1.0, 0.6), (0.8, 0.9, -0.2), 6, 0.10, 0.0015),
-    ]
-    for c in cracks:
-        bake_vertical_gradient(c, ember_deep, ember_hot)
-    join_objects("CoalEmbers", cracks, mat=mat_ember)
-
-    # Naughty-list tag: little red bow on top, string draped over the front (-Y here = glTF +Z forward) to a tag
-    knot_at = surface(Vector((0.1, -0.35, 1.0)), lift=0.003)
-    front = bvh.ray_cast(Vector((0.020, -0.2, -0.004)), Vector((0.0, 1.0, 0.0)))[0]
-    tag_center = Vector((0.020, front.y - 0.005, -0.004))
-    tag_rot = Euler((math.radians(-14.0), 0.0, math.radians(6.0)))
-    tag_m = Matrix.Translation(tag_center) @ tag_rot.to_matrix().to_4x4()
-    eyelet_at = tag_m @ Vector((0.0, 0.0, 0.0052))
-    d0, d1 = (knot_at - centre).normalized(), (eyelet_at - centre).normalized()
-    string_pts = [surface(d0.lerp(d1, t / 6.0)) for t in range(6)] + [eyelet_at]
-    parts = [swept_tube("TagString", string_pts, [0.0012] * len(string_pts), mat_coal, sides=4, subdiv_per_seg=1)]
-    for side in (-1.0, 1.0):
-        petal = faceted_ellipsoid(f"BowLoop_{side}", 0.0085, (1.0, 0.45, 0.62), knot_at + Vector((side * 0.0075, 0.0, 0.0015)), mat_coal, subdivisions=1)
-        petal.rotation_euler = (0.0, side * math.radians(-22.0), side * math.radians(10.0))
-        tail = faceted_box(f"BowTail_{side}", 0.0035, 0.0016, 0.012, knot_at + Vector((side * 0.0045, -0.001, -0.005)), mat_coal, rot=(0.25, side * 0.45, 0.0), bevel_w=0.0)
-        parts += [petal, tail]
-    for p in parts:
-        fill_vertex_color(p, PALETTE["red"])
-    knot = faceted_ellipsoid("BowKnot", 0.0042, (1.0, 0.9, 0.9), knot_at + Vector((0.0, -0.001, 0.0012)), mat_coal, subdivisions=1)
-    fill_vertex_color(knot, PALETTE["dark_red"])
-    tag = faceted_box("Tag", 0.028, 0.0026, 0.016, tag_center, mat_coal, rot=tag_rot, bevel_w=0.001)
-    fill_vertex_color(tag, PALETTE["red"])
-    eyelet = faceted_prism("TagEyelet", 8, 0.0021, 0.0021, 0.0036, eyelet_at, mat_coal, rot=(tag_rot.to_matrix() @ Euler((math.pi / 2, 0.0, 0.0)).to_matrix()).to_euler(), bevel_w=0.0)
-    fill_vertex_color(eyelet, PALETTE["gold"])
-    parts += [knot, tag, eyelet]
-
-    # "NAUGHTY" in cream, raised just proud of the tag's front face
-    bpy.ops.object.text_add(location=(0.0, 0.0, 0.0))
-    txt = bpy.context.active_object
-    txt.data.body = "NAUGHTY"
-    txt.data.align_x = "CENTER"
-    txt.data.align_y = "CENTER"
-    txt.data.size = 0.0046
-    txt.data.extrude = 0.0005
-    txt.data.resolution_u = 2
-    txt.data.fill_mode = "BOTH"
-    bpy.ops.object.convert(target="MESH")
-    txt = bpy.context.active_object
-    txt.data.transform(tag_m @ Matrix.Translation((0.0, -0.0015, -0.0020)) @ Matrix.Rotation(math.pi / 2, 4, "X"))
-    clean_watertight_mesh(txt, merge_dist=2e-6)
-    txt.data.materials.clear()
-    txt.data.materials.append(mat_coal)
-    fill_vertex_color(txt, PALETTE["cream"])
-    parts.append(txt)
-    unify_vertex_colored_mesh("CoalTag", parts, mat_name="CoalTagVertex", roughness=0.7)
-
-    # Origin at base centre: rest on z=0, centred in XY over the rock
-    xs = [v.co.x for v in coal.data.vertices]
-    ys = [v.co.y for v in coal.data.vertices]
-    off = Matrix.Translation((-(min(xs) + max(xs)) * 0.5, -(min(ys) + max(ys)) * 0.5, -min(v.co.z for v in coal.data.vertices)))
-    for o in bpy.data.objects:
-        if o.type == "MESH":
-            o.data.transform(off)
-
-    export_glb(os.path.join(out_dir, "item_coal.glb"), animated=False)
+    unify_vertex_colored_mesh("OneTonWeight", [body, foot, lug, ring] + letters, mat_name="WeightVertex", roughness=0.5, metallic=0.25)
+    export_glb(os.path.join(out_dir, "item_weight.glb"), animated=False)
 
 
 def main():
@@ -635,7 +547,7 @@ def main():
     build_hairdryer(out_dir)
     build_musicbox(out_dir)
     build_mitten_item(out_dir)
-    build_coal(out_dir)
+    build_weight(out_dir)
 
 
 if __name__ == "__main__":
