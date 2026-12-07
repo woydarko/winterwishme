@@ -144,7 +144,7 @@ Start match (both 0 bumps)
 | Rocks per load | 1 … N-1 | At least one rock and one plain snowball |
 | `ITEMS_PER_ROUND` | 2 per side | Dealt at every load |
 | `MAX_ITEM_SLOTS` | 4 per side | Overflow items are discarded |
-| `ROCK_DAMAGE` | 1 bump | 2 with Lump of Coal |
+| `ROCK_DAMAGE` | 1 bump | 2 with One-Ton Weight |
 
 ### 5.2 Round setup (reload)
 1. N ∈ [2, 8] and R ∈ [1, N-1] are derived from the round's revealed FHE seed (§8.5). Both are **public** once revealed.
@@ -162,9 +162,9 @@ On their turn, the active side may do these in any order:
 | Target | Snowball | Result |
 |---|---|---|
 | Opponent | Plain | Nothing. Turn passes. |
-| Opponent | Rock | Opponent +1 bump (+2 with Coal). Turn passes. |
+| Opponent | Rock | Opponent +1 bump (+2 with Weight). Turn passes. |
 | Self | Plain | Nothing. **Shooter takes another turn.** |
-| Self | Rock | Shooter +1 bump (+2 with Coal). Turn passes. |
+| Self | Rock | Shooter +1 bump (+2 with Weight). Turn passes. |
 
 - "Turn passes" is overridden by **Lullaby Music Box**: if the opponent is asleep, they skip that turn and the shooter acts again (§6).
 - After each shot, the remaining-count display updates (one fewer rock or one fewer plain).
@@ -193,14 +193,14 @@ All items sit visibly on each side's half of the table. Using one plays a short 
 | 3 | **Magic Carrot** | Swap the next snowball's content (rock ↔ plain) without revealing it. | Bundled into fire tx | `FHE.not` on encrypted ebool |
 | 4 | **Hair Dryer** | Melt the next snowball out of the cannon. Its content is revealed publicly and it doesn't count as a shot. Turn continues. | Own tx + public decrypt | `FHE.makePubliclyDecryptable` + `FHE.checkSignatures` |
 | 5 | **Lullaby Music Box** | The opponent dozes off and skips their next turn. Can't be used while the opponent is already asleep. | Bundled into fire tx | — |
-| 6 | **Lump of Coal** | Straight off the naughty list: press it into the next snowball. If that snowball is a rock, it deals 2 bumps. A plain snowball wastes it. | Bundled into fire tx | Damage applied after reveal |
+| 6 | **One-Ton Weight** | A cartoon "1T" weight packed into the next snowball. If that snowball is a rock, it deals 2 bumps. A plain snowball wastes it. | Bundled into fire tx | Damage applied after reveal |
 
 Notes:
 - All items are used **on the owner's own turn only**. "Anytime" for Snow Compress means it can be used at any bump count, including 0, where it does nothing.
 - Goggles and Hair Dryer produce information the actor wants **before** deciding, so each gets its own transaction.
-- Compress, Carrot, Music Box and Coal are **queued locally**: their animations play instantly when clicked (optimistic). The queue is **flushed on-chain, in click order, with the next chain action**, whether that's `fire`, `useGoggles` or `useHairDryer` (§9.2). Effects therefore always apply in the order the player saw them.
+- Compress, Carrot, Music Box and Weight are **queued locally**: their animations play instantly when clicked (optimistic). The queue is **flushed on-chain, in click order, with the next chain action**, whether that's `fire`, `useGoggles` or `useHairDryer` (§9.2). Effects therefore always apply in the order the player saw them.
 - Carrot flips the **chambered** snowball. If that snowball is then Hair-Dryered, the flip applied to the ejected one.
-- Coal arms the **next fired shot** (contract/code name: `MITTEN`, `mittenArmed`; item id 6 unchanged). It survives a Hair Dryer ejection and applies to whatever is fired next this turn. It's wasted if that snowball is plain.
+- The Weight arms the **next fired shot** (contract/code name: `MITTEN`, `mittenArmed`; item id 6 unchanged). It survives a Hair Dryer ejection and applies to whatever is fired next this turn. It's wasted if that snowball is plain.
 - Carrot after Goggles (player): the client flips the known value locally, so the player still knows the content.
 - Hair Dryer on the last snowball empties the cannon and triggers reload.
 - Item drop weights (default, equal): each item 1/6. Builder may tune.
@@ -211,7 +211,7 @@ Flavor text (UI tooltips):
 - Magic Carrot: "Wave it at the cannon. Things get… swapped."
 - Hair Dryer: "Plugged into what, exactly? Don't ask."
 - Lullaby Music Box: "Plays the most boring song ever written."
-- Lump of Coal: "Straight off the naughty list. Pack it into the next snowball: a rock hits twice as hard."
+- One-Ton Weight: "Borrowed from a cartoon. Do not drop on toes."
 
 ---
 
@@ -229,15 +229,15 @@ Let `p = r / n` (public).
 1. **Heal:** if Santa has ≥1 bump and owns Snow Compress, use it (repeat while useful).
 2. **Lullaby:** if Santa owns Music Box and the player is awake, use it.
 3. **Certain outcomes:**
-   - `p == 1` (all rocks): use Lump of Coal if owned. Target = PLAYER.
+   - `p == 1` (all rocks): use the One-Ton Weight if owned. Target = PLAYER.
    - `p == 0` (all plain): target = SELF (free extra turn).
 4. **Uncertain (0 < p < 1):**
    - a. If Santa owns **Goggles**, use them. `K` = encrypted next value (true = rock). His policy is "aim at the player iff rock", so his aim **is** `K` and stays encrypted until the shot reveals.
-     - If Santa also owns **Carrot**: `next' = FHE.or(K, true)` (a plain snowball is flipped to rock, a rock stays rock), with `flipEnc = FHE.not(K)`. Target = PLAYER (public). Coal used if owned (public). Reveal `[next', flipEnc]`. Carrot is consumed only if `flipEnc` is revealed true (otherwise Santa "pockets it back").
-     - Else: aim = `K`. If Santa owns Coal, it's armed conditionally: it's consumed and doubles damage only if `K` is revealed true. Reveal `[K]`.
+     - If Santa also owns **Carrot**: `next' = FHE.or(K, true)` (a plain snowball is flipped to rock, a rock stays rock), with `flipEnc = FHE.not(K)`. Target = PLAYER (public). Weight used if owned (public). Reveal `[next', flipEnc]`. Carrot is consumed only if `flipEnc` is revealed true (otherwise Santa "pockets it back").
+     - Else: aim = `K`. If Santa owns the Weight, it's armed conditionally: it's consumed and doubles damage only if `K` is revealed true. Reveal `[K]`.
    - b. Else if Santa owns **Hair Dryer** and `0.4 ≤ p ≤ 0.6`: use the Hair Dryer (own reveal cycle), then re-run the procedure on the new state.
    - c. Else (blind):
-     - `p > 0.5` → target PLAYER (use Coal if owned).
+     - `p > 0.5` → target PLAYER (use the Weight if owned).
      - `p < 0.5` → target SELF.
      - `p == 0.5` → coin flip `c = FHE.randEbool()`, revealed with the shot. Reveal `[next, c]`.
 5. Fire.
@@ -342,9 +342,9 @@ struct Game {
     bool   playerAsleep; bool santaAsleep;
     bool   nextDrawn;  ebool next;                 // chambered snowball
     bool   flippedPublic;                          // player's Carrot (public)
-    bool   mittenArmed;                            // public coal (item 6) armed for next fired shot
+    bool   mittenArmed;                            // public weight (item 6) armed for next fired shot
     SantaMode santaMode;                           // NONE | PEEK | PEEK_CARROT | COIN  (how to read Santa's reveal)
-    bool   santaMittenConditional;                 // Santa coal (item 6) applies iff revealed rock
+    bool   santaMittenConditional;                 // Santa weight (item 6) applies iff revealed rock
     bool   seedPending;                            // reveal batch includes next-round seed
     Turn   turn;                                   // PLAYER | SANTA
     Phase  phase;                                  // IDLE | AWAIT_PLAYER | PENDING_REVEAL | OVER
@@ -480,7 +480,7 @@ Stylized low-poly with toon shading (`MeshToonMaterial`, 3–4 band ramp), soft 
 ### 12.5 Props
 - Snowball cannon: small brass barrel with a red ribbon, a hopper on top, mounted on a lazy-susan cake stand.
 - Snowballs: plain = fluffy white. Rock = the same snowball, but on hit it bursts to show a grey rock (only at reveal).
-- Items: goggles with red-nose lenses, cloth compress bag of snow, oversized carrot with sparkles, retro hair dryer with a comically long cord leading nowhere, wind-up music box with a dancing reindeer, a chunky faceted lump of coal with glowing ember cracks and a red "NAUGHTY" tag.
+- Items: goggles with red-nose lenses, cloth compress bag of snow, oversized carrot with sparkles, retro hair dryer with a comically long cord leading nowhere, wind-up music box with a dancing reindeer, a chunky faceted cartoon iron weight with a ring handle and a big embossed "1T".
 
 ### 12.6 Asset sourcing
 - CC0 low-poly packs (Kenney, Quaternius, Poly Pizza CC0 only) for trees, table, presents, sleigh.
@@ -520,13 +520,13 @@ Stylized low-poly with toon shading (`MeshToonMaterial`, 3–4 band ramp), soft 
 | D03 | Player asleep (screen darkens, Zzz) | Santa's Music Box | yes |
 | D04 | Player KO (tilt, fall, white-out) | Game over | no |
 
-C06 / A03 Lump of Coal: player picks the coal off the tray, blows on it so the cracks glow, presses it into the hopper (puff + sizzle). Santa grumbles, polishes it on his belly, drops it into the hopper.
+C06 / A03 One-Ton Weight: both mittens grab it and struggle to lift it (slow rise, trembling mittens, camera dips), hold it over the hopper, then let go: it drops fast with a huge THUD, cannon and cake stand squash and bounce, snow puffs, small camera kick. Santa strains, belly wobbling, stumbles a step sideways and drops it into the hopper with the same THUD.
 
 ---
 
 ## 14. Audio Design
 - **Music:** an original jaunty winter loop (sleigh bells, pizzicato, tuba). It slows and detunes slightly as bumps increase. A suspense layer (drum roll) fades in during fuse loops. Public-domain carol melodies are allowed only in original arrangements.
-- **SFX:** cannon "poomf", snow "fwump", rock "BONK" (cartoon), bump "boing", fuse hiss, hair dryer whirr, music box tune, goggles squeak, carrot sparkle, coal crunch + ember sizzle, snore, hiccups, belly laugh, wind ambience, string-light hum.
+- **SFX:** cannon "poomf", snow "fwump", rock "BONK" (cartoon), bump "boing", fuse hiss, hair dryer whirr, music box tune, goggles squeak, carrot sparkle, iron weight scrape + cartoon THUD, snore, hiccups, belly laugh, wind ambience, string-light hum.
 - **Barks:** Santa voice lines in gibberish/mumble ("Hoh-hoh-hic!") or text-only speech bubbles. No AI voice is used in the video pitch (bounty rule). In-game barks may use recorded human voice or sound effects.
 - Mix: SFX priority over music. Mute and volume toggles.
 
@@ -578,13 +578,13 @@ Mouse primary. Keyboard: `1–4` use item slot, `S` blast Santa, `M` blast mysel
 | Snow Compress at 0 bumps | Allowed, no effect, item consumed |
 | Music Box while opponent already asleep | Not allowed (UI disables; contract reverts) |
 | Both sides asleep | Impossible: using Music Box requires the opponent to be awake, and sleep clears at the start of the skipped turn |
-| Coal + plain snowball | Coal consumed, no effect |
-| Coal + rock pushes past 4 bumps | Clamp to 4, KO |
+| Weight + plain snowball | Weight consumed, no effect |
+| Weight + rock pushes past 4 bumps | Clamp to 4, KO |
 | Carrot then Goggles | Queued Carrot is flushed in the `useGoggles` tx before the peek, so Goggles shows the post-flip value |
-| Carrot/Coal queued, then Hair Dryer | Queue flushed first. Carrot flips the ejected snowball. Coal stays armed for the next fired shot |
+| Carrot/Weight queued, then Hair Dryer | Queue flushed first. Carrot flips the ejected snowball. Weight stays armed for the next fired shot |
 | Sleep when the cannon empties | Sleep is cleared at reload. The player starts the new round |
 | Item use on the opponent's turn | Not allowed. Items are own-turn only |
-| Second Lump of Coal while one is armed | Reverts `ItemNotUsable` (one coal per shot) |
+| Second One-Ton Weight while one is armed | Reverts `ItemNotUsable` (one weight per shot) |
 | Goggles on a certain snowball (all rocks or all plain left) | Reverts `ItemNotUsable`; the outcome is already public. UI disables Goggles |
 | `startGame` while a match is in play | Allowed (escape hatch if a relayer stalls), but records the abandoned match as a loss (`GameOver(false)`) |
 | Goggles then Carrot (player) | Client flips local knowledge |
@@ -602,7 +602,7 @@ Mouse primary. Keyboard: `1–4` use item slot, `S` blast Santa, `M` blast mysel
 ## 18. Testing and QA
 
 ### 18.1 Contract (Hardhat, mock FHE)
-- Unit: round load bounds (2 ≤ N ≤ 8, 1 ≤ R ≤ N-1), lazy draw distribution (statistical test over many draws, all-rock and all-plain edges), pool accounting with flips, each item effect, sleep/skip logic, Coal double damage, KO clamp, turn order, reload on empty, ACL (player can't user-decrypt `next` without Goggles; expect the "not authorized to user decrypt" error), reveal flow with `fhevm.publicDecrypt` → `resolve`, invalid proof revert, replay revert, permissionless resolve.
+- Unit: round load bounds (2 ≤ N ≤ 8, 1 ≤ R ≤ N-1), lazy draw distribution (statistical test over many draws, all-rock and all-plain edges), pool accounting with flips, each item effect, sleep/skip logic, Weight double damage, KO clamp, turn order, reload on empty, ACL (player can't user-decrypt `next` without Goggles; expect the "not authorized to user decrypt" error), reveal flow with `fhevm.publicDecrypt` → `resolve`, invalid proof revert, replay revert, permissionless resolve.
 - Santa AI: table-driven tests for each branch of §7.2 (certain p, peek + carrot, peek only, hair dryer band, blind >, <, =).
 - Coverage target: ≥ 85% lines on `WinterWishMe.sol`.
 
@@ -717,7 +717,7 @@ Cut order if behind (last cut first): stretch Quick Play → Santa Hair Dryer br
 
 ### 23.2 Decided by design (correctable)
 - Name "Winter Wish Me".
-- Item 6 replaced the earlier Eggnog idea (Eggnog was tied to the dropped drunk mechanic). It shipped first as a Packing Mitten, then became the Lump of Coal (owner playtest: the player already wears mittens, so a mitten item read oddly). Mechanics and id unchanged.
+- Item 6 replaced the earlier Eggnog idea (Eggnog was tied to the dropped drunk mechanic). It shipped first as a Packing Mitten, then became the Lump of Coal (owner playtest: the player already wears mittens, so a mitten item read oddly), and was then replaced by the cartoon One-Ton Weight per owner request (funnier). Mechanics and id unchanged.
 - Constants in §5.1. Player starts each round. Item weights equal.
 - Santa decision thresholds (§7.2).
 - FHE-drawn round seed revealed with the last snowball, instead of `prevrandao` (§8.5). Anti-grinding.
@@ -746,4 +746,4 @@ Cut order if behind (last cut first): stretch Quick Play → Santa Hair Dryer br
 - **HCU:** Homomorphic Complexity Units, the per-tx FHE cost budget (20M global / 5M depth).
 - **Burner wallet:** a temporary in-browser wallet funded once and used to sign gameplay silently.
 - **AOE:** Anywhere on Earth (UTC-12).
-- **Lump of Coal:** item 6 (`MITTEN` in contract and code). Pressed into the next snowball; a rock then deals 2 bumps.
+- **One-Ton Weight:** item 6 (`MITTEN` in contract and code). Packed into the next snowball; a rock then deals 2 bumps.
