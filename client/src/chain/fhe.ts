@@ -13,14 +13,29 @@ export async function createFhe({ publicClient, walletClient, contract, relayer 
   const pick = (r: Record<string, unknown>, h: Hex) => r[h] ?? r[h.toLowerCase()];
   return {
     async decryptPublic(handles) {
-      const r = await sdk.decryption.decryptPublicValues([...handles]);
+      const r = await retryAcl(() => sdk.decryption.decryptPublicValues([...handles]));
       return { clear: handles.map((h) => pick(r.clearValues, h)), abi: r.abiEncodedClearValues, proof: r.decryptionProof };
     },
     // Goggles: EIP-712 permit signed silently by the burner; only this player is ACL-allowed on the handle.
     async decryptUser(handle) {
-      const r = await sdk.decryption.decryptValues([{ encryptedValue: handle, contractAddress: contract }]);
+      const r = await retryAcl(() => sdk.decryption.decryptValues([{ encryptedValue: handle, contractAddress: contract }]));
       const v = pick(r, handle);
       return v === true || v === 1n || v === 'true';
     },
   };
+}
+
+/**
+ * The SDK checks the ACL on whichever RPC node answers; right after the tx that allowed a handle, a lagging
+ * node still says "not allowed" and the SDK reports DECRYPTION_FAILED as non-retryable. Seen on Sepolia
+ * (the handle was allowed seconds later), so retry a few times before giving up.
+ */
+export async function retryAcl<T>(f: () => Promise<T>, tries = 6, delayMs = 1500): Promise<T> {
+  for (let i = 1; ; i++) {
+    try { return await f(); } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (i >= tries || code !== 'DECRYPTION_FAILED') throw e;
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+  }
 }

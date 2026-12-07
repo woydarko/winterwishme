@@ -10,7 +10,9 @@ export const DEFAULT_RPC = 'https://ethereum-sepolia-rpc.publicnode.com';
 const POLL_MS = 500;
 // Explicit gas skips estimation (one RPC round trip) and works behind an unconfirmed resolve.
 // Contracts measured worst case ~410k (test "worst-case gas"); these leave headroom.
-const GAS: Record<WriteFn, bigint> = { startGame: 1_000_000n, useGoggles: 600_000n, useHairDryer: 1_000_000n, fire: 1_000_000n, resolve: 1_000_000n };
+// Measured on Sepolia (real FHEVM host calls ≈3x the mock): resolve ≤1.25M, startGame ≤0.78M, fire ≤0.56M, goggles ≤0.45M.
+// ~2x headroom; fire/useHairDryer can run a chain of Santa's certain shots in-tx. Only gasUsed is charged.
+const GAS: Record<WriteFn, bigint> = { startGame: 1_600_000n, useGoggles: 1_000_000n, useHairDryer: 2_500_000n, fire: 2_500_000n, resolve: 3_000_000n };
 
 export function createClients(account: Account, rpcUrl = DEFAULT_RPC) {
   const transport = http(rpcUrl);

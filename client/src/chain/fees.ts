@@ -1,13 +1,16 @@
 // EIP-1559 fees aimed at the next block: waiting for inclusion is the slowest part of a turn (DEPLOYMENTS.md p50 10.7 s).
-const MIN_TIP = 1_500_000_000n; // 1.5 gwei
+// FHE txs use ~0.5-1.25M gas, so the tip dominates cost: 1.5 gwei drained ~0.045 ETH in one probe.
+// Sepolia base fee is ~0 and most txs tip ~0, so a small floor still wins the next block; cap guards spikes.
+const MIN_TIP = 100_000_000n; // 0.1 gwei
+const MAX_TIP = 2_000_000_000n; // 2 gwei
 
 export interface Fees { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint }
 
-/** tip = max(1.5 gwei, p75 of recent rewards, nearest rank); maxFee = 2 * next base fee + tip. */
+/** tip = clamp(p75 of recent rewards, 0.1 gwei, 2 gwei); maxFee = 2 * next base fee + tip. */
 export function pickFees(baseFeeNext: bigint, rewards: bigint[]): Fees {
   const sorted = [...rewards].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const p75 = sorted.length ? sorted[Math.ceil(sorted.length * 0.75) - 1] : 0n;
-  const tip = p75 > MIN_TIP ? p75 : MIN_TIP;
+  const tip = p75 < MIN_TIP ? MIN_TIP : p75 > MAX_TIP ? MAX_TIP : p75;
   return { maxPriorityFeePerGas: tip, maxFeePerGas: 2n * baseFeeNext + tip };
 }
 
