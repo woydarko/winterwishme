@@ -13,7 +13,7 @@ export const ITEM_USE_DURATIONS: Record<Exclude<ItemId, 0>, number> = {
   3: 3.5, // Magic Carrot
   4: 3.3, // Hair Dryer
   5: 3.9, // Lullaby Music Box
-  6: 3.2, // Lump of Coal
+  6: 3.2, // One-Ton Weight
 };
 
 export function getItemUseDuration(item: ItemId): number {
@@ -79,6 +79,12 @@ const P_ITEM_SCALE = 0.9;
 /** Santa's items sit in front of his belly (the beard ends around z -1.0) and are scaled to his big hands. */
 const S_HOLD = new THREE.Vector3(-0.34, 1.08, -0.96);
 const S_ITEM_SCALE = 1.7;
+/** One-Ton Weight (camera space): dragged in low, heaved up to chest height, then let go toward the hopper. */
+const W_LOW = new THREE.Vector3(0.0, -0.3, -0.6);
+const W_HIGH = new THREE.Vector3(0.0, -0.02, -0.68);
+/** Action phase (midT) at which the weight hits the hopper; cues.ts places 'item.weight.drop' on it. */
+export const WEIGHT_IMPACT = 0.8;
+const WEIGHT_IMPACT_T = 0.30 + 0.58 * WEIGHT_IMPACT;
 
 export interface ItemChoreographyState {
   side: Side;
@@ -90,7 +96,7 @@ export interface ItemChoreographyState {
   biteDone: boolean;
   swirlBuilt: boolean;
   compressPuffed: boolean;
-  coalPressed: boolean;
+  weightDropped: boolean;
   dryerPuffed: boolean;
   dozeTriggered: boolean;
   followThroughFired: boolean;
@@ -113,8 +119,8 @@ export class ItemChoreographyRunner {
   private readonly itemWobble = new Spring(165, 10, 0);
   private itemMesh: THREE.Group | null = null;
   private activeSlot: { side: Side; slot: number } | null = null;
-  /** Lump of Coal ember cracks: a per-use material clone so only the held coal glows. */
-  private embers: { mesh: THREE.Mesh; original: THREE.Material | THREE.Material[]; mat: THREE.MeshToonMaterial } | null = null;
+  /** Santa's root was shifted by the weight stumble and must go back to basePos on finish. */
+  private santaShifted = false;
 
   // Scratch objects (zero per-frame allocations)
   private readonly vecA = new THREE.Vector3();
@@ -201,14 +207,6 @@ export class ItemChoreographyRunner {
         );
       }
       this.activeRoot.add(this.itemMesh);
-      const emberMesh = item === 6 ? (this.itemMesh.getObjectByName('CoalEmbers') as THREE.Mesh | undefined) : undefined;
-      const emberSrc = emberMesh?.isMesh ? (Array.isArray(emberMesh.material) ? emberMesh.material[0] : emberMesh.material) : null;
-      if (emberMesh && emberSrc) {
-        const mat = emberSrc.clone() as THREE.MeshToonMaterial;
-        this.choreoMats.push(mat);
-        this.embers = { mesh: emberMesh, original: emberMesh.material, mat };
-        emberMesh.material = mat;
-      }
     }
 
     const trayPos = this.props.slotGroups[side][safeSlot].position;
@@ -221,8 +219,10 @@ export class ItemChoreographyRunner {
     this.itemWobble.velocity = 0;
     this.itemWobble.target = 0;
 
-    const handPos = side === 'player' ? this.camPoint(P_HOLD, new THREE.Vector3()) : S_HOLD.clone();
-    const pickupCurve = buildPickupCurve(trayPos, handPos, side === 'player' ? 0.16 : 0.26);
+    const heavy = item === 6; // the weight is dragged in low, not swung up
+    const handPos = side === 'player' ? this.camPoint(heavy ? W_LOW : P_HOLD, new THREE.Vector3()) : S_HOLD.clone();
+    if (heavy && side === 'santa') handPos.y -= 0.1;
+    const pickupCurve = buildPickupCurve(trayPos, handPos, heavy ? 0.03 : side === 'player' ? 0.16 : 0.26);
 
     if (side === 'santa') {
       this.santa.playAction('ItemReach', { loop: false, fadeSec: 0.16 });
@@ -240,7 +240,7 @@ export class ItemChoreographyRunner {
       biteDone: false,
       swirlBuilt: false,
       compressPuffed: false,
-      coalPressed: false,
+      weightDropped: false,
       dryerPuffed: false,
       dozeTriggered: false,
       followThroughFired: false,
@@ -315,6 +315,7 @@ export class ItemChoreographyRunner {
         this.vecB.set(this.vecA.x * 0.35, -0.27, -0.56).lerp(this.vecC.copy(P_HOLD).add(P_HAND_OFF), k);
         this.hands.rightHand.position.copy(this.vecB);
         this.hands.rightHand.rotation.set(0.40 - 0.18 * k, -0.24, 0.08);
+        if (s.item === 6) this.placeWeightHands(this.activeRoot.position, 0, k);
         if (!reducedMotion) {
           this.cameraOffsets.rotOffset.x -= 0.022 * (1 - k);
         }
@@ -555,44 +556,40 @@ export class ItemChoreographyRunner {
       }
 
       case 6: {
-        // Lump of Coal: hold it up near the face (tag toward the camera) and blow on it so the embers flare,
-        // then thrust forward and lob it into the hopper, where it is pressed in with a puff of steam and snow.
-        const blowEnd = 0.431; // clip t 0.55
-        const hand = this.hands.rightHand.position;
-        if (midT < blowEnd) {
-          const p = midT / blowEnd;
-          const near = easeInOutCubic(Math.min(1, p / 0.4));
-          L.copy(P_HOLD).lerp(this.vecA.set(0.05, -0.1, -0.44), near);
-          this.placePlayerItem(L);
-          this.activeRoot.quaternion.copy(this.camera.quaternion); // front (+Z, the tag) faces the viewer
-          const blow = p > 0.35 && p < 0.8 ? Math.sin(((p - 0.35) / 0.45) * Math.PI) : 0;
-          this.activeRoot.rotateX(-0.35 * blow); // short forward tilt into the breath
-          this.activeRoot.rotateZ(wobble * 0.08);
-          if (!reducedMotion) this.cameraOffsets.posOffset.z -= 0.012 * blow;
-          this.setEmbers(p < 0.6 ? THREE.MathUtils.lerp(1, 4, p / 0.6) : THREE.MathUtils.lerp(4, 2, (p - 0.6) / 0.4));
+        // One-Ton Weight: both mittens heave it up (slow, slipping, trembling; the camera dips with the effort),
+        // hold it out, let go: it drops fast into the hopper with a THUD and the cannon + cake stand squash and bounce.
+        const liftEnd = 0.45;
+        const holdEnd = 0.66;
+        const shake = reducedMotion ? 0 : 1;
+        if (midT < holdEnd) {
+          const k = Math.min(1, midT / liftEnd);
+          const rise = Math.max(0, easeInOutCubic(k) - 0.07 * Math.sin(k * Math.PI * 3) ** 2 * (1 - k)); // up, slip, up
+          const hold = midT > liftEnd ? easeInOutCubic((midT - liftEnd) / (holdEnd - liftEnd)) : 0;
+          const strain = midT < liftEnd ? 0.5 + 0.5 * Math.sin(k * Math.PI) : 0.7;
+          L.copy(W_LOW).lerp(W_HIGH, rise);
+          L.z -= 0.06 * hold; // pushed out toward the cannon
+          L.x += Math.sin(t * 71) * 0.005 * strain * shake;
+          L.y += Math.sin(t * 59) * 0.004 * strain * shake;
+          this.camPoint(L, this.activeRoot.position);
+          this.activeRoot.quaternion.copy(this.camera.quaternion); // "1T" (+Z) faces the viewer
+          this.activeRoot.rotateX(0.12 - 0.1 * rise);
+          this.activeRoot.rotateZ(Math.sin(t * 23) * 0.05 * strain * shake + wobble * 0.04);
+          this.placeWeightHands(this.activeRoot.position, strain * shake, 1);
+          if (!reducedMotion) {
+            this.cameraOffsets.posOffset.y -= 0.025 * strain;
+            this.cameraOffsets.rotOffset.x -= 0.02 * strain;
+            this.cameraOffsets.rotOffset.z += Math.sin(t * 47) * 0.004 * strain;
+          }
         } else {
-          const throwT = THREE.MathUtils.clamp((midT - blowEnd) / (0.862 - blowEnd), 0, 1); // lands at clip t 0.80
-          const thrust = Math.sin(Math.min(1, throwT * 1.6) * Math.PI);
-          hand.set(0.12 - 0.06 * thrust, -0.2 + 0.05 * thrust, -0.5 - 0.18 * thrust);
-          this.camPoint(this.vecA.set(0.05, -0.1, -0.44), this.vecA);
-          const fly = easeInOutCubic(throwT);
-          this.activeRoot.position.lerpVectors(this.vecA, this.hopper, fly);
-          this.activeRoot.position.y += Math.sin(fly * Math.PI) * 0.3;
+          this.weightDrop(s, midT, t, holdEnd, this.camPoint(this.vecA.copy(W_HIGH).setZ(W_HIGH.z - 0.06), this.vecA), reducedMotion);
           this.activeRoot.quaternion.copy(this.camera.quaternion);
-          this.activeRoot.rotateX(fly * 2.4);
-          this.setEmbers(2);
-          if (throwT >= 1 && !s.coalPressed) {
-            s.coalPressed = true;
-            this.itemWobble.impulse(7.0);
-            this.props.burst.spawn(this.hopper, 12, 0xf0f7ff, 1.0, 2.8);
-            this.props.burst.spawn(this.hopper, 8, 0xd8f1ff, 0.8, -1.4); // steam
-          }
-          if (s.coalPressed) {
-            const impactK = Math.min(1, (midT - 0.862) / 0.138);
-            this.activeRoot.position.y -= 0.05 * easeOutCubic(impactK); // pressed down into the hopper mouth
-            this.props.cannon.barrelGroup.position.y = this.props.cannon.barrelRestY - Math.sin(impactK * Math.PI) * 0.03;
-            if (!reducedMotion) this.cameraOffsets.posOffset.y -= 0.02 * Math.sin(impactK * Math.PI);
-          }
+          this.activeRoot.rotateX(0.02 + 0.5 * THREE.MathUtils.clamp((midT - holdEnd) / (WEIGHT_IMPACT - holdEnd), 0, 1));
+          // Let go: both mittens flick up and apart, then drift back to rest
+          const rel = easeOutCubic(Math.min(1, (midT - holdEnd) / 0.12));
+          this.hands.leftHand.position.set(-0.18 - 0.12 * rel, -0.06 + 0.04 * rel, -0.5);
+          this.hands.rightHand.position.set(0.18 + 0.12 * rel, -0.06 + 0.04 * rel, -0.5);
+          this.hands.leftHand.rotation.set(0.3 - 0.4 * rel, 0.5, 0.35);
+          this.hands.rightHand.rotation.set(0.3 - 0.4 * rel, -0.5, -0.35);
         }
         break;
       }
@@ -745,41 +742,73 @@ export class ItemChoreographyRunner {
       }
 
       case 6: {
-        // Santa grumbles at the coal (head shake), rubs it on his belly in small circles, then drops it in the hopper
-        if (midT < 0.3) {
-          pos.copy(S_HOLD);
-          if (!reducedMotion) this.santa.head.rotation.y += Math.sin((midT / 0.3) * Math.PI * 4) * 0.22 * Math.sin((midT / 0.3) * Math.PI);
-          this.setEmbers(1);
-        } else if (midT < 0.65) {
-          const r = (midT - 0.3) / 0.35;
-          const ang = r * Math.PI * 2 * 2.5;
-          const fade = Math.sin(r * Math.PI);
-          pos.set(-0.12 + Math.cos(ang) * 0.07 * fade, 0.98 + Math.sin(ang) * 0.06 * fade, -0.9);
-          this.setEmbers(1 + 2 * fade);
-        } else {
-          const k = easeInOutCubic(Math.min(1, (midT - 0.65) / 0.2));
-          this.vecA.copy(this.hopper);
-          this.vecA.y += 0.25;
-          pos.lerpVectors(this.vecB.set(-0.12, 0.98, -0.9), this.vecA, k);
-          pos.y += Math.sin(k * Math.PI) * 0.12;
-          if (midT > 0.85) pos.y = this.hopper.y + 0.25 * (1 - easeInOutCubic(Math.min(1, (midT - 0.85) / 0.1)));
-          this.setEmbers(2);
-          if (midT >= 0.95 && !s.coalPressed) {
-            s.coalPressed = true;
-            this.itemWobble.impulse(6.5);
-            this.santa.impulseSecondary(0.32, 0.24, 0.30);
-            this.props.burst.spawn(this.hopper, 12, 0xf0f7ff, 1.0, 2.8);
-            this.props.burst.spawn(this.hopper, 8, 0xd8f1ff, 0.8, -1.4);
-          }
+        // Santa strains to lift the weight (belly wobbling), stumbles a step sideways under it, then drops it
+        // into the hopper with the same THUD and cannon bounce.
+        const holdEnd = 0.66;
+        const shake = reducedMotion ? 0 : 1;
+        const stepK = easeOutBack(THREE.MathUtils.clamp((midT - 0.28) / 0.22, 0, 1));
+        const back = easeInOutCubic(THREE.MathUtils.clamp((midT - WEIGHT_IMPACT) / 0.2, 0, 1));
+        const side = 0.14 * stepK * (1 - back);
+        this.santa.root.position.set(
+          this.santa.basePos.x + side,
+          this.santa.basePos.y + Math.abs(Math.sin(THREE.MathUtils.clamp((midT - 0.28) / 0.22, 0, 1) * Math.PI)) * 0.04,
+          this.santa.basePos.z,
+        );
+        this.santaShifted = true;
+        if (Math.floor(midT * 9) !== Math.floor(Math.max(0, midT - 0.02) * 9) && midT < holdEnd) {
+          this.santa.impulseSecondary(0.22, 0.08, 0.12); // belly wobbles with each heave
         }
-        this.activeRoot.rotation.set(0, Math.PI, wobble * 0.06); // tag faces Santa
+        if (midT < holdEnd) {
+          const rise = easeInOutCubic(Math.min(1, midT / 0.45));
+          pos.copy(S_HOLD).add(this.vecA.set(side, -0.1 + 0.16 * rise, 0.04));
+          pos.x += Math.sin(t * 63) * 0.008 * shake;
+          pos.y += Math.sin(t * 51) * 0.006 * shake;
+          this.activeRoot.rotation.set(0.05, 0, Math.sin(t * 19) * 0.06 * shake + wobble * 0.05);
+        } else {
+          this.weightDrop(s, midT, t, holdEnd, this.vecB.copy(S_HOLD).add(this.vecA.set(side, 0.06, 0.04)), reducedMotion);
+          this.activeRoot.rotation.set(0.05 + 0.4 * THREE.MathUtils.clamp((midT - holdEnd) / (WEIGHT_IMPACT - holdEnd), 0, 1), 0, 0);
+        }
         break;
       }
     }
   }
 
-  private setEmbers(intensity: number): void {
-    if (this.embers) this.embers.mat.emissiveIntensity = intensity;
+  /** Mittens on both sides of the weight at world point `at` (camera-relative), trembling with `strain`. */
+  private placeWeightHands(at: THREE.Vector3, strain: number, k: number): void {
+    this.vecD.copy(at).sub(this.camera.position).applyQuaternion(this.quatA.copy(this.camera.quaternion).invert());
+    const tr = Math.sin(performance.now() * 0.06) * 0.006 * strain;
+    this.hands.leftHand.position.lerpVectors(P_LEFT_REST, this.vecC.set(this.vecD.x - 0.1, this.vecD.y - 0.02 + tr, this.vecD.z + 0.08), k);
+    this.hands.rightHand.position.set(this.vecD.x + 0.1, this.vecD.y - 0.02 - tr, this.vecD.z + 0.08);
+    this.hands.leftHand.rotation.set(0.3, 0.5, 0.35);
+    this.hands.rightHand.rotation.set(0.3, -0.5, -0.35);
+  }
+
+  /**
+   * Shared weight drop: from `from` (world) it falls fast into the hopper (gravity ease), lands at WEIGHT_IMPACT
+   * with a snow puff, then sinks in while the cannon + cake stand squash and bounce and the camera takes a kick.
+   */
+  private weightDrop(s: ItemChoreographyState, midT: number, t: number, holdEnd: number, from: THREE.Vector3, reducedMotion: boolean): void {
+    const pos = this.activeRoot.position;
+    const f = THREE.MathUtils.clamp((midT - holdEnd) / (WEIGHT_IMPACT - holdEnd), 0, 1);
+    pos.lerpVectors(from, this.hopper, easeOutCubic(f)); // shoved forward...
+    pos.y = THREE.MathUtils.lerp(from.y, this.hopper.y, f * f) + Math.sin(Math.min(1, f * 2) * Math.PI) * 0.04 * (1 - f); // ...and drops like a stone
+    if (f >= 1 && !s.weightDropped) {
+      s.weightDropped = true;
+      this.itemWobble.impulse(8.0);
+      this.props.burst.spawn(this.hopper, 16, 0xf0f7ff, 1.2, 2.8);
+      this.props.burst.spawn(this.hopper, 8, 0xd8f1ff, 0.7, -1.0);
+      if (s.side === 'santa') this.santa.impulseSecondary(0.3, 0.2, 0.26);
+    }
+    if (!s.weightDropped) return;
+    const tau = THREE.MathUtils.clamp((t - WEIGHT_IMPACT_T) / (1 - WEIGHT_IMPACT_T), 0, 1);
+    pos.y -= 0.07 * easeOutCubic(tau * 2); // pressed down into the hopper mouth
+    const sq = 0.16 * Math.exp(-4.5 * tau) * Math.cos(tau * Math.PI * 5);
+    this.props.cannon.root.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
+    if (!reducedMotion) {
+      const kick = Math.exp(-6 * tau);
+      this.cameraOffsets.posOffset.y -= 0.03 * kick * Math.abs(Math.cos(tau * Math.PI * 4));
+      this.cameraOffsets.rotOffset.x += 0.015 * kick;
+    }
   }
 
   finish(): void {
@@ -789,14 +818,15 @@ export class ItemChoreographyRunner {
     this.packedBall.visible = false;
     this.packedBall.scale.setScalar(1);
     this.props.cannon.barrelGroup.position.y = this.props.cannon.barrelRestY;
+    this.props.cannon.root.scale.setScalar(1);
+    if (this.santaShifted) {
+      this.santaShifted = false;
+      this.santa.root.position.copy(this.santa.basePos);
+    }
     this.santa.eggnogSplash.visible = false;
   }
 
   private cleanupItem(): void {
-    if (this.embers) {
-      this.embers.mesh.material = this.embers.original;
-      this.embers = null;
-    }
     if (this.activeSlot) {
       this.props.releaseChoreoSlot(this.activeSlot.side, this.activeSlot.slot, true);
       this.activeSlot = null;

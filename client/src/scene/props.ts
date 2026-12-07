@@ -173,7 +173,7 @@ export function createItemMesh(
         mats.createUniqueToon({ color: 0xffe46b, emissive: 0xffc83d, emissiveIntensity: 0.95 }),
       );
     }
-    clone.scale.setScalar(itemId === 6 ? 1.22 * 1.3 : 1.22); // the coal lump is ~60% of the old mitten's size
+    clone.scale.setScalar(itemId === 6 ? 0.92 : 1.22); // the 1T weight model is 12 cm wide: ~11 cm in the tray
     root.add(clone);
     return root;
   }

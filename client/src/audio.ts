@@ -66,9 +66,8 @@ export const CUE_SFX: Record<Cue, Spec | null> = {
   'item.musicbox.lidOpen': { n: 'ui_hover', gain: 0.7 },
   'item.musicbox.lullabyStart': null, // holds the lullaby channel
   'item.musicbox.lullabyStop': null, // releases it
-  'item.coal.pickup': { n: 'item_weight_lift' },
-  'item.coal.blow': null,
-  'item.coal.press': { n: 'item_weight_drop' },
+  'item.weight.lift': { n: 'item_weight_lift' },
+  'item.weight.drop': { n: 'item_weight_drop' },
 };
 
 /** Sustained sounds. Each plays while at least one holder (a scene loop or an item beat) keeps it on. */

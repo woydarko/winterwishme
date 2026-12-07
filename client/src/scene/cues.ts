@@ -2,6 +2,7 @@
 // animation code in animation.ts / itemChoreography.ts moves (item beats: t = 0.30 + 0.58 * midT, see apply()).
 import type { ItemId, Side } from '../game/types';
 import type { ClipId, ClipOpts, LoopId } from './types';
+import { WEIGHT_IMPACT } from './itemChoreography';
 
 export const CUES = [
   'stand.spinStart', 'stand.spinStop', 'cannon.fire', 'cannon.recoil', 'cannon.fuseLight', 'snowball.whoosh',
@@ -10,8 +11,8 @@ export const CUES = [
   'goggles.reveal', 'jingle.victory', 'jingle.defeat',
   'item.goggles.on', 'item.goggles.fog', 'item.compress.press', 'item.compress.hiss', 'item.carrot.bite',
   'item.carrot.sparkle', 'item.dryer.start', 'item.dryer.melt', 'item.dryer.stop', 'item.musicbox.wind',
-  'item.musicbox.lidOpen', 'item.musicbox.lullabyStart', 'item.musicbox.lullabyStop', 'item.coal.pickup',
-  'item.coal.blow', 'item.coal.press',
+  'item.musicbox.lidOpen', 'item.musicbox.lullabyStart', 'item.musicbox.lullabyStop', 'item.weight.lift',
+  'item.weight.drop',
 ] as const;
 export type Cue = (typeof CUES)[number];
 
@@ -38,7 +39,7 @@ const ITEM_BEATS: Record<Side, Record<Exclude<ItemId, 0>, Beat[]>> = {
     3: [[mid(0.22), 'item.carrot.bite'], [mid(0.44), 'item.carrot.sparkle']],
     4: [[mid(0.12), 'item.dryer.start'], [mid(0.45), 'item.dryer.melt'], [0.88, 'item.dryer.stop']],
     5: [[mid(0), 'item.musicbox.wind'], [mid(0.36), 'item.musicbox.lidOpen'], [mid(0.36), 'item.musicbox.lullabyStart'], [0.88, 'item.musicbox.lullabyStop']],
-    6: [[0.12, 'item.coal.pickup'], [0.4, 'item.coal.blow'], [mid(0.862), 'item.coal.press']],
+    6: [[0.12, 'item.weight.lift'], [mid(WEIGHT_IMPACT), 'item.weight.drop']],
   },
   santa: {
     1: [[mid(0.45), 'item.goggles.on'], [mid(0.55), 'item.goggles.fog']],
@@ -46,7 +47,7 @@ const ITEM_BEATS: Record<Side, Record<Exclude<ItemId, 0>, Beat[]>> = {
     3: [[mid(0.22), 'item.carrot.bite'], [mid(0.22), 'santa.hiccup'], [mid(0.44), 'item.carrot.sparkle']],
     4: [[mid(0.12), 'item.dryer.start'], [mid(0.5), 'item.dryer.melt'], [0.88, 'item.dryer.stop']],
     5: [[mid(0), 'item.musicbox.wind'], [mid(0.36), 'item.musicbox.lidOpen'], [mid(0.36), 'item.musicbox.lullabyStart'], [0.88, 'item.musicbox.lullabyStop']],
-    6: [[0.12, 'item.coal.pickup'], [mid(0.95), 'item.coal.press']],
+    6: [[0.12, 'item.weight.lift'], [mid(WEIGHT_IMPACT), 'item.weight.drop']],
   },
 };
 
