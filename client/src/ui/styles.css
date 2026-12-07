@@ -55,11 +55,14 @@ kbd { font: 600 0.7rem var(--sans); border: 1px solid currentColor; border-radiu
 .panel label { display: block; margin: 0.6rem 0; }
 .panel.title { background: linear-gradient(180deg, rgb(10 16 22 / 0.2), rgb(10 16 22 / 0.65)); }
 
-/* HUD */
-.hud section { position: fixed; background: rgb(18 27 37 / 0.82); border: 1px solid #2f4053; border-radius: 8px; padding: 0.75rem 0.9rem; }
+/* HUD: two slim side columns so the table, trays, cannon, Santa and the player's mittens stay clear
+   at 16:9 and 4:3. The 3D trays are the primary item UI; the list here is a compact keyboard/tooltip mirror. */
+.hud .col { position: fixed; top: 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
+.hud .col.left { left: 1rem; width: 13rem; }
+.hud .col.right { right: 1rem; }
+.hud section { background: rgb(18 27 37 / 0.82); border: 1px solid #2f4053; border-radius: 8px; padding: 0.6rem 0.75rem; }
 .hud h2 { font: 700 1.05rem var(--serif); margin: 0 0 0.35rem; }
 .hud p { margin: 0.25rem 0; }
-.slate { top: 1rem; left: 1rem; }
 .counts { display: flex; align-items: center; gap: 0.35rem; font-weight: 600; }
 .counts .rock { width: 14px; height: 12px; background: var(--rock); border-radius: 45% 55% 40% 60%; margin-left: 0.2rem; }
 .counts .snow { width: 13px; height: 13px; background: var(--snow); border-radius: 50%; margin-left: 0.6rem; }
@@ -68,23 +71,24 @@ kbd { font: 600 0.7rem var(--sans); border: 1px solid currentColor; border-radiu
 .bump { width: 14px; height: 10px; border-radius: 10px 10px 2px 2px; border: 1.5px solid var(--bump); }
 .bump.on { background: var(--bump); }
 .zz { font-size: 0.8rem; color: var(--muted); font-style: italic; }
-.me { bottom: 1rem; left: 1rem; max-width: min(34rem, calc(100vw - 2rem)); }
-.armed, .peek, .queued { font-size: 0.88rem; color: #f4d9a8; }
+.armed, .peek, .queued { font-size: 0.82rem; line-height: 1.35; color: #f4d9a8; }
 .peek strong { color: var(--snow); }
-.tray { display: flex; gap: 0.4rem; margin-top: 0.5rem; flex-wrap: wrap; }
-.slot { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; min-width: 7.2rem; min-height: 3.2rem; text-align: left; font-weight: 600; }
+.tray { display: grid; gap: 0.3rem; margin-top: 0.4rem; }
+.slot { position: relative; display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.35rem 0.55rem; font-size: 0.85rem; text-align: left; }
 .slot kbd { margin: 0; }
 .slot.empty { opacity: 0.4; font-weight: 400; }
-.slot .tip { display: none; position: absolute; bottom: calc(100% + 8px); left: 0; width: 16rem; background: var(--cream); color: var(--cream-ink); padding: 0.6rem 0.7rem; border-radius: 6px; font-weight: 400; font-size: 0.85rem; line-height: 1.4; z-index: 2; }
+.slot .tip { display: none; position: absolute; top: 0; left: calc(100% + 0.6rem); width: 16rem; background: var(--cream); color: var(--cream-ink); padding: 0.6rem 0.7rem; border-radius: 6px; font-weight: 400; font-size: 0.85rem; line-height: 1.4; z-index: 2; }
 .slot .tip em { display: block; margin-top: 0.3rem; color: #6a5e52; }
 .slot:hover .tip, .slot:focus-visible .tip { display: block; }
-.aim { bottom: 1rem; right: 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
-.fire { font-size: 1.05rem; padding: 0.8rem 1.2rem; }
+.aim { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.5rem; }
+.fire { padding: 0.55rem 0.9rem; }
 .fire.santa:not(:disabled) { background: var(--amber); color: var(--amber-ink); border-color: var(--amber); }
-.ticker { position: fixed; top: 1rem; left: 50%; transform: translateX(-50%); max-width: min(36rem, 90vw); text-align: center;
+/* Width leaves room for both side columns so the ticker never slides under them. */
+.ticker { position: fixed; top: 1rem; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(36rem, calc(100vw - 38rem)); text-align: center;
   background: rgb(18 27 37 / 0.82); padding: 0.45rem 0.9rem; border-radius: 6px; font: italic 1rem var(--serif); pointer-events: none; }
 .ticker:empty { display: none; }
-.corner { position: fixed; top: 1rem; right: 1rem; display: flex; gap: 0.5rem; }
+.corner { display: flex; gap: 0.5rem; }
+.corner button { white-space: nowrap; font-size: 0.85rem; padding: 0.45rem 0.7rem; }
 
 /* Ledger drawer + toasts (C4) */
 .drawer { position: fixed; top: 0; right: 0; height: 100%; width: min(30rem, 100vw); background: var(--cream); color: var(--cream-ink); padding: 1.2rem; overflow: auto; box-shadow: -10px 0 30px rgb(0 0 0 / 0.3); }
@@ -100,11 +104,6 @@ kbd { font: 600 0.7rem var(--sans); border: 1px solid currentColor; border-radiu
 .wallet dd { margin: 0; overflow-wrap: anywhere; }
 .wallet .warn { color: #8a3b12; font-size: 0.85rem; }
 
-@media (max-width: 720px) {
-  .aim { flex-direction: row; left: 1rem; right: 1rem; bottom: auto; top: 6.5rem; justify-content: stretch; }
-  .aim .fire { flex: 1; }
-  .ticker { top: 11rem; }
-}
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; transition: none !important; } }
 .scene-tip { position: fixed; max-width: 17rem; background: var(--cream); color: var(--cream-ink); padding: 0.55rem 0.7rem; border-radius: 6px; font-size: 0.85rem; line-height: 1.4; pointer-events: none; }
 .scene-tip strong, .scene-tip span, .scene-tip em { display: block; }

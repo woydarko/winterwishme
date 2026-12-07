@@ -30,7 +30,9 @@ export function mountHud(root: HTMLElement, store: Store, ctl: Controller, opts:
     const mine = ctl.canAct();
     const plain = v.remaining - v.remainingRocks;
     const queued = s.queue.map((i) => ITEMS[v.playerItems[i] as Exclude<ItemId, 0>]?.name).filter(Boolean);
+    // Two slim side columns keep the table, trays, cannon, Santa and the first-person mittens clear (owner playtest).
     el.innerHTML = `
+      <div class="col left">
       <section class="slate" aria-label="Cannon">
         <h2>Round ${v.round}</h2>
         <p class="counts"><span class="rock" aria-hidden="true"></span>${v.remainingRocks} rock${v.remainingRocks === 1 ? '' : 's'}
@@ -44,12 +46,15 @@ export function mountHud(root: HTMLElement, store: Store, ctl: Controller, opts:
         <div class="tray" role="group" aria-label="Your items">${tray.map((it, i) => slot(it, i, mine ? ctl.blocked(i) : 'Not your turn')).join('')}</div>
         ${queued.length ? `<p class="queued">Ready to go with your shot: ${queued.join(', ')}</p>` : ''}
       </section>
+      </div>
+      <div class="col right">
+      <div class="corner"><button data-ledger>Fairness Ledger <kbd>L</kbd></button><button data-menu>Menu <kbd>Esc</kbd></button></div>
       <section class="aim" aria-label="Fire the cannon">
         <button class="fire santa" data-fire="santa" ${mine ? '' : 'disabled'}>Blast Santa <kbd>S</kbd></button>
         <button class="fire self" data-fire="self" ${mine ? '' : 'disabled'}>Blast myself <kbd>M</kbd></button>
       </section>
-      <p class="ticker" role="status" aria-live="polite">${s.status}</p>
-      <div class="corner"><button data-ledger>Fairness Ledger <kbd>L</kbd></button><button data-menu>Menu <kbd>Esc</kbd></button></div>`;
+      </div>
+      <p class="ticker" role="status" aria-live="polite">${s.status}</p>`;
   }
 
   el.addEventListener('click', (e) => {
