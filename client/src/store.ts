@@ -31,6 +31,9 @@ function revealCopy(e: Extract<GameEvent, { type: 'reveal' }>): string {
   return `BONK! ${who} take${who === 'You' ? '' : 's'} ${e.damage === 2 ? 'two bumps' : 'a bump'}.`;
 }
 
+const HINT = 'The elves are checking the snow…';
+const HINT_AFTER_MS = 15_000;
+
 export function createStore() {
   let st: UiState = { view: null, queue: [], peek: null, busy: false, animating: false, status: '', ledger: [], over: null };
   const subs = new Set<(s: UiState) => void>();
@@ -39,7 +42,15 @@ export function createStore() {
     subs.forEach((f) => f(st));
   };
 
+  // GDD §10.2.6: no spinner; a single in-world hint only when a wait runs long.
+  let hint: ReturnType<typeof setTimeout> | undefined;
   function apply(e: GameEvent) {
+    const waitEnds = e.type === 'reveal' || e.type === 'peek' || e.type === 'error' || e.type === 'gameOver'
+      || (e.type === 'state' && e.view.phase !== 'PENDING_REVEAL');
+    if (e.type === 'waiting') {
+      clearTimeout(hint);
+      hint = setTimeout(() => set({ status: HINT }), HINT_AFTER_MS);
+    } else if (waitEnds) clearTimeout(hint);
     switch (e.type) {
       case 'state': {
         const mine = e.view.phase === 'AWAIT_PLAYER' && e.view.turn === 'player';

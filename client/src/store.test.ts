@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createStore } from './store';
 import { view } from './testkit';
 
@@ -27,5 +27,26 @@ describe('store', () => {
     expect(s.tray()).toEqual([2, 0, 0, 0]);
     s.apply({ type: 'gameOver', playerWon: true });
     expect(s.get().over).toEqual({ playerWon: true });
+  });
+});
+
+describe('store: waiting hint (L-SPEED)', () => {
+  it('shows the in-world hint only after 15 s of waiting, and drops it when the wait ends', () => {
+    vi.useFakeTimers();
+    try {
+      const s = createStore();
+      s.apply({ type: 'waiting', kind: 'fire', secretAim: false });
+      s.apply({ type: 'state', view: view({ phase: 'PENDING_REVEAL' }) }); // still waiting
+      vi.advanceTimersByTime(14_000);
+      expect(s.get().status).toBe('Lighting the fuse…');
+      vi.advanceTimersByTime(1_000);
+      expect(s.get().status).toBe('The elves are checking the snow…');
+      s.apply({ type: 'waiting', kind: 'santa', secretAim: false });
+      s.apply({ type: 'reveal', kind: 'fire', shooter: 'santa', target: 'santa', isRock: false, damage: 0 });
+      vi.advanceTimersByTime(20_000);
+      expect(s.get().status).not.toMatch(/elves/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
