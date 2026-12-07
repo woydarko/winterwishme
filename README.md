@@ -8,3 +8,9 @@ Built for the Zama Developer Program Mainnet Season 5: Confidential Gaming.
 - Plan: [docs/superpowers/plans/2026-12-07-winter-wish-me.md](docs/superpowers/plans/2026-12-07-winter-wish-me.md)
 
 Work in progress.
+
+## Client RPC
+
+The client reads Sepolia through `VITE_SEPOLIA_RPC_URL` (see `client/.env.example`) and falls back to
+`https://ethereum-sepolia-rpc.publicnode.com`. Every `VITE_` variable is compiled into the public bundle, so a
+keyed RPC URL put there is visible to anyone who opens the site. Use a key restricted to your domain, or none.
