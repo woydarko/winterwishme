@@ -1,5 +1,5 @@
 // Shared interface (lead-owned). See docs/superpowers/plans/2026-12-07-winter-wish-me.md Appendix A.
-export type ItemId = 0 | 1 | 2 | 3 | 4 | 5 | 6; // NONE GOGGLES COMPRESS CARROT HAIR_DRYER MUSIC_BOX MITTEN
+export type ItemId = 0 | 1 | 2 | 3 | 4 | 5 | 6; // NONE GOGGLES COMPRESS CARROT HAIR_DRYER MUSIC_BOX MITTEN(=Lump of Coal)
 export type Side = 'player' | 'santa';
 export type Phase = 'IDLE' | 'AWAIT_PLAYER' | 'PENDING_REVEAL' | 'OVER';
 

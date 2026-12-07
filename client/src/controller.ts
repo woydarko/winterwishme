@@ -39,7 +39,7 @@ export function createController(deps: ControllerDeps) {
     if (item === MUSIC_BOX && (view.santaAsleep || queue.some((i) => view.playerItems[i] === MUSIC_BOX)))
       return 'Santa is already snoring.';
     if (item === MITTEN && (view.mittenArmed || queue.some((i) => view.playerItems[i] === MITTEN)))
-      return 'Your mitten is already packed.';
+      return 'Your coal is already packed.';
     if (item === GOGGLES && (view.remainingRocks === 0 || view.remainingRocks === view.remaining))
       return 'No need. The slate already tells you.';
     return null;

@@ -7,5 +7,5 @@ export const ITEMS: Record<Exclude<ItemId, 0>, { name: string; effect: string; f
   3: { name: 'Magic Carrot', effect: 'Swap the next snowball: rock becomes plain, plain becomes rock.', flavor: 'Wave it at the cannon. Things get… swapped.' },
   4: { name: 'Hair Dryer', effect: 'Melt the next snowball out. Everyone sees what it was. Your turn continues.', flavor: "Plugged into what, exactly? Don't ask." },
   5: { name: 'Lullaby Music Box', effect: 'Santa dozes off and skips his next turn.', flavor: 'Plays the most boring song ever written.' },
-  6: { name: 'Packing Mitten', effect: 'Your next shot deals 2 bumps if it is a rock. Wasted on plain snow.', flavor: 'Pack it like you mean it.' },
+  6: { name: 'Lump of Coal', effect: 'Pressed into the next snowball: if it is a rock, it deals 2 bumps. Wasted on plain snow.', flavor: 'Straight off the naughty list. Pack it into the next snowball: a rock hits twice as hard.' },
 };
