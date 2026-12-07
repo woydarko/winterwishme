@@ -8,6 +8,7 @@ import { buildProps } from './props';
 import { buildPlayerHands, buildSanta } from './characters';
 import { SceneAnimator } from './animation';
 import { TABLE_LAYOUT } from './assetCatalog';
+import { buildPickupCurve, getItemUseDuration, ITEM_USE_DURATIONS } from './itemChoreography';
 import { Spring } from './spring';
 
 function installFakeDoc() {
@@ -287,5 +288,23 @@ describe('scene helpers and API contract', () => {
     } finally {
       restoreDoc();
     }
+  });
+
+  it('keeps all 6 item choreography durations in [1.5, 3.0] s and builds curved pickup paths', () => {
+    for (const id of [1, 2, 3, 4, 5, 6] as const) {
+      const dur = getItemUseDuration(id);
+      expect(ITEM_USE_DURATIONS[id]).toBe(dur);
+      expect(dur).toBeGreaterThanOrEqual(1.5);
+      expect(dur).toBeLessThanOrEqual(3.0);
+    }
+    const start = new THREE.Vector3(-0.6, 0.79, 0.76);
+    const end = new THREE.Vector3(0.2, 1.54, 1.63);
+    const curve = buildPickupCurve(start, end, 0.24);
+    const p0 = curve.getPoint(0);
+    const pMid = curve.getPoint(0.5);
+    const p1 = curve.getPoint(1);
+    expect(p0.distanceTo(start)).toBeLessThan(1e-4);
+    expect(p1.distanceTo(end)).toBeLessThan(1e-4);
+    expect(pMid.y).toBeGreaterThan((start.y + end.y) * 0.5);
   });
 });

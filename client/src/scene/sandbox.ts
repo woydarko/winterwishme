@@ -94,6 +94,7 @@ const canvas = document.getElementById('sandbox-canvas') as HTMLCanvasElement;
 const clipsBox = document.getElementById('clips-grid')!;
 const loopsBox = document.getElementById('loops-grid')!;
 const presetsBox = document.getElementById('presets-grid')!;
+const itemsQuickBox = document.getElementById('items-quick-grid');
 const logBox = document.getElementById('event-log')!;
 const perfBox = document.getElementById('perf-hud')!;
 
@@ -187,6 +188,33 @@ for (const preset of PRESETS) {
     log(`setTable("${preset.label}")`);
   });
   presetsBox.appendChild(btn);
+}
+
+const ITEM_NAMES: Record<Exclude<ItemId, 0>, string> = {
+  1: 'Goggles',
+  2: 'Compress',
+  3: 'Carrot',
+  4: 'Hair Dryer',
+  5: 'Music Box',
+  6: 'Mitten',
+};
+if (itemsQuickBox) {
+  for (const side of ['player', 'santa'] as const) {
+    for (const item of [1, 2, 3, 4, 5, 6] as const) {
+      const btn = document.createElement('button');
+      btn.textContent = `${side === 'player' ? 'P' : 'S'}: ${ITEM_NAMES[item]}`;
+      btn.dataset.testItem = `${side}-${item}`;
+      btn.addEventListener('click', async () => {
+        const slot = (item - 1) % 4;
+        const clip = side === 'player' ? 'C_playerUseItem' : 'A03_santaUseItem';
+        const t0 = performance.now();
+        log(`play(${clip}, item=${item}, side=${side}, slot=${slot})`);
+        await scene.play(clip, { side, item, slot });
+        log(`resolved ${clip}(${item}) in ${(performance.now() - t0).toFixed(0)} ms`);
+      });
+      itemsQuickBox.appendChild(btn);
+    }
+  }
 }
 
 // Live FPS & WebGL budget HUD

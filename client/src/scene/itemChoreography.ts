@@ -1,0 +1,630 @@
+import * as THREE from 'three';
+import type { ItemId, Side } from '../game/types';
+import { MaterialLibrary } from './materials';
+import { createItemMesh, type PropsRig } from './props';
+import type { PlayerHandsRig, SantaRig } from './characters';
+import { TABLE_LAYOUT, type LoadedAssetCatalog } from './assetCatalog';
+import type { CameraMotionOffsets } from './animation';
+
+export const ITEM_USE_DURATIONS: Record<Exclude<ItemId, 0>, number> = {
+  1: 2.0, // Rudolph Goggles
+  2: 2.1, // Snow Compress
+  3: 2.4, // Magic Carrot
+  4: 2.3, // Hair Dryer
+  5: 2.7, // Lullaby Music Box
+  6: 2.2, // Packing Mitten
+};
+
+export function getItemUseDuration(item: ItemId): number {
+  if (item === 0) return 1.8;
+  return ITEM_USE_DURATIONS[item] ?? 2.0;
+}
+
+function easeOutCubic(t: number): number {
+  const x = 1 - THREE.MathUtils.clamp(t, 0, 1);
+  return 1 - x * x * x;
+}
+
+function easeInOutQuad(t: number): number {
+  const x = THREE.MathUtils.clamp(t, 0, 1);
+  return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+}
+
+/** Builds a smooth CatmullRomCurve3 pickup trajectory from tray slot to hand. */
+export function buildPickupCurve(start: THREE.Vector3, end: THREE.Vector3, arcHeight = 0.24): THREE.CatmullRomCurve3 {
+  const mid1 = new THREE.Vector3().lerpVectors(start, end, 0.35);
+  mid1.y += arcHeight;
+  const mid2 = new THREE.Vector3().lerpVectors(start, end, 0.72);
+  mid2.y += arcHeight * 0.65;
+  return new THREE.CatmullRomCurve3([start.clone(), mid1, mid2, end.clone()]);
+}
+
+export interface ItemChoreographyState {
+  side: Side;
+  item: ItemId;
+  slot: number;
+  pickupCurve: THREE.CatmullRomCurve3;
+  carrotSwirlCurve: THREE.CatmullRomCurve3;
+  biteDone: boolean;
+  compressPuffed: boolean;
+  mittenSlammed: boolean;
+  dryerPuffed: boolean;
+  dozeTriggered: boolean;
+  lastSparkleBucket: number;
+}
+
+/**
+ * Choreographs curved pickup -> bespoke item-specific action -> consume animations
+ * (1.5-3.0 s) for all 6 items on both Player (first-person mittens) and Santa sides.
+ */
+export class ItemChoreographyRunner {
+  private readonly mats: MaterialLibrary;
+  private readonly activeRoot = new THREE.Group();
+  private readonly packedBall: THREE.Mesh;
+  private readonly choreoGeos: THREE.BufferGeometry[] = [];
+  private readonly choreoMats: THREE.Material[] = [];
+  private itemMesh: THREE.Group | null = null;
+  private activeSlot: { side: Side; slot: number } | null = null;
+
+  // Scratch objects (zero per-frame allocations)
+  private readonly vecA = new THREE.Vector3();
+  private readonly vecB = new THREE.Vector3();
+  private readonly vecC = new THREE.Vector3();
+  private readonly vecD = new THREE.Vector3();
+  private readonly upVec = new THREE.Vector3(0, 1, 0);
+  private readonly quatA = new THREE.Quaternion();
+
+  constructor(
+    private readonly props: PropsRig,
+    private readonly santa: SantaRig,
+    private readonly hands: PlayerHandsRig,
+    private readonly camera: THREE.PerspectiveCamera,
+    private readonly fxUniforms: Record<string, THREE.IUniform<unknown>>,
+    private readonly cameraOffsets: CameraMotionOffsets,
+    private readonly catalog?: LoadedAssetCatalog,
+  ) {
+    this.mats = new MaterialLibrary();
+    this.activeRoot.name = 'ChoreographyActiveItem';
+    this.activeRoot.visible = false;
+    this.props.group.add(this.activeRoot);
+
+    const ballGeo = new THREE.IcosahedronGeometry(0.075, 2);
+    this.choreoGeos.push(ballGeo);
+    this.packedBall = new THREE.Mesh(ballGeo, this.mats.snowMat);
+    this.packedBall.visible = false;
+    this.props.group.add(this.packedBall);
+  }
+
+  start(side: Side, item: ItemId, slot: number): ItemChoreographyState {
+    const safeSlot = THREE.MathUtils.clamp(slot, 0, 3);
+    this.cleanupItem();
+
+    this.activeSlot = { side, slot: safeSlot };
+    this.props.setSlotSuppressed(side, safeSlot, true);
+
+    if (item !== 0) {
+      this.itemMesh = createItemMesh(
+        item,
+        this.mats,
+        (g) => {
+          this.choreoGeos.push(g);
+          return g;
+        },
+        (m) => {
+          this.choreoMats.push(m);
+          return m;
+        },
+        this.catalog,
+      );
+      this.activeRoot.add(this.itemMesh);
+    }
+    this.activeRoot.visible = true;
+    this.activeRoot.scale.setScalar(1);
+    this.activeRoot.rotation.set(0, side === 'santa' ? Math.PI : 0, 0);
+
+    const trayPos = this.props.slotGroups[side][safeSlot].position;
+    const handPos = new THREE.Vector3();
+    if (side === 'player') {
+      handPos.copy(this.camera.position).add(new THREE.Vector3(0.20, -0.22, -0.45));
+    } else {
+      handPos.set(-0.34, 0.96, TABLE_LAYOUT.santaBasePos.z + 0.44);
+    }
+
+    const pickupCurve = buildPickupCurve(trayPos, handPos, 0.24);
+    const wandPos = handPos.clone().add(new THREE.Vector3(0, 0.14, side === 'player' ? -0.15 : 0.18));
+    const hopper = TABLE_LAYOUT.hopperWorldPos;
+    const carrotSwirlCurve = new THREE.CatmullRomCurve3([
+      wandPos.clone(),
+      wandPos.clone().lerp(hopper, 0.35).add(new THREE.Vector3(0.24, 0.22, 0.0)),
+      wandPos.clone().lerp(hopper, 0.68).add(new THREE.Vector3(-0.20, 0.18, 0.0)),
+      hopper.clone().add(new THREE.Vector3(0, 0.10, 0)),
+      hopper.clone(),
+    ]);
+
+    if (side === 'santa') {
+      this.santa.playAction('ItemReach', { loop: false, fadeSec: 0.12 });
+    }
+
+    return {
+      side,
+      item,
+      slot: safeSlot,
+      pickupCurve,
+      carrotSwirlCurve,
+      biteDone: false,
+      compressPuffed: false,
+      mittenSlammed: false,
+      dryerPuffed: false,
+      dozeTriggered: false,
+      lastSparkleBucket: -1,
+    };
+  }
+
+  apply(s: ItemChoreographyState, t: number, dt: number, reducedMotion: boolean): void {
+    const item = s.item;
+    if (item === 0) return;
+
+    // Reset transient effects each frame while clip runs
+    this.props.heatHazeMesh.visible = false;
+    this.props.musicNotesGroup.visible = false;
+    this.packedBall.visible = false;
+
+    const pickupEnd = 0.28;
+    const consumeStart = 0.88;
+
+    // -----------------------------------------------------------------------
+    // Phase 1: Curved Pickup from Tray to Hand (t in [0, 0.28])
+    // -----------------------------------------------------------------------
+    if (t < pickupEnd) {
+      const k = easeInOutQuad(t / pickupEnd);
+      s.pickupCurve.getPoint(k, this.activeRoot.position);
+      this.activeRoot.scale.setScalar(THREE.MathUtils.lerp(1.0, 1.12, k));
+      this.activeRoot.rotation.y = (s.side === 'santa' ? Math.PI : 0) + Math.sin(k * Math.PI) * 0.25;
+
+      if (s.side === 'player') {
+        const trayPos = this.props.slotGroups.player[s.slot].position;
+        this.vecA.copy(trayPos).sub(this.camera.position);
+        // Reach right mitten toward tray in camera-relative local coords
+        this.vecB.set(0.34, -0.26, -0.44).lerp(this.vecC.set(this.vecA.x * 0.45, -0.32, -0.62), Math.sin(k * Math.PI));
+        this.hands.rightHand.position.copy(this.vecB);
+        this.hands.rightHand.rotation.set(0.18 + 0.35 * Math.sin(k * Math.PI), -0.24, 0.08);
+      }
+      return;
+    }
+
+    // Consume shrink factor in final 12%
+    const consumeScale = t > consumeStart ? Math.max(0.001, 1 - easeInOutQuad((t - consumeStart) / (1 - consumeStart))) : 1;
+    const midT = THREE.MathUtils.clamp((t - pickupEnd) / (consumeStart - pickupEnd), 0, 1);
+
+    // -----------------------------------------------------------------------
+    // Phase 2: Item-Specific Choreography (t in [0.28, 0.88])
+    // -----------------------------------------------------------------------
+    if (s.side === 'player') {
+      this.applyPlayerItem(s, midT, t, dt, consumeScale, reducedMotion);
+    } else {
+      this.applySantaItem(s, midT, t, dt, consumeScale, reducedMotion);
+    }
+  }
+
+  private applyPlayerItem(
+    s: ItemChoreographyState,
+    midT: number,
+    t: number,
+    dt: number,
+    consumeScale: number,
+    reducedMotion: boolean,
+  ): void {
+    const camPos = this.camera.position;
+    const camFwd = this.vecD.set(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+
+    switch (s.item) {
+      case 1: {
+        // Rudolph Goggles: both mittens lift goggles to face -> put on -> red-tinted lens vignette
+        const lift = easeOutCubic(Math.min(1, midT * 1.6));
+        this.vecA.copy(camPos).addScaledVector(camFwd, THREE.MathUtils.lerp(0.55, 0.16, lift));
+        this.vecA.y += THREE.MathUtils.lerp(-0.22, -0.01, lift);
+        this.activeRoot.position.copy(this.vecA);
+        this.activeRoot.quaternion.copy(this.camera.quaternion);
+        this.activeRoot.scale.setScalar(1.2 * consumeScale);
+
+        this.hands.leftHand.position.set(-0.34 + 0.22 * Math.sin(midT * Math.PI), -0.26 + 0.20 * Math.sin(midT * Math.PI), -0.44 + 0.12 * lift);
+        this.hands.rightHand.position.set(0.34 - 0.22 * Math.sin(midT * Math.PI), -0.26 + 0.20 * Math.sin(midT * Math.PI), -0.44 + 0.12 * lift);
+
+        const vignette = midT < 0.78 ? easeInOutQuad(Math.min(1, midT / 0.45)) : 1 - (midT - 0.78) / 0.22;
+        this.fxUniforms.uGoggles.value = vignette * 0.75;
+        this.fxUniforms.uGogglesWipe.value = midT;
+        break;
+      }
+
+      case 2: {
+        // Snow Compress: press ice bag onto upper forehead twice + rising steam + calm dizzy stars
+        const pat = Math.abs(Math.sin(midT * Math.PI * 2));
+        this.vecA.copy(camPos).addScaledVector(camFwd, 0.28 - pat * 0.08);
+        this.vecA.y += 0.10 + pat * 0.04;
+        this.activeRoot.position.copy(this.vecA);
+        this.activeRoot.quaternion.copy(this.camera.quaternion);
+        this.activeRoot.scale.setScalar(1.15 * consumeScale);
+        this.hands.rightHand.position.set(0.08, -0.02 + pat * 0.08, -0.30);
+        this.hands.rightHand.rotation.set(0.6, -0.2, 0.25);
+
+        if (midT > 0.35 && !s.compressPuffed) {
+          s.compressPuffed = true;
+          this.hands.calmDizzyStars();
+          this.vecB.copy(camPos).addScaledVector(camFwd, 0.35);
+          this.vecB.y += 0.12;
+          this.props.burst.spawn(this.vecB, 14, 0xe8f6ff, 1.3, -1.8);
+        }
+        break;
+      }
+
+      case 3: {
+        // Magic Carrot: bring to mouth -> CHOMP bite (tip disappears + crumbs) -> wave at cannon -> golden swirl into hopper
+        if (midT < 0.42) {
+          const biteT = midT / 0.42;
+          this.vecA.copy(camPos).addScaledVector(camFwd, 0.36);
+          this.vecA.y += -0.14 + Math.sin(biteT * Math.PI) * 0.10;
+          this.activeRoot.position.copy(this.vecA);
+          this.activeRoot.quaternion.copy(this.camera.quaternion);
+          this.activeRoot.rotateX(0.45);
+          this.hands.rightHand.position.set(0.12, -0.14 + Math.sin(biteT * Math.PI) * 0.08, -0.34);
+
+          if (biteT > 0.65 && !s.biteDone) {
+            s.biteDone = true;
+            const tip = this.itemMesh?.getObjectByName('CarrotTipBite');
+            if (tip) tip.visible = false;
+            this.props.burst.spawn(this.vecA, 12, 0xff8c24, 1.9, 5.2);
+            if (!reducedMotion) {
+              this.cameraOffsets.rotOffset.x -= 0.03;
+            }
+          }
+        } else {
+          const waveT = (midT - 0.42) / 0.58;
+          const wave = Math.sin(waveT * Math.PI * 2);
+          this.vecA.copy(camPos).addScaledVector(camFwd, 0.50);
+          this.vecA.x += 0.16 + wave * 0.12;
+          this.vecA.y += -0.10 + Math.abs(wave) * 0.08;
+          this.activeRoot.position.copy(this.vecA);
+          this.activeRoot.quaternion.copy(this.camera.quaternion);
+          this.activeRoot.rotateZ(wave * 0.4);
+          this.hands.rightHand.position.set(0.22 + wave * 0.10, -0.14 + Math.abs(wave) * 0.06, -0.40);
+
+          const bucket = Math.floor(waveT * 5);
+          if (bucket !== s.lastSparkleBucket) {
+            s.lastSparkleBucket = bucket;
+            s.carrotSwirlCurve.getPoint(Math.min(1, waveT), this.vecB);
+            this.props.burst.spawn(this.vecB, 6, 0xffe46b, 1.2, 0.6);
+          }
+        }
+        this.activeRoot.scale.setScalar(1.18 * consumeScale);
+        break;
+      }
+
+      case 4: {
+        // Hair Dryer: aim at cannon + GLSL heat-haze jet + motor rumble + steam puffs
+        const aimK = easeOutCubic(Math.min(1, midT * 2.2));
+        this.vecA.copy(camPos).addScaledVector(camFwd, 0.54);
+        this.vecA.x += 0.18;
+        this.vecA.y += -0.16;
+        if (!reducedMotion) {
+          this.vecA.x += Math.sin(t * 58) * 0.005 * aimK;
+          this.vecA.y += Math.cos(t * 51) * 0.004 * aimK;
+        }
+        this.activeRoot.position.copy(this.vecA);
+        this.activeRoot.lookAt(TABLE_LAYOUT.hopperWorldPos);
+        this.activeRoot.rotateY(Math.PI);
+        this.activeRoot.scale.setScalar(1.18 * consumeScale);
+        this.hands.rightHand.position.set(0.20, -0.18, -0.44);
+        this.hands.rightHand.rotation.set(0.32, 0.25, 0);
+
+        // Aim heat-haze plume from nozzle toward cannon
+        const nozzle = this.itemMesh?.getObjectByName('NozzleAnchor');
+        if (nozzle) {
+          nozzle.getWorldPosition(this.vecB);
+        } else {
+          this.vecB.copy(this.vecA);
+        }
+        this.props.heatHazeMesh.visible = t < 0.88;
+        this.props.heatHazeMesh.position.copy(this.vecB);
+        this.vecC.copy(TABLE_LAYOUT.cannonPos).add(new THREE.Vector3(0, 0.24, 0)).sub(this.vecB).normalize();
+        this.quatA.setFromUnitVectors(this.upVec, this.vecC);
+        this.props.heatHazeMesh.quaternion.copy(this.quatA);
+        this.props.heatHazeMat.uniforms.uIntensity.value = Math.sin(midT * Math.PI) * 0.95;
+
+        if (midT > 0.35 && !s.dryerPuffed) {
+          s.dryerPuffed = true;
+          this.props.burst.spawn(TABLE_LAYOUT.hopperWorldPos, 10, 0xbfe6ff, 1.3, 2.5);
+        }
+        break;
+      }
+
+      case 5: {
+        // Lullaby Music Box: cradle in left hand, wind key, lid opens, reindeer spins, notes float to Santa who dozes!
+        this.vecA.copy(camPos).addScaledVector(camFwd, 0.48);
+        this.vecA.x -= 0.05;
+        this.vecA.y -= 0.14;
+        this.activeRoot.position.copy(this.vecA);
+        this.activeRoot.quaternion.copy(this.camera.quaternion);
+        this.activeRoot.rotateY(-0.22);
+        this.activeRoot.scale.setScalar(1.22 * consumeScale);
+
+        this.hands.leftHand.position.set(-0.18, -0.20, -0.42);
+        this.hands.leftHand.rotation.set(0.28, 0.35, 0.12);
+
+        const windKey = this.itemMesh?.getObjectByName('WindKey');
+        const boxLid = this.itemMesh?.getObjectByName('BoxLid');
+        const reindeer = this.itemMesh?.getObjectByName('MusicReindeer');
+
+        if (midT < 0.35) {
+          const wT = midT / 0.35;
+          this.hands.rightHand.position.set(0.10, -0.16 + Math.sin(wT * Math.PI * 4) * 0.02, -0.40);
+          if (windKey) windKey.rotation.x = wT * Math.PI * 6;
+        } else {
+          this.hands.rightHand.position.set(0.30, -0.24, -0.44);
+          const openK = easeOutCubic(Math.min(1, (midT - 0.35) / 0.25));
+          if (boxLid) boxLid.rotation.x = -1.35 * openK;
+          if (reindeer) {
+            reindeer.position.y = 0.072 + 0.025 * openK;
+            reindeer.rotation.y += dt * 4.5;
+          }
+
+          // Float 6 musical notes across the wide table toward Santa's head
+          this.props.musicNotesGroup.visible = true;
+          const santaHeadPos = TABLE_LAYOUT.santaImpactPos;
+          for (let i = 0; i < 6; i++) {
+            const noteT = THREE.MathUtils.clamp((midT - 0.36 - i * 0.06) / 0.48, 0, 1);
+            if (noteT <= 0 || noteT >= 1) {
+              this.props.setMusicNote(i, false, this.vecB, 0, 0);
+              continue;
+            }
+            this.vecB.lerpVectors(this.vecA, santaHeadPos, easeInOutQuad(noteT));
+            this.vecB.y += Math.sin(noteT * Math.PI) * 0.38 + Math.sin(noteT * 9 + i) * 0.06;
+            this.vecB.x += Math.cos(noteT * 7 + i * 1.4) * 0.18;
+            this.props.setMusicNote(i, true, this.vecB, Math.sin(noteT * Math.PI) * 1.15, Math.sin(t * 5 + i) * 0.25);
+          }
+
+          if (midT > 0.62 && !s.dozeTriggered) {
+            s.dozeTriggered = true;
+            this.santa.playAction('Doze', { loop: false, fadeSec: 0.25 });
+          }
+        }
+        break;
+      }
+
+      case 6: {
+        // Packing Mitten: pull giant mitten onto right hand -> pack snowball -> lunge & stuff into hopper with thud
+        if (midT < 0.22) {
+          const pullK = midT / 0.22;
+          this.vecA.copy(camPos).addScaledVector(camFwd, 0.44);
+          this.vecA.x += THREE.MathUtils.lerp(0.18, 0.28, pullK);
+          this.vecA.y -= 0.18;
+          this.activeRoot.position.copy(this.vecA);
+          this.activeRoot.scale.setScalar(1.25 * (1 - pullK * 0.15));
+          this.hands.rightHand.position.set(0.28, -0.20, -0.40);
+        } else if (midT < 0.58) {
+          const sqT = (midT - 0.22) / 0.36;
+          const squeeze = Math.abs(Math.sin(sqT * Math.PI * 3));
+          this.vecA.copy(camPos).addScaledVector(camFwd, 0.50);
+          this.vecA.y -= 0.12;
+          this.activeRoot.position.copy(this.vecA).add(new THREE.Vector3(0.12 - squeeze * 0.05, 0, 0));
+          this.activeRoot.scale.setScalar(1.32);
+
+          this.hands.leftHand.position.set(-0.14 + squeeze * 0.06, -0.14, -0.44);
+          this.hands.rightHand.position.set(0.14 - squeeze * 0.06, -0.14, -0.44);
+
+          this.packedBall.visible = true;
+          this.packedBall.position.copy(this.vecA);
+          this.packedBall.scale.set(1 - squeeze * 0.22, 1 + squeeze * 0.18, 1 - squeeze * 0.22);
+        } else {
+          const slamT = easeOutCubic(Math.min(1, (midT - 0.58) / 0.32));
+          const arcY = Math.sin(slamT * Math.PI) * 0.25;
+          this.vecA.copy(camPos).addScaledVector(camFwd, 0.52);
+          this.vecA.y -= 0.12;
+          this.activeRoot.position.lerpVectors(this.vecA, TABLE_LAYOUT.hopperWorldPos, slamT);
+          this.activeRoot.position.y += arcY;
+          this.activeRoot.scale.setScalar(1.32 * consumeScale);
+
+          this.packedBall.visible = slamT < 0.85;
+          this.packedBall.position.copy(this.activeRoot.position);
+          this.hands.rightHand.position.set(0.18 - slamT * 0.15, -0.14 + arcY * 0.5, -0.44 - slamT * 0.16);
+
+          if (slamT > 0.82 && !s.mittenSlammed) {
+            s.mittenSlammed = true;
+            this.props.burst.spawn(TABLE_LAYOUT.hopperWorldPos, 14, 0xf0f7ff, 2.2, 5.0);
+            if (!reducedMotion) {
+              this.cameraOffsets.posOffset.y -= 0.045;
+            }
+          }
+          if (slamT > 0.78) {
+            this.props.cannon.barrelGroup.position.y = this.props.cannon.barrelRestY - Math.sin((slamT - 0.78) * 14) * 0.035;
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  private applySantaItem(
+    s: ItemChoreographyState,
+    midT: number,
+    t: number,
+    dt: number,
+    consumeScale: number,
+    reducedMotion: boolean,
+  ): void {
+    const santaHead = TABLE_LAYOUT.santaImpactPos;
+    const handL = this.vecD.set(-0.34, 1.02, TABLE_LAYOUT.santaBasePos.z + 0.46);
+
+    switch (s.item) {
+      case 1: {
+        // Santa fumbles Rudolph Goggles onto his face and peers at cannon
+        const lift = easeOutCubic(Math.min(1, midT * 1.5));
+        this.activeRoot.position.lerpVectors(handL, this.vecA.copy(santaHead).add(new THREE.Vector3(0, 0.03, 0.18)), lift);
+        this.activeRoot.rotation.set(0, Math.PI, reducedMotion ? 0 : Math.sin(t * 10) * 0.08);
+        this.activeRoot.scale.setScalar(1.35 * consumeScale);
+        break;
+      }
+
+      case 2: {
+        // Santa pats Snow Compress onto his head bump -> bump shrinks + steam puffs
+        const pat = Math.abs(Math.sin(midT * Math.PI * 2));
+        this.activeRoot.position.copy(santaHead).add(new THREE.Vector3(0.08, 0.42 + pat * 0.08, 0.06));
+        this.activeRoot.scale.setScalar(1.25 * consumeScale);
+        if (midT > 0.35 && !s.compressPuffed) {
+          s.compressPuffed = true;
+          this.santa.shrinkTopBump();
+          this.props.burst.spawn(this.activeRoot.position, 14, 0xe8f6ff, 1.4, -1.8);
+        }
+        break;
+      }
+
+      case 3: {
+        // Santa takes a crunchy carrot bite, hiccups, then swirls sparkles into cannon hopper
+        if (midT < 0.42) {
+          const biteT = midT / 0.42;
+          this.activeRoot.position.copy(santaHead).add(new THREE.Vector3(-0.08, -0.04 + Math.sin(biteT * Math.PI) * 0.06, 0.22));
+          if (biteT > 0.65 && !s.biteDone) {
+            s.biteDone = true;
+            const tip = this.itemMesh?.getObjectByName('CarrotTipBite');
+            if (tip) tip.visible = false;
+            this.props.burst.spawn(this.activeRoot.position, 12, 0xff8c24, 1.8, 5.2);
+            this.santa.playAction('Hiccup', { loop: false, fadeSec: 0.1 });
+          }
+        } else {
+          const waveT = (midT - 0.42) / 0.58;
+          const wave = Math.sin(waveT * Math.PI * 2);
+          this.activeRoot.position.copy(handL).add(new THREE.Vector3(wave * 0.14, 0.12 + Math.abs(wave) * 0.08, 0.12));
+          this.activeRoot.rotation.set(0.3, Math.PI, wave * 0.45);
+          const bucket = Math.floor(waveT * 5);
+          if (bucket !== s.lastSparkleBucket) {
+            s.lastSparkleBucket = bucket;
+            s.carrotSwirlCurve.getPoint(Math.min(1, waveT), this.vecB);
+            this.props.burst.spawn(this.vecB, 6, 0xffe46b, 1.2, 0.6);
+          }
+        }
+        this.activeRoot.scale.setScalar(1.22 * consumeScale);
+        break;
+      }
+
+      case 4: {
+        // Santa clumsily blasts his own hat/beard first, then aims heat haze at cannon
+        this.activeRoot.position.copy(handL).add(new THREE.Vector3(0, 0.08, 0.10));
+        this.activeRoot.scale.setScalar(1.25 * consumeScale);
+        this.props.heatHazeMesh.visible = t < 0.88;
+        if (midT < 0.32) {
+          this.activeRoot.lookAt(santaHead);
+          this.activeRoot.rotateY(Math.PI);
+          this.props.heatHazeMesh.position.copy(this.activeRoot.position);
+          this.vecC.copy(santaHead).sub(this.activeRoot.position).normalize();
+          this.quatA.setFromUnitVectors(this.upVec, this.vecC);
+          this.props.heatHazeMesh.quaternion.copy(this.quatA);
+          this.props.heatHazeMat.uniforms.uIntensity.value = 0.85;
+        } else {
+          this.activeRoot.lookAt(TABLE_LAYOUT.hopperWorldPos);
+          this.activeRoot.rotateY(Math.PI);
+          this.props.heatHazeMesh.position.copy(this.activeRoot.position);
+          this.vecC.copy(TABLE_LAYOUT.hopperWorldPos).sub(this.activeRoot.position).normalize();
+          this.quatA.setFromUnitVectors(this.upVec, this.vecC);
+          this.props.heatHazeMesh.quaternion.copy(this.quatA);
+          this.props.heatHazeMat.uniforms.uIntensity.value = Math.sin(midT * Math.PI) * 0.95;
+          if (midT > 0.55 && !s.dryerPuffed) {
+            s.dryerPuffed = true;
+            this.props.burst.spawn(TABLE_LAYOUT.hopperWorldPos, 10, 0xbfe6ff, 1.3, 2.5);
+          }
+        }
+        break;
+      }
+
+      case 5: {
+        // Santa winds Music Box, reindeer spins, musical notes float across wide table toward player
+        this.activeRoot.position.copy(handL).add(new THREE.Vector3(0.22, 0.10, 0.18));
+        this.activeRoot.rotation.set(0, Math.PI, 0);
+        this.activeRoot.scale.setScalar(1.28 * consumeScale);
+
+        const windKey = this.itemMesh?.getObjectByName('WindKey');
+        const boxLid = this.itemMesh?.getObjectByName('BoxLid');
+        const reindeer = this.itemMesh?.getObjectByName('MusicReindeer');
+
+        if (midT < 0.35) {
+          if (windKey) windKey.rotation.x = (midT / 0.35) * Math.PI * 6;
+        } else {
+          const openK = easeOutCubic(Math.min(1, (midT - 0.35) / 0.25));
+          if (boxLid) boxLid.rotation.x = -1.35 * openK;
+          if (reindeer) {
+            reindeer.position.y = 0.072 + 0.025 * openK;
+            reindeer.rotation.y += dt * 4.5;
+          }
+          this.props.musicNotesGroup.visible = true;
+          this.vecA.copy(this.camera.position).add(new THREE.Vector3(0, -0.08, -0.55));
+          for (let i = 0; i < 6; i++) {
+            const noteT = THREE.MathUtils.clamp((midT - 0.36 - i * 0.06) / 0.48, 0, 1);
+            if (noteT <= 0 || noteT >= 1) {
+              this.props.setMusicNote(i, false, this.vecB, 0, 0);
+              continue;
+            }
+            this.vecB.lerpVectors(this.activeRoot.position, this.vecA, easeInOutQuad(noteT));
+            this.vecB.y += Math.sin(noteT * Math.PI) * 0.42 + Math.sin(noteT * 9 + i) * 0.06;
+            this.vecB.x += Math.cos(noteT * 7 + i * 1.4) * 0.22;
+            this.props.setMusicNote(i, true, this.vecB, Math.sin(noteT * Math.PI) * 1.15, Math.sin(t * 5 + i) * 0.25);
+          }
+          if (midT > 0.62) {
+            this.fxUniforms.uSleep.value = Math.sin(((midT - 0.62) / 0.38) * Math.PI) * 0.45;
+          }
+        }
+        break;
+      }
+
+      case 6: {
+        // Santa packs snowball with giant mitten and slams it into hopper with eggnog splash
+        if (midT < 0.50) {
+          const squeeze = Math.abs(Math.sin((midT / 0.50) * Math.PI * 3));
+          this.activeRoot.position.copy(handL).add(new THREE.Vector3(0.18, 0.10, 0.16));
+          this.activeRoot.scale.setScalar(1.35);
+          this.packedBall.visible = true;
+          this.packedBall.position.copy(this.activeRoot.position).add(new THREE.Vector3(0.10, 0, 0.06));
+          this.packedBall.scale.set(1 - squeeze * 0.2, 1 + squeeze * 0.18, 1 - squeeze * 0.2);
+        } else {
+          const slamT = easeOutCubic(Math.min(1, (midT - 0.50) / 0.36));
+          this.activeRoot.position.lerpVectors(handL, TABLE_LAYOUT.hopperWorldPos, slamT);
+          this.activeRoot.position.y += Math.sin(slamT * Math.PI) * 0.32;
+          this.activeRoot.scale.setScalar(1.35 * consumeScale);
+          this.packedBall.visible = slamT < 0.85;
+          this.packedBall.position.copy(this.activeRoot.position);
+          this.santa.eggnogSplash.visible = slamT > 0.4 && slamT < 0.95;
+          if (slamT > 0.82 && !s.mittenSlammed) {
+            s.mittenSlammed = true;
+            this.props.burst.spawn(TABLE_LAYOUT.hopperWorldPos, 14, 0xf0f7ff, 2.2, 5.0);
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  finish(): void {
+    this.cleanupItem();
+    this.props.heatHazeMesh.visible = false;
+    this.props.musicNotesGroup.visible = false;
+    this.packedBall.visible = false;
+    this.props.cannon.barrelGroup.position.y = this.props.cannon.barrelRestY;
+    this.santa.eggnogSplash.visible = false;
+  }
+
+  private cleanupItem(): void {
+    if (this.activeSlot) {
+      this.props.setSlotSuppressed(this.activeSlot.side, this.activeSlot.slot, false);
+      this.activeSlot = null;
+    }
+    if (this.itemMesh) {
+      this.activeRoot.remove(this.itemMesh);
+      this.itemMesh = null;
+    }
+    this.activeRoot.visible = false;
+  }
+
+  dispose(): void {
+    this.finish();
+    for (const g of this.choreoGeos) g.dispose();
+    for (const m of this.choreoMats) m.dispose();
+    this.mats.dispose();
+  }
+}

@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import type { ItemId, Side } from '../game/types';
+import type { Side } from '../game/types';
 import type { ClipId, ClipOpts, LoopId } from './types';
 import type { PlayerHandsRig, SantaRig } from './characters';
 import type { PropsRig } from './props';
 import { lerpAngle, Spring } from './spring';
 import { TABLE_LAYOUT, type LoadedAssetCatalog } from './assetCatalog';
+import { getItemUseDuration, ItemChoreographyRunner, type ItemChoreographyState } from './itemChoreography';
 
 interface ActiveLoop {
   uid: number;
@@ -29,6 +30,7 @@ interface ActiveClip {
   impactWorld: THREE.Vector3;
   burstFired: boolean;
   extraTriggered: boolean;
+  choreo?: ItemChoreographyState;
 }
 
 const CLIP_DURATIONS: Record<ClipId, number> = {
@@ -87,6 +89,7 @@ export class SceneAnimator {
   private readonly aimSpring = new Spring(180, 16, 0);
   private wildSpinSpeed = 0;
   private aimTarget: Side = 'santa';
+  private readonly choreoRunner: ItemChoreographyRunner;
   private readonly scratchVecA = new THREE.Vector3();
   private readonly scratchVecB = new THREE.Vector3();
   private readonly scratchVecC = new THREE.Vector3();
@@ -144,6 +147,16 @@ export class SceneAnimator {
     this.props.cannon.turret.rotation.y = Math.PI;
     this.aimSpring.position = Math.PI;
     this.aimSpring.target = Math.PI;
+
+    this.choreoRunner = new ItemChoreographyRunner(
+      this.props,
+      this.santa,
+      this.hands,
+      this.camera,
+      this.fxUniforms,
+      this.cameraOffsets,
+      this.catalog,
+    );
   }
 
   getAimTarget(): Side {
@@ -171,13 +184,22 @@ export class SceneAnimator {
     let duration = CLIP_DURATIONS[clip];
     if (clip === 'B04_flight' && opts.target === 'player') {
       duration = 1.35; // slow-mo self-shot tension
+    } else if (clip === 'C_playerUseItem' || clip === 'A03_santaUseItem') {
+      duration = getItemUseDuration(opts.item ?? 1);
+    } else if (clip === 'B06_eject') {
+      duration = 1.6;
     }
 
     const startTurret = this.props.cannon.turret.rotation.y;
     const targetSide = opts.target ?? this.aimTarget;
     const targetAngle = targetSide === 'player' ? 0 : Math.PI;
 
-    if (clip === 'B01_aim') {
+    let choreo: ItemChoreographyState | undefined;
+    if (clip === 'C_playerUseItem') {
+      choreo = this.choreoRunner.start('player', opts.item ?? 1, opts.slot ?? 0);
+    } else if (clip === 'A03_santaUseItem') {
+      choreo = this.choreoRunner.start('santa', opts.item ?? 1, opts.slot ?? 0);
+    } else if (clip === 'B01_aim') {
       this.aimTarget = targetSide;
     } else if (clip === 'B03_fire') {
       this.fireRecoilAction.reset().play();
@@ -194,8 +216,6 @@ export class SceneAnimator {
     } else if (clip === 'A09_santaIntro') {
       this.clearKoStates(true, true);
       this.santa.playAction('SipMug', { loop: false, fadeSec: 0.15 });
-    } else if (clip === 'A03_santaUseItem') {
-      this.santa.playAction('ItemReach', { loop: false, fadeSec: 0.12 });
     }
 
     const muzzleWorld = new THREE.Vector3();
@@ -227,6 +247,7 @@ export class SceneAnimator {
         impactWorld,
         burstFired: false,
         extraTriggered: false,
+        choreo,
       };
       // Guarantee clip promises resolve even in hidden tabs or very low fps (nominal + 250ms)
       entry.timeoutId = setTimeout(() => {
@@ -403,6 +424,9 @@ export class SceneAnimator {
     if (!this.hasClip('B05_reload')) {
       this.props.hideReloadLineup();
     }
+    if (!this.hasClip('C_playerUseItem') && !this.hasClip('A03_santaUseItem') && this.getLoopWeight('C08_hairDryer') < 0.01) {
+      this.props.heatHazeMesh.visible = false;
+    }
 
     this.props.cannon.setFuseIntensity(this.getLoopWeight('B02_fuse'), 0);
     this.props.cannon.barrelGroup.rotation.set(0, 0, 0);
@@ -548,7 +572,19 @@ export class SceneAnimator {
             this.hands.rightHand.position.x += Math.sin(e * 34) * 0.006 * w;
           }
         }
-        // Periodic melt droplet puff from muzzle
+        // Periodic melt droplet puff from muzzle + heat-haze plume
+        this.props.heatHazeMesh.visible = w > 0.05;
+        if (this.props.heatHazeMesh.visible) {
+          if (l.opts.side === 'santa') {
+            this.santa.heldItemAnchor.getWorldPosition(this.scratchVecC);
+          } else {
+            this.hands.heldItemAnchor.getWorldPosition(this.scratchVecC);
+          }
+          this.props.heatHazeMesh.position.copy(this.scratchVecC);
+          this.scratchVecD.copy(TABLE_LAYOUT.cannonPos).add(this.scratchVecB.set(0, 0.24, 0)).sub(this.scratchVecC).normalize();
+          this.props.heatHazeMesh.quaternion.setFromUnitVectors(this.scratchVecB.set(0, 1, 0), this.scratchVecD);
+          this.props.heatHazeMat.uniforms.uIntensity.value = w * 0.9;
+        }
         if (Math.floor((e - dt) * 4) !== Math.floor(e * 4)) {
           this.props.cannon.muzzleAnchor.getWorldPosition(this.scratchVecB);
           this.props.burst.spawn(this.scratchVecB, 3, 0xbfe6ff, 0.85, 4.5);
@@ -593,26 +629,10 @@ export class SceneAnimator {
         break;
       }
 
-      case 'A03_santaUseItem': {
-        const item = c.opts.item ?? 1;
-        this.santa.setHeldItem(item);
-        const arc = Math.sin(t * Math.PI);
-        this.santa.leftArm.rotation.x -= 0.85 * arc;
-        this.santa.leftArm.rotation.y -= 0.25 * arc;
-        if (item === 1) {
-          // Peek through goggles
-          this.santa.head.rotation.x += 0.16 * arc;
-        } else if (item === 2) {
-          // Pat compress to head
-          this.santa.leftArm.rotation.z += 0.4 * arc;
-        } else if (item === 3 && t > 0.45 && !c.extraTriggered) {
-          c.extraTriggered = true;
-          const p = new THREE.Vector3();
-          this.santa.heldItemAnchor.getWorldPosition(p);
-          this.props.burst.spawn(p, 10, 0xffe46b, 1.8, 1.5);
-        } else if (item === 6) {
-          // Packing mitten slam
-          this.santa.torso.rotation.x += 0.15 * arc;
+      case 'A03_santaUseItem':
+      case 'C_playerUseItem': {
+        if (c.choreo) {
+          this.choreoRunner.apply(c.choreo, t, dt, reducedMotion);
         }
         break;
       }
@@ -765,18 +785,19 @@ export class SceneAnimator {
       }
 
       case 'B06_eject': {
-        // Hair dryer pops the next snowball out of the cannon and reveals whether rock/snow
-        this.props.projectileGroup.visible = t < 0.92;
+        // Hair dryer pops snowball out of cannon, reveals rock/snow, then melts it down
+        this.props.projectileGroup.visible = t < 0.96;
         const isRock = Boolean(c.opts.isRock);
-        const popT = easeOutCubic(Math.min(1, t / 0.72));
-        const endPos = this.scratchVecA.set(0.45, 0.85, 0.15);
+        const popT = easeOutCubic(Math.min(1, t / 0.56));
+        const endPos = this.scratchVecA.set(0.42, 0.85, 0.12);
         this.props.projectileGroup.position.lerpVectors(c.muzzleWorld, endPos, popT);
         this.props.projectileGroup.position.y += Math.sin(popT * Math.PI) * 0.42;
-        this.props.projectileGroup.rotation.z += dt * 8;
+        this.props.projectileGroup.rotation.z += dt * (t < 0.58 ? 8 : 1.5);
 
-        if (t < 0.35) {
+        if (t < 0.30) {
           this.props.projectileSnow.visible = true;
           this.props.projectileRock.visible = false;
+          this.props.projectileGroup.scale.setScalar(1);
         } else {
           this.props.projectileSnow.visible = !isRock;
           this.props.projectileRock.visible = isRock;
@@ -790,37 +811,22 @@ export class SceneAnimator {
               4.2,
             );
           }
-        }
-        break;
-      }
-
-      case 'C_playerUseItem': {
-        const item: ItemId = c.opts.item ?? 1;
-        this.hands.setHeldItem(item);
-        const slotIdx = THREE.MathUtils.clamp(c.opts.slot ?? 1, 0, 3);
-        const slotX = (slotIdx - 1.5) * 0.25;
-        const lift = Math.sin(t * Math.PI);
-
-        this.scratchVecA.set(0.16 + slotX * 0.2, -0.14, -0.32);
-        this.hands.rightHand.position.lerp(this.scratchVecA, lift);
-        this.hands.rightHand.rotation.set(0.45 * lift, -0.25 * lift, 0.1 * lift);
-
-        if (item === 1) {
-          this.fxUniforms.uGoggles.value = lift * 0.65;
-          this.fxUniforms.uGogglesWipe.value = t;
-        } else if (item === 3 && t > 0.45 && !c.extraTriggered) {
-          c.extraTriggered = true;
-          this.hands.heldItemAnchor.getWorldPosition(this.scratchVecB);
-          this.props.burst.spawn(this.scratchVecB, 12, 0xffe46b, 1.9, 1.4);
-        } else if (item === 6) {
-          // Packing mitten punch forward
-          this.hands.rightHand.position.z -= 0.14 * Math.sin(Math.pow(t, 1.5) * Math.PI);
+          // Melt puddle squash + steam puffs
+          if (t > 0.62) {
+            const melt = easeInOutQuad((t - 0.62) / 0.34);
+            this.props.projectileGroup.scale.set(1 + melt * 0.45, Math.max(0.08, 1 - melt * 0.88), 1 + melt * 0.45);
+            this.props.projectileGroup.position.y = THREE.MathUtils.lerp(0.85, 0.79, melt);
+            if (!c.extraTriggered) {
+              c.extraTriggered = true;
+              this.props.burst.spawn(this.props.projectileGroup.position, 10, 0xd8f1ff, 1.1, -1.6);
+            }
+          }
         }
         break;
       }
 
       case 'C09_gogglesReveal': {
-        // Private goggles reveal: red-tinted lens vision + glowing snowball/rock preview at muzzle
+        // Private goggles reveal: red-tinted lens vision + glowing snowball/rock preview inside cannon hopper/muzzle
         const isRock = Boolean(c.opts.isRock);
         const vis = Math.sin(t * Math.PI);
         this.fxUniforms.uGoggles.value = vis * 0.85;
@@ -829,9 +835,9 @@ export class SceneAnimator {
         this.props.projectileGroup.visible = true;
         this.props.projectileSnow.visible = !isRock;
         this.props.projectileRock.visible = isRock;
-        this.props.projectileGroup.position.copy(c.muzzleWorld);
-        this.props.projectileGroup.position.y += 0.22;
-        this.props.projectileGroup.scale.setScalar(0.85 + 0.25 * vis);
+        this.props.projectileGroup.position.copy(TABLE_LAYOUT.hopperWorldPos);
+        this.props.projectileGroup.position.y += 0.14 + Math.sin(t * Math.PI) * 0.08;
+        this.props.projectileGroup.scale.setScalar(0.95 + 0.28 * vis);
         this.props.projectileGroup.rotation.y += dt * 3.5;
 
         if (!c.burstFired && t > 0.25) {
@@ -900,6 +906,9 @@ export class SceneAnimator {
       clearTimeout(c.timeoutId);
       c.timeoutId = null;
     }
+    if (c.choreo) {
+      this.choreoRunner.finish();
+    }
     if (c.id === 'B01_aim') {
       this.props.cannon.turret.rotation.y = c.targetTurretAngle;
     } else if (c.id === 'A05_santaHitPlain') {
@@ -917,6 +926,7 @@ export class SceneAnimator {
   }
 
   dispose(): void {
+    this.choreoRunner.dispose();
     this.cannonMixer.stopAllAction();
     this.santaMixer.stopAllAction();
     for (const c of this.clips) {
