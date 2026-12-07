@@ -63,8 +63,8 @@ Generation date is UTC. "Asked" is the requested length; "Final" is after trimmi
 | `sfx/melt_sizzle` | 1.49 s | eleven_text_to_sound_v3 | 1.5 s | 2026-12-07 | Snowball melting with a hot sizzle and dripping water, short steamy hiss |
 | `sfx/item_musicbox` | 3.95 s | eleven_text_to_sound_v3 | 4 s | 2026-12-07 | Music box winding crank clicking, then a slow sleepy simple original lullaby tinkling on the music box |
 | `sfx/item_mitten` | 0.94 s | eleven_text_to_sound_v3 | 1.2 s | 2026-12-07 | Woolen mitten squishing and firmly packing a snowball, crunchy snow compression |
-| `sfx/item_coal_pickup` | 0.88 s | eleven_text_to_sound_v3 | 1 s | 2026-12-08 | Lump of coal picked up from a wooden tray, crunchy gritty stone scrape and a dry hollow clink |
-| `sfx/item_coal_press` | 1.53 s | eleven_text_to_sound_v3 | 1.6 s | 2026-12-08 | Short breath blowing on a glowing ember, then a hot coal pressed into packed snow with a sharp steamy sizzle and a soft puff |
+| `sfx/item_weight_lift` | 1.48 s | eleven_text_to_sound_v3 | 1.6 s | 2026-12-08 | Heavy cast iron weight slowly lifted off a wooden table, grinding iron scrape and a long strained creaking metal groan, comedic cartoon effort, no voice |
+| `sfx/item_weight_drop` | 1.47 s | eleven_text_to_sound_v3 | 1.5 s | 2026-12-08 | Huge cartoon one-ton iron weight landing with a massive deep THUD and metallic CLONK, followed by a springy wobbly boing, comedic |
 | `sfx/peek_reveal` | 0.92 s | eleven_text_to_sound_v3 | 1 s | 2026-12-07 | Soft magical lens focus ping with a small sparkle, short |
 | `sfx/zzz_chime` | 1.49 s | eleven_text_to_sound_v3 | 1.5 s | 2026-12-07 | Soft dreamy descending chime, sleepy magical twinkle |
 | `sfx/round_bell` | 1.49 s | eleven_text_to_sound_v3 | 1.5 s | 2026-12-07 | Single bright boxing ring bell ding for a round start, with a sleigh bell shimmer |

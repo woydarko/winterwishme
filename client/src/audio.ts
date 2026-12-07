@@ -10,7 +10,7 @@ export const SFX = [
   'ui_click', 'ui_hover', 'panel_open', 'panel_close', 'cannon_fire', 'stand_spin', 'whoosh', 'snow_hit', 'rock_bonk',
   'bump_boing', 'player_hurt', 'santa_laugh', 'santa_hiccup', 'santa_yawn', 'santa_think', 'santa_oof', 'ko_thud',
   'santa_chuckle', 'reload_rattle', 'item_goggles', 'item_compress', 'item_carrot', 'melt_sizzle', 'item_musicbox',
-  'item_coal_pickup', 'item_coal_press', 'peek_reveal', 'zzz_chime', 'round_bell', 'funded_chime', 'error_blip', 'victory', 'defeat',
+  'item_weight_lift', 'item_weight_drop', 'peek_reveal', 'zzz_chime', 'round_bell', 'funded_chime', 'error_blip', 'victory', 'defeat',
 ] as const;
 export type Sfx = (typeof SFX)[number];
 export const LOOPS = ['fuse_loop', 'dryer_loop', 'santa_snore_loop', 'musicbox_lullaby'] as const;
@@ -66,9 +66,9 @@ export const CUE_SFX: Record<Cue, Spec | null> = {
   'item.musicbox.lidOpen': { n: 'ui_hover', gain: 0.7 },
   'item.musicbox.lullabyStart': null, // holds the lullaby channel
   'item.musicbox.lullabyStop': null, // releases it
-  'item.coal.pickup': { n: 'item_coal_pickup' },
-  'item.coal.blow': { n: 'item_coal_press', at: 0, dur: 0.42 }, // the file opens with the breath on the ember...
-  'item.coal.press': { n: 'item_coal_press', at: 0.4 }, // ...then the steamy press-in at 0.4 s
+  'item.coal.pickup': { n: 'item_weight_lift' },
+  'item.coal.blow': null,
+  'item.coal.press': { n: 'item_weight_drop' },
 };
 
 /** Sustained sounds. Each plays while at least one holder (a scene loop or an item beat) keeps it on. */
