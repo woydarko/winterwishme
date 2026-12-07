@@ -85,6 +85,8 @@ const W_HIGH = new THREE.Vector3(0.0, -0.02, -0.68);
 /** Action phase (midT) at which the weight hits the hopper; cues.ts places 'item.weight.drop' on it. */
 export const WEIGHT_IMPACT = 0.8;
 const WEIGHT_IMPACT_T = 0.30 + 0.58 * WEIGHT_IMPACT;
+/** Bigger than other held items so it reads as heavy in first person. */
+const W_PLAYER_SCALE = 1.25;
 
 export interface ItemChoreographyState {
   side: Side;
@@ -264,7 +266,7 @@ export class ItemChoreographyRunner {
     const pickupEnd = 0.30;
     const actionEnd = 0.76;
     const followEnd = 0.88;
-    const heldScale = s.side === 'player' ? P_ITEM_SCALE : S_ITEM_SCALE;
+    const heldScale = s.side === 'player' ? (item === 6 ? W_PLAYER_SCALE : P_ITEM_SCALE) : S_ITEM_SCALE;
 
     // -----------------------------------------------------------------------
     // Beat 1: Anticipation (t in [0, 0.12])
@@ -561,6 +563,7 @@ export class ItemChoreographyRunner {
         const liftEnd = 0.45;
         const holdEnd = 0.66;
         const shake = reducedMotion ? 0 : 1;
+        this.activeRoot.scale.setScalar(W_PLAYER_SCALE * consumeScale);
         if (midT < holdEnd) {
           const k = Math.min(1, midT / liftEnd);
           const rise = Math.max(0, easeInOutCubic(k) - 0.07 * Math.sin(k * Math.PI * 3) ** 2 * (1 - k)); // up, slip, up
@@ -586,8 +589,8 @@ export class ItemChoreographyRunner {
           this.activeRoot.rotateX(0.02 + 0.5 * THREE.MathUtils.clamp((midT - holdEnd) / (WEIGHT_IMPACT - holdEnd), 0, 1));
           // Let go: both mittens flick up and apart, then drift back to rest
           const rel = easeOutCubic(Math.min(1, (midT - holdEnd) / 0.12));
-          this.hands.leftHand.position.set(-0.18 - 0.12 * rel, -0.06 + 0.04 * rel, -0.5);
-          this.hands.rightHand.position.set(0.18 + 0.12 * rel, -0.06 + 0.04 * rel, -0.5);
+          this.hands.leftHand.position.set(-0.14 - 0.06 * rel, -0.13 + 0.03 * rel, -0.6);
+          this.hands.rightHand.position.set(0.14 + 0.06 * rel, -0.13 + 0.03 * rel, -0.6);
           this.hands.leftHand.rotation.set(0.3 - 0.4 * rel, 0.5, 0.35);
           this.hands.rightHand.rotation.set(0.3 - 0.4 * rel, -0.5, -0.35);
         }
@@ -758,14 +761,17 @@ export class ItemChoreographyRunner {
         if (Math.floor(midT * 9) !== Math.floor(Math.max(0, midT - 0.02) * 9) && midT < holdEnd) {
           this.santa.impulseSecondary(0.22, 0.08, 0.12); // belly wobbles with each heave
         }
+        // Held high over the hopper (clear of the cannon) before the drop
+        this.vecC.copy(this.hopper).add(this.vecA.set(side * 0.3, 0.2, -0.12));
         if (midT < holdEnd) {
           const rise = easeInOutCubic(Math.min(1, midT / 0.45));
-          pos.copy(S_HOLD).add(this.vecA.set(side, -0.1 + 0.16 * rise, 0.04));
+          const carry = midT > 0.45 ? easeInOutCubic((midT - 0.45) / (holdEnd - 0.45)) : 0;
+          pos.copy(S_HOLD).add(this.vecA.set(side, -0.1 + 0.3 * rise, 0.04)).lerp(this.vecC, carry);
           pos.x += Math.sin(t * 63) * 0.008 * shake;
           pos.y += Math.sin(t * 51) * 0.006 * shake;
           this.activeRoot.rotation.set(0.05, 0, Math.sin(t * 19) * 0.06 * shake + wobble * 0.05);
         } else {
-          this.weightDrop(s, midT, t, holdEnd, this.vecB.copy(S_HOLD).add(this.vecA.set(side, 0.06, 0.04)), reducedMotion);
+          this.weightDrop(s, midT, t, holdEnd, this.vecC, reducedMotion);
           this.activeRoot.rotation.set(0.05 + 0.4 * THREE.MathUtils.clamp((midT - holdEnd) / (WEIGHT_IMPACT - holdEnd), 0, 1), 0, 0);
         }
         break;
@@ -777,8 +783,9 @@ export class ItemChoreographyRunner {
   private placeWeightHands(at: THREE.Vector3, strain: number, k: number): void {
     this.vecD.copy(at).sub(this.camera.position).applyQuaternion(this.quatA.copy(this.camera.quaternion).invert());
     const tr = Math.sin(performance.now() * 0.06) * 0.006 * strain;
-    this.hands.leftHand.position.lerpVectors(P_LEFT_REST, this.vecC.set(this.vecD.x - 0.1, this.vecD.y - 0.02 + tr, this.vecD.z + 0.08), k);
-    this.hands.rightHand.position.set(this.vecD.x + 0.1, this.vecD.y - 0.02 - tr, this.vecD.z + 0.08);
+    // Under the weight's bottom corners, not in front of it, so the "1T" stays readable
+    this.hands.leftHand.position.lerpVectors(P_LEFT_REST, this.vecC.set(this.vecD.x - 0.13, this.vecD.y - 0.075 + tr, this.vecD.z + 0.03), k);
+    this.hands.rightHand.position.set(this.vecD.x + 0.13, this.vecD.y - 0.075 - tr, this.vecD.z + 0.03);
     this.hands.leftHand.rotation.set(0.3, 0.5, 0.35);
     this.hands.rightHand.rotation.set(0.3, -0.5, -0.35);
   }
@@ -790,8 +797,9 @@ export class ItemChoreographyRunner {
   private weightDrop(s: ItemChoreographyState, midT: number, t: number, holdEnd: number, from: THREE.Vector3, reducedMotion: boolean): void {
     const pos = this.activeRoot.position;
     const f = THREE.MathUtils.clamp((midT - holdEnd) / (WEIGHT_IMPACT - holdEnd), 0, 1);
+    const rimY = this.hopper.y + 0.05; // lands on the hopper mouth, visible, then sinks in while consumed
     pos.lerpVectors(from, this.hopper, easeOutCubic(f)); // shoved forward...
-    pos.y = THREE.MathUtils.lerp(from.y, this.hopper.y, f * f) + Math.sin(Math.min(1, f * 2) * Math.PI) * 0.04 * (1 - f); // ...and drops like a stone
+    pos.y = THREE.MathUtils.lerp(from.y, rimY, f * f) + Math.sin(Math.min(1, f * 2) * Math.PI) * 0.04 * (1 - f); // ...and drops like a stone
     if (f >= 1 && !s.weightDropped) {
       s.weightDropped = true;
       this.itemWobble.impulse(8.0);
@@ -801,7 +809,7 @@ export class ItemChoreographyRunner {
     }
     if (!s.weightDropped) return;
     const tau = THREE.MathUtils.clamp((t - WEIGHT_IMPACT_T) / (1 - WEIGHT_IMPACT_T), 0, 1);
-    pos.y -= 0.07 * easeOutCubic(tau * 2); // pressed down into the hopper mouth
+    pos.y -= 0.05 * easeInOutCubic(tau); // pressed down into the hopper mouth
     const sq = 0.16 * Math.exp(-4.5 * tau) * Math.cos(tau * Math.PI * 5);
     this.props.cannon.root.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
     if (!reducedMotion) {
