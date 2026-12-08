@@ -10,8 +10,10 @@ import { showGameOver, showHowTo, showMenu, showTitle } from './ui/screens';
 import { createLedger } from './ui/ledger';
 import { createToasts, toastForError } from './ui/toast';
 import { createBanner } from './ui/banner';
-import { cashOut, showWallet } from './ui/wallet';
-import { chainReady, createSepoliaBackend, EXPLORER } from './chain/sepolia';
+import { formatEther } from 'viem';
+import { cashOut, leftover, showWallet } from './ui/wallet';
+import { chainReady, CONTRACT, createSepoliaBackend, EXPLORER } from './chain/sepolia';
+import { winterWishMeAbi } from './chain/abi';
 import { createAudio } from './audio';
 import { withLatencyLog } from './latency';
 
@@ -88,13 +90,12 @@ store.subscribe((s) => {
   overShown = true;
   void director.idle().then(async () => {
     audio.stopLoops();
-    const chain = mode === 'chain' ? await sled : null;
+    const chain = mode === 'chain';
+    if (chain) void returnLeftover(); // owner: the sled's leftover always goes back, nobody has to remember
     showGameOver(root, {
       playerWon: s.over!.playerWon, rounds: s.view?.round ?? 0,
       shots: store.get().ledger.filter((r) => r.kind !== 'load').length,
-      onLedger: () => ledger.toggle(), onAgain: () => void runMatch(deps.backend, true),
-      cashOut: chain ? () => void cashOut(chain).then((h) => toasts.show(h ? 'Sled emptied back to your wallet.' : 'Nothing to cash out.', [], undefined, 6000))
-        .catch(() => toasts.show('Cash out failed. Try again in a moment.')) : undefined,
+      onLedger: () => ledger.toggle(), onAgain: () => void (chain ? playChain() : runMatch(deps.backend, true)),
     });
   });
 });
@@ -147,9 +148,39 @@ function openMenu() {
     onMotion: (on) => { settings.reducedMotion = on; },
     onMute: (on) => { settings.muted = on; },
     onHowTo: () => showHowTo(root, () => {}),
-    onQuit: () => { unsubscribe?.(); audio.stopLoops(); store.reset(); store.set({ view: null }); title(); },
+    onQuit: () => {
+      unsubscribe?.(); audio.stopLoops(); store.reset(); store.set({ view: null });
+      if (mode === 'chain') void returnLeftover();
+      title();
+    },
   });
 }
+
+/** Sends the sled's leftover test ETH back to the wallet that funded it. Burner-signed, no popup. */
+async function returnLeftover() {
+  const s = await sled;
+  if (!s) return;
+  try {
+    await s.backend.settled(); // a resolve still confirming pays its gas from this balance
+    const h = await cashOut(s);
+    if (h) toasts.show('Leftover test ETH sent back to your wallet.', [], { label: 'View tx', href: `${EXPLORER}/tx/${h}` }, 8000);
+  } catch (e) {
+    console.warn('cash out', e);
+    toasts.show('Could not send the leftover test ETH back yet.', [{ label: 'Return leftover ETH', run: () => void returnLeftover() }]);
+  }
+}
+
+/** Page load: leftover from an earlier session goes back automatically, unless a match on chain still needs it. */
+async function leftoverOnLoad() {
+  const s = await sled;
+  const value = s ? await leftover(s).catch(() => 0n) : 0n;
+  if (!s || !value) return;
+  const g = await s.publicClient.readContract({ address: CONTRACT, abi: winterWishMeAbi, functionName: 'getGame', args: [s.account.address] }).catch(() => null);
+  if (g && g.phase !== 1 && g.phase !== 2) return void returnLeftover(); // IDLE or OVER
+  toasts.show(`Your sled still holds ${Number(formatEther(value)).toFixed(4)} test ETH from an earlier game.`,
+    [{ label: 'Return leftover ETH', run: () => void returnLeftover() }]);
+}
+if (chainReady) void leftoverOnLoad();
 
 async function playChain() {
   const s = await sled;

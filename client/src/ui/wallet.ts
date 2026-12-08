@@ -7,7 +7,10 @@ import { panel } from './screens';
 
 export const FUND_AMOUNT = parseEther('0.02'); // shortcut: GDD placeholder; tune from K6 gas profile
 export const MIN_BALANCE = parseEther('0.005');
-const MAIN_KEY = 'wwm.mainWallet'; // public address only, for cash out
+/** Below this (after the cash-out's own fee) a leftover is not worth a tx. */
+export const DUST = parseEther('0.0001');
+const MAIN_KEY = 'wwm.mainWallet'; // public address of the wallet that funded the sled; the only cash-out target
+export const mainWallet = () => localStorage.getItem(MAIN_KEY) as Hex | null;
 const FAUCETS = [
   ['Google Cloud faucet', 'https://cloud.google.com/application/web3/faucet/ethereum/sepolia'],
   ['Alchemy faucet', 'https://www.alchemy.com/faucets/ethereum-sepolia'],
@@ -26,7 +29,6 @@ async function connectMain(): Promise<{ address: Hex; client: WalletClient }> {
     if ((e as { code?: number }).code !== 4902) throw e;
     await client.addChain({ chain: sepolia });
   }
-  localStorage.setItem(MAIN_KEY, address);
   return { address, client };
 }
 
@@ -63,7 +65,8 @@ export function showWallet(root: HTMLElement, sled: Sled, onReady: () => void, t
       msg('Confirm the transfer in your wallet. This is the only popup.');
       const hash = await client.sendTransaction({ account: address, chain: sepolia, to: sled.account.address, value: FUND_AMOUNT });
       msg('Loading the sled…');
-      await sled.publicClient.waitForTransactionReceipt({ hash });
+      const r = await sled.publicClient.waitForTransactionReceipt({ hash });
+      if (r.status === 'success') localStorage.setItem(MAIN_KEY, address); // only a wallet that actually funded the sled
       msg('');
       if ((await refresh()) >= MIN_BALANCE) { p.close(); onReady(); }
     } catch (e) {
@@ -77,16 +80,31 @@ export function showWallet(root: HTMLElement, sled: Sled, onReady: () => void, t
   return p;
 }
 
-/** Sends the burner's balance (minus the transfer fee) back to the main wallet. Burner-signed, no popup. */
+/** What a cash-out sends: the balance minus its own worst-case fee, or 0n when that is only dust. */
+export function cashOutValue(balance: bigint, maxFeePerGas: bigint): bigint {
+  const value = balance - 21_000n * maxFeePerGas;
+  return value > DUST ? value : 0n;
+}
+
+/** Sled balance worth returning (0n when dust or no funding wallet is known). */
+export async function leftover(sled: Pick<Sled, 'account' | 'publicClient'>): Promise<bigint> {
+  if (!mainWallet()) return 0n;
+  const [balance, fees] = await Promise.all([
+    sled.publicClient.getBalance({ address: sled.account.address }), sled.publicClient.estimateFeesPerGas(),
+  ]);
+  return cashOutValue(balance, fees.maxFeePerGas * 2n);
+}
+
+/** Sends the burner's balance (minus the transfer fee) back to the wallet that funded it. Burner-signed, no popup. */
 export async function cashOut(sled: Sled): Promise<Hex | null> {
-  const to = localStorage.getItem(MAIN_KEY) as Hex | null;
+  const to = mainWallet();
   if (!to) return null;
   const [balance, fees] = await Promise.all([
     sled.publicClient.getBalance({ address: sled.account.address }), sled.publicClient.estimateFeesPerGas(),
   ]);
   const maxFeePerGas = fees.maxFeePerGas * 2n;
-  const value = balance - 21_000n * maxFeePerGas;
-  if (value <= 0n) return null;
+  const value = cashOutValue(balance, maxFeePerGas);
+  if (!value) return null;
   return sled.queue.enqueue((nonce) => sled.walletClient.sendTransaction({
     account: sled.account, chain: sepolia, to, value, nonce, gas: 21_000n, maxFeePerGas, maxPriorityFeePerGas: fees.maxPriorityFeePerGas,
   }));
