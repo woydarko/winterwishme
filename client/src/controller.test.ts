@@ -65,7 +65,7 @@ describe('controller', () => {
 
   it('carrot after a known peek flips the private knowledge', () => {
     const { c, store } = setup();
-    store.apply({ type: 'peek', isRock: true } as GameEvent);
+    store.land({ type: 'peek', isRock: true } as GameEvent);
     c.useItem(1);
     expect(store.get().peek).toBe(false);
   });
@@ -196,7 +196,7 @@ describe('connect: store, director and audio apply each on-chain fact once', () 
     const backend = { onEvent: (f: (e: GameEvent) => void) => { cb = f; return () => {}; } } as unknown as GameBackend;
     const { scene, log } = fakeScene();
     const store = createStore();
-    const director = createDirector(scene);
+    const director = createDirector(scene, { land: store.land });
     const audio = { handle: vi.fn() };
     connect(backend, { store, director, audio });
     const reveal = { type: 'reveal', kind: 'fire', shooter: 'player', target: 'santa', isRock: true, damage: 1, id: 'r5:reveal:0' } as GameEvent;

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BEATS, createDirector } from './director';
+import { BEATS, createDirector, createWaitEstimate } from './director';
 import { fakeScene, view } from './testkit';
 
 describe('director', () => {
@@ -243,5 +243,70 @@ describe('director: v2 exchange plays as one continuous sequence', () => {
       'play:B03_fire:player', 'play:B04_flight:player', 'play:D02_playerHitPlain',
       'banner:Your turn',
     ]);
+  });
+});
+
+describe('director: HUD and status follow the animation (owner: "terlambat dan gak on point")', () => {
+  it('bumps reach the HUD on the impact frame, the slate after the hit, status and ledger at impact', async () => {
+    const { scene, log } = fakeScene();
+    const shownAt: string[] = [];
+    const d = createDirector(scene, {
+      minSuspenseMs: 0,
+      onShow: (v) => shownAt.push(`${log.length}:${v.santaBumps}/${v.remaining}`),
+      land: (e) => log.push(`land:${e.type}`),
+    });
+    d.handle({ type: 'state', view: view({ remaining: 3 }) });
+    d.handle({ type: 'reveal', kind: 'fire', shooter: 'player', target: 'santa', isRock: true, damage: 1 });
+    d.handle({ type: 'state', view: view({ remaining: 2, santaBumps: 1 }) });
+    await d.idle();
+    expect(log).toEqual(['setTable', 'land:state', 'play:B03_fire:santa', 'play:B04_flight:santa', 'setTable', 'land:reveal',
+      'play:A04_santaHitRock', 'setTable', 'land:state']);
+    expect(shownAt).toEqual(['0:0/3', '4:1/3', '7:1/2']); // bump at impact (still 3 left), slate after the hit clip
+  });
+});
+
+describe('director: calm hold while the chain is slow', () => {
+  it('Santa reacts once, halfway through the expected wait, and the reaction is never re-triggered', async () => {
+    vi.useFakeTimers();
+    try {
+      const { scene, log } = fakeScene();
+      const d = createDirector(scene, { minSuspenseMs: 0 });
+      d.handle({ type: 'waiting', kind: 'fire', secretAim: false });
+      await vi.advanceTimersByTimeAsync(6_999);
+      expect(log).toEqual(['loop:B02_fuse']);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(log).toEqual(['loop:B02_fuse', 'loop:A02_santaThinking']);
+      d.handle({ type: 'state', view: view({ phase: 'PENDING_REVEAL' }) });
+      await vi.advanceTimersByTimeAsync(60_000); // a very slow chain: still one fuse, one reaction
+      expect(log.filter((l) => l.startsWith('loop:'))).toEqual(['loop:B02_fuse', 'loop:A02_santaThinking']);
+      d.handle({ type: 'reveal', kind: 'fire', shooter: 'player', target: 'santa', isRock: false, damage: 0 });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(log.filter((l) => l.startsWith('stop:'))).toEqual(['stop:B02_fuse', 'stop:A02_santaThinking']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('the expected wait is the rolling average of recent waits (14 s before any)', () => {
+    const e = createWaitEstimate();
+    expect(e.get()).toBe(14_000);
+    [10_000, 20_000].forEach((ms) => e.add(ms));
+    expect(e.get()).toBe(15_000);
+    for (let i = 0; i < 5; i++) e.add(8_000);
+    expect(e.get()).toBe(8_000);
+  });
+
+  it('an error while the reveal is still pending keeps the fuse burning for Resume; with nothing pending it stops', async () => {
+    const { scene, log } = fakeScene();
+    const d = createDirector(scene, { minSuspenseMs: 0 });
+    d.handle({ type: 'waiting', kind: 'fire', secretAim: false });
+    d.handle({ type: 'state', view: view({ phase: 'PENDING_REVEAL' }) });
+    d.handle({ type: 'error', code: 'relayer', message: 'x' });
+    await d.idle();
+    expect(log).not.toContain('stop:B02_fuse');
+    d.handle({ type: 'state', view: view() });
+    d.handle({ type: 'error', code: 'tx', message: 'x' });
+    await d.idle();
+    expect(log.filter((l) => l === 'stop:B02_fuse')).toHaveLength(1);
   });
 });

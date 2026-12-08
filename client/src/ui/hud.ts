@@ -23,7 +23,8 @@ export function mountHud(root: HTMLElement, store: Store, ctl: Controller, opts:
   root.append(el);
 
   function render(s: UiState) {
-    const v = store.shown(); // queued instant items already applied (GDD §6)
+    // Numbers as the scene shows them (director), so a bump or the slate changes on its impact / reload frame.
+    const v = s.display ?? store.shown();
     el.hidden = !v || v.phase === 'IDLE';
     if (!v) return;
     const tray = store.tray();

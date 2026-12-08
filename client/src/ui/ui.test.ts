@@ -32,9 +32,9 @@ describe('fairness ledger', () => {
     const root = document.createElement('div');
     const store = createStore();
     const ledger = createLedger(root, store, () => 'https://sepolia.etherscan.io');
-    store.apply({ type: 'roundLoaded', round: 1, n: 3, r: 1, playerItems: [0, 0, 0, 0], santaItems: [0, 0, 0, 0], txHash: '0xaa' });
+    store.land({ type: 'roundLoaded', round: 1, n: 3, r: 1, playerItems: [0, 0, 0, 0], santaItems: [0, 0, 0, 0], txHash: '0xaa' });
     store.apply({ type: 'state', view: view({ round: 1 }) });
-    store.apply({ type: 'reveal', kind: 'fire', shooter: 'player', target: 'santa', isRock: true, damage: 1, actionTx: '0xbb', resolveTx: '0xcc' });
+    store.land({ type: 'reveal', kind: 'fire', shooter: 'player', target: 'santa', isRock: true, damage: 1, actionTx: '0xbb', resolveTx: '0xcc' });
     ledger.toggle();
     const rows = root.querySelectorAll('tbody tr');
     expect(rows).toHaveLength(2);
@@ -49,7 +49,7 @@ describe('fairness ledger', () => {
     const root = document.createElement('div');
     const store = createStore();
     const ledger = createLedger(root, store, () => null);
-    store.apply({ type: 'reveal', kind: 'eject', shooter: 'player', target: null, isRock: false, damage: 0 });
+    store.land({ type: 'reveal', kind: 'eject', shooter: 'player', target: null, isRock: false, damage: 0 });
     ledger.toggle();
     expect(root.textContent).toMatch(/practice/i);
     expect(root.querySelectorAll('tbody a')).toHaveLength(0);

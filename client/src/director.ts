@@ -21,16 +21,29 @@ export interface DirectorOptions {
   beats?: typeof BEATS;
   /** A suspense loop shows at least this long before its outcome lands, so a fast reveal never flashes it. */
   minSuspenseMs?: number;
+  /** Called when an event's animation lands (impact, reload, peek, ...): status line and ledger follow the scene. */
+  land?: (e: GameEvent) => void;
+  /** Called with every table the scene is given: HUD numbers follow the scene, not the backend. */
+  onShow?: (v: GameView) => void;
+}
+
+/** Chain waits (inclusion + decrypt) seen recently; a new wait is expected to last about their average. */
+export function createWaitEstimate(firstMs = 14_000, keep = 5) {
+  const xs: number[] = [];
+  return {
+    get: () => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : firstMs),
+    add(ms: number) { xs.push(ms); if (xs.length > keep) xs.shift(); },
+  };
 }
 
 // Visual only: chain txs never wait on this queue (plan Revision 2). A stuck clip times out.
-export function createDirector(scene: SceneAPI, { clipTimeoutMs = 6000, overlay = (v) => v, announce, beats = BEATS, minSuspenseMs = 1200 }: DirectorOptions = {}) {
+export function createDirector(scene: SceneAPI, { clipTimeoutMs = 6000, overlay = (v) => v, announce, beats = BEATS, minSuspenseMs = 1200, land = () => {}, onShow }: DirectorOptions = {}) {
   let queue = Promise.resolve();
   let raw: GameView | null = null; // last confirmed view
   let last: GameView | null = null; // what the table shows: raw plus optimistic items
   const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
   const play = (clip: ClipId, opts?: ClipOpts) => Promise.race([scene.play(clip, opts), wait(clipTimeoutMs)]);
-  let suspense: { id: LoopId; stop: () => void }[] = [];
+  let suspense: { id: LoopId; stop: () => void; reaction?: number }[] = [];
   let suspenseSince = 0;
   const sleeping: Partial<Record<keyof typeof SLEEP, () => void>> = {};
   let turn: Side | null = null; // whose turn was announced; null once a shot or a reload ends it
@@ -39,16 +52,27 @@ export function createDirector(scene: SceneAPI, { clipTimeoutMs = 6000, overlay 
   let press = false; // a player Snow Compress clip is playing: its bump goes on the press beat
 
   // One wait = one presentation: a loop already running for this wait keeps running (no restart).
-  const start = (id: LoopId) => {
+  // A reaction (Santa thinking mid-wait) does not count as the presentation's start: it never delays the outcome.
+  const start = (id: LoopId, reaction = false) => {
     if (suspense.some((l) => l.id === id)) return;
-    suspenseSince = Date.now();
-    suspense.push({ id, stop: scene.loop(id) });
+    if (!reaction) suspenseSince = Date.now();
+    suspense.push({ id, stop: scene.loop(id), reaction: reaction ? Date.now() : undefined });
+  };
+  // Chain wait timing (measured from event arrival, not from the queue) and Santa's one reaction per long wait.
+  const estimate = createWaitEstimate();
+  let waitSince = 0;
+  let reaction: ReturnType<typeof setTimeout> | undefined;
+  const waitEnded = () => {
+    if (waitSince) estimate.add(Date.now() - waitSince);
+    waitSince = 0;
+    clearTimeout(reaction);
   };
   /** Before an outcome ends the wait: let the newest loop show for its minimum beat. */
   const settleSuspense = () => (suspense.length ? wait(Math.max(0, minSuspenseMs - (Date.now() - suspenseSince))) : undefined);
   const stopSuspense = () => {
     const ids = suspense.map((l) => l.id);
-    suspense.forEach((l) => l.stop());
+    // A young reaction finishes its minimum beat on its own instead of twitching off (or delaying the outcome).
+    suspense.forEach((l) => (l.reaction ? setTimeout(l.stop, Math.max(0, minSuspenseMs - (Date.now() - l.reaction))) : l.stop()));
     suspense = [];
     return ids;
   };
@@ -58,6 +82,7 @@ export function createDirector(scene: SceneAPI, { clipTimeoutMs = 6000, overlay 
   };
   const show = (v: GameView) => {
     last = v;
+    onShow?.(v);
     scene.setTable(v);
     setSleep('santa', v.santaAsleep);
     setSleep('player', v.playerAsleep);
@@ -88,6 +113,7 @@ export function createDirector(scene: SceneAPI, { clipTimeoutMs = 6000, overlay 
         raw = e.view;
         const v = shown ?? e.view;
         show(v);
+        land(e);
         if (v.phase !== 'PENDING_REVEAL') stopSuspense();
         if (v.phase === 'AWAIT_PLAYER' && v.turn === 'player' && turn !== 'player') {
           turn = 'player';
@@ -97,6 +123,7 @@ export function createDirector(scene: SceneAPI, { clipTimeoutMs = 6000, overlay 
         return;
       }
       case 'waiting':
+        land(e);
         if (e.kind === 'setup') return play('A09_santaIntro');
         if (e.kind === 'goggles') return void start('C07_gogglesFog');
         if (e.kind === 'eject') return void start('C08_hairDryer');
@@ -113,11 +140,12 @@ export function createDirector(scene: SceneAPI, { clipTimeoutMs = 6000, overlay 
       case 'peek':
         await settleSuspense();
         stopSuspense();
+        land(e);
         return play('C09_gogglesReveal', { isRock: e.isRock });
       case 'reveal': {
         await settleSuspense();
         const wasSpinning = stopSuspense().includes('B01b_wildSpin');
-        if (e.kind === 'eject') return play('B06_eject', { side: e.shooter, isRock: e.isRock });
+        if (e.kind === 'eject') { land(e); return play('B06_eject', { side: e.shooter, isRock: e.isRock }); }
         if (!(e.target === e.shooter && !e.isRock)) turn = null; // a plain self-shot keeps the turn (and its banner)
         shot = { shooter: e.shooter, isRock: e.isRock, santaAsleep: !!last?.santaAsleep };
         const target = e.target!;
@@ -127,8 +155,10 @@ export function createDirector(scene: SceneAPI, { clipTimeoutMs = 6000, overlay 
         if (e.damage && last) { // bump pops with the BONK (scene review M-4)
           const key = target === 'santa' ? 'santaBumps' : 'playerBumps';
           last = { ...last, [key]: Math.min(4, last[key] + e.damage) };
+          onShow?.(last);
           scene.setTable(last);
         }
+        land(e); // impact: the status line and the ledger row change now
         const hit = target === 'santa' ? (e.isRock ? 'A04_santaHitRock' : 'A05_santaHitPlain')
           : e.isRock ? 'D01_playerHitRock' : 'D02_playerHitPlain';
         return play(hit, { isRock: e.isRock });
@@ -137,15 +167,20 @@ export function createDirector(scene: SceneAPI, { clipTimeoutMs = 6000, overlay 
         turn = null;
         shot = null;
         announce?.(`Round ${e.round} — ${e.r} rock${e.r === 1 ? '' : 's'}, ${e.n - e.r} plain`, beats.bannerMs);
+        land(e);
         return play('B05_reload', { n: e.n, r: e.r });
       case 'gameOver':
         stopSuspense();
-        if (e.playerWon) return play('A07_santaKO');
-        await play('D04_playerKO');
-        return play('A08_santaVictory');
+        if (e.playerWon) await play('A07_santaKO');
+        else { await play('D04_playerKO'); await play('A08_santaVictory'); }
+        return land(e);
       case 'error':
-        stopSuspense();
+        // A reveal still pending on chain keeps its presentation for the toast's Resume (no restart later);
+        // nothing pending (e.g. the action never reached the chain): the wait is over.
+        if (raw?.phase !== 'PENDING_REVEAL') stopSuspense();
         return;
+      case 'asleep':
+        return land(e);
       default:
         return;
     }
@@ -156,6 +191,12 @@ export function createDirector(scene: SceneAPI, { clipTimeoutMs = 6000, overlay 
     handle(e: GameEvent) {
       // Overlay now, not when the step runs: the store's queue may have been flushed by then.
       const shown = e.type === 'state' ? overlay(e.view) : undefined;
+      if (e.type === 'waiting' && !waitSince && e.kind !== 'setup') {
+        waitSince = Date.now();
+        // Calm hold: one Santa reaction halfway through the expected wait, held until the wait ends (never re-triggered).
+        reaction = setTimeout(() => { if (waitSince && suspense.length) start('A02_santaThinking', true); }, estimate.get() / 2);
+      }
+      if (e.type === 'reveal' || e.type === 'peek' || e.type === 'gameOver' || (e.type === 'state' && e.view.phase !== 'PENDING_REVEAL')) waitEnded();
       enqueue(() => step(e, shown));
     },
     /** Player instant item: its clip, then its deterministic effect on the table (GDD §6 optimistic). Resolves after both. */
@@ -169,6 +210,8 @@ export function createDirector(scene: SceneAPI, { clipTimeoutMs = 6000, overlay 
     },
     /** Re-applies the optimistic overlay, e.g. after queued items were rolled back. */
     sync: () => void enqueue(sync),
+    /** New match or leaving the table: stop the running presentation. */
+    reset() { waitEnded(); stopSuspense(); turn = null; shot = null; },
     idle: () => queue,
   };
 }

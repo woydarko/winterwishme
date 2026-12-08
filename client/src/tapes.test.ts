@@ -6,7 +6,7 @@ import type { ClipId, LoopId, SceneAPI } from './scene/types';
 import { createStore } from './store';
 import { createDirector } from './director';
 import { connect, createController } from './controller';
-import { fakeScene } from './testkit';
+import { fakeScene, findDuplicates } from './testkit';
 
 type Entry = { t: number; kind: 'event'; e: GameEvent } | { t: number; kind: 'action'; label: string; phase: 'start' | 'end'; error?: string };
 const tapes = import.meta.glob<{ entries: Entry[] }>('./__tapes__/*.json', { eager: true, import: 'default' });
@@ -17,7 +17,6 @@ const DUR: Partial<Record<ClipId, number>> = {
   B01_aim: 0.75, B03_fire: 0.7, B04_flight: 0.9, B05_reload: 2.0, B06_eject: 1.8, C_playerUseItem: 3.2, C09_gogglesReveal: 1.4,
   D01_playerHitRock: 1.4, D02_playerHitPlain: 1.2, D04_playerKO: 2.4,
 };
-export const SUSPENSE: LoopId[] = ['A02_santaThinking', 'B01b_wildSpin', 'B02_fuse', 'C07_gogglesFog', 'C08_hairDryer'];
 
 export async function replay(entries: Entry[]) {
   const t0 = Date.now();
@@ -33,7 +32,7 @@ export async function replay(entries: Entry[]) {
   };
   void plain;
   const store = createStore();
-  const director = createDirector(timed, { overlay: store.optimistic, announce: (text) => at(`banner:${text}`) });
+  const director = createDirector(timed, { overlay: store.optimistic, land: store.land, onShow: store.show, announce: (text) => at(`banner:${text}`) });
   const listeners = new Set<(e: GameEvent) => void>();
   const pending: ((err?: string) => void)[] = [];
   const call = () => new Promise<void>((res, rej) => pending.push((err) => (err ? rej(new Error(err)) : res())));
@@ -62,36 +61,6 @@ export async function replay(entries: Entry[]) {
   }
   await vi.advanceTimersByTimeAsync(30_000);
   return { log, store };
-}
-
-/** Problems a player would see (empty = seamless): restarted or flashing suspense loops, repeated turn banners. */
-export function findDuplicates(log: { t: number; s: string }[], minHoldMs = 1000) {
-  const issues: string[] = [];
-  const active = new Map<string, number>();
-  let outcomeSinceStop = new Map<string, boolean>();
-  for (const { t, s } of log) {
-    const [kind, id] = s.split(':');
-    if (kind === 'loop' && SUSPENSE.includes(id as LoopId)) {
-      if (active.has(id)) issues.push(`${t}ms ${id} started again while already running`);
-      if (outcomeSinceStop.get(id) === false) issues.push(`${t}ms ${id} restarted with no outcome since it stopped`);
-      active.set(id, t);
-    }
-    if (kind === 'stop' && active.has(id)) {
-      if (t - active.get(id)! < minHoldMs) issues.push(`${t}ms ${id} flashed for ${t - active.get(id)!}ms`);
-      active.delete(id);
-      outcomeSinceStop.set(id, false);
-    }
-    if (kind === 'play' && /B03_fire|B06_eject|C09_gogglesReveal|B05_reload|A07|D04/.test(id)) outcomeSinceStop = new Map();
-  }
-  // One turn banner per turn: the same banner twice needs the other side's turn (or a new round) in between.
-  const banners = log.filter((l) => l.s.startsWith('banner:'));
-  let prev = '';
-  for (const { t, s } of banners) {
-    if (s.startsWith('banner:Round')) { prev = ''; continue; }
-    if (s === prev) issues.push(`${t}ms "${s}" shown again in the same turn`);
-    prev = s;
-  }
-  return issues;
 }
 
 /** Facts each tape contains once (reveal by tx, reload by round): the scene must show each exactly once. */

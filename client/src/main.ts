@@ -65,7 +65,10 @@ const recorder = createRecorder();
 const rec = recorder.rec;
 const shown = traceScene(scene, rec); // the scene as the director and controller drive it, recorded
 const banner = createBanner(root);
-const director = createDirector(shown, { overlay: store.optimistic, announce: (text, ms) => { rec('banner', text); banner(text, ms); } });
+const director = createDirector(shown, {
+  overlay: store.optimistic, land: store.land, onShow: store.show,
+  announce: (text, ms) => { rec('banner', text); banner(text, ms); },
+});
 let unsubscribe: (() => void) | undefined;
 let mode: 'chain' | 'practice' = 'practice';
 const deps = {
@@ -114,6 +117,7 @@ function attach(backend: GameBackend) {
   if (LATENCY) backend = withLatencyLog(backend);
   deps.backend = backend;
   overShown = false;
+  director.reset();
   audio.stopLoops();
   store.reset();
   toasts.clear();
@@ -157,7 +161,7 @@ function openMenu() {
     onHowTo: () => showHowTo(root, () => {}),
     onDebugLog: () => void exportLog(recorder),
     onQuit: () => {
-      unsubscribe?.(); audio.stopLoops(); store.reset(); store.set({ view: null });
+      unsubscribe?.(); director.reset(); audio.stopLoops(); store.reset(); store.set({ view: null });
       if (mode === 'chain') void returnLeftover();
       title();
     },

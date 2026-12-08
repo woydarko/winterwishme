@@ -59,7 +59,7 @@ export function createController(deps: ControllerDeps) {
     store.set({ queue: [...queue, slot], peek: item === CARROT && peek !== null ? !peek : peek });
     // The effect shows right after the clip (owner playtest: Santa dozed only after the Blast).
     void director.playerItem(item, slot).then(() => {
-      if (item === MUSIC_BOX && store.get().queue.includes(slot)) store.apply({ type: 'asleep', side: 'santa' });
+      if (item === MUSIC_BOX && store.get().queue.includes(slot)) store.land({ type: 'asleep', side: 'santa' });
     });
     return Promise.resolve();
   }
