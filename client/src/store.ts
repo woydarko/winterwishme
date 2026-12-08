@@ -35,6 +35,8 @@ function revealCopy(e: Extract<GameEvent, { type: 'reveal' }>): string {
 
 const HINT = 'The elves are checking the snow…';
 const HINT_AFTER_MS = 15_000;
+const SLOW = 'Sepolia is slow right now. Nothing is lost; the snow is still on its way.';
+const SLOW_AFTER_MS = 45_000;
 
 export function createStore() {
   let st: UiState = { view: null, queue: [], sent: [], peek: null, busy: false, animating: false, status: '', ledger: [], over: null };
@@ -44,15 +46,15 @@ export function createStore() {
     subs.forEach((f) => f(st));
   };
 
-  // GDD §10.2.6: no spinner; a single in-world hint only when a wait runs long.
-  let hint: ReturnType<typeof setTimeout> | undefined;
+  // GDD §10.2.6: no spinner; an in-world hint only when a wait runs long, then a calm slow-chain note (no error).
+  // Timed from the start of the wait: a repeated waiting for the same wait does not restart them.
+  let hints: ReturnType<typeof setTimeout>[] = [];
   function apply(e: GameEvent) {
     const waitEnds = e.type === 'reveal' || e.type === 'peek' || e.type === 'error' || e.type === 'gameOver'
       || (e.type === 'state' && e.view.phase !== 'PENDING_REVEAL');
-    if (e.type === 'waiting') {
-      clearTimeout(hint);
-      hint = setTimeout(() => set({ status: HINT }), HINT_AFTER_MS);
-    } else if (waitEnds) clearTimeout(hint);
+    if (e.type === 'waiting' && !hints.length)
+      hints = [setTimeout(() => set({ status: HINT }), HINT_AFTER_MS), setTimeout(() => set({ status: SLOW }), SLOW_AFTER_MS)];
+    else if (waitEnds) { hints.forEach(clearTimeout); hints = []; }
     switch (e.type) {
       case 'state': {
         const mine = e.view.phase === 'AWAIT_PLAYER' && e.view.turn === 'player';

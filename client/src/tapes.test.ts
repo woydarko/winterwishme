@@ -108,7 +108,7 @@ describe('Sepolia tape replays', () => {
     it(`${name}: one visual sequence per on-chain step`, async () => {
       vi.useFakeTimers();
       const { log } = await replay(tape.entries);
-      if (process.env.TAPE_LOG) console.log(log.map((l) => `${String(l.t).padStart(7)} ${l.s}`).join('\n'));
+      if (import.meta.env.TAPE_LOG) console.log(log.map((l) => `${String(l.t).padStart(7)} ${l.s}`).join('\n'));
       const facts = countFacts(tape.entries);
       const count = (re: RegExp) => log.filter((l) => re.test(l.s)).length;
       expect(count(/^play:(B03_fire|B06_eject)/)).toBe(facts.reveals);

@@ -19,23 +19,33 @@ export interface DirectorOptions {
   /** Shows a turn banner. Without it the director plays no banners and no beats. */
   announce?: (text: string, ms: number) => void;
   beats?: typeof BEATS;
+  /** A suspense loop shows at least this long before its outcome lands, so a fast reveal never flashes it. */
+  minSuspenseMs?: number;
 }
 
 // Visual only: chain txs never wait on this queue (plan Revision 2). A stuck clip times out.
-export function createDirector(scene: SceneAPI, { clipTimeoutMs = 6000, overlay = (v) => v, announce, beats = BEATS }: DirectorOptions = {}) {
+export function createDirector(scene: SceneAPI, { clipTimeoutMs = 6000, overlay = (v) => v, announce, beats = BEATS, minSuspenseMs = 1200 }: DirectorOptions = {}) {
   let queue = Promise.resolve();
   let raw: GameView | null = null; // last confirmed view
   let last: GameView | null = null; // what the table shows: raw plus optimistic items
   const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
   const play = (clip: ClipId, opts?: ClipOpts) => Promise.race([scene.play(clip, opts), wait(clipTimeoutMs)]);
   let suspense: { id: LoopId; stop: () => void }[] = [];
+  let suspenseSince = 0;
   const sleeping: Partial<Record<keyof typeof SLEEP, () => void>> = {};
   let turn: Side | null = null; // whose turn was announced; null once a shot or a reload ends it
   let shot: { shooter: Side; isRock: boolean; santaAsleep: boolean } | null = null; // the shot that ended the last turn
   let afterSantaShot = false;
   let press = false; // a player Snow Compress clip is playing: its bump goes on the press beat
 
-  const start = (id: LoopId) => suspense.push({ id, stop: scene.loop(id) });
+  // One wait = one presentation: a loop already running for this wait keeps running (no restart).
+  const start = (id: LoopId) => {
+    if (suspense.some((l) => l.id === id)) return;
+    suspenseSince = Date.now();
+    suspense.push({ id, stop: scene.loop(id) });
+  };
+  /** Before an outcome ends the wait: let the newest loop show for its minimum beat. */
+  const settleSuspense = () => (suspense.length ? wait(Math.max(0, minSuspenseMs - (Date.now() - suspenseSince))) : undefined);
   const stopSuspense = () => {
     const ids = suspense.map((l) => l.id);
     suspense.forEach((l) => l.stop());
@@ -101,12 +111,14 @@ export function createDirector(scene: SceneAPI, { clipTimeoutMs = 6000, overlay 
         if (e.side === 'santa') await play('A03_santaUseItem', { side: 'santa', item: e.item, slot: e.slot });
         return;
       case 'peek':
+        await settleSuspense();
         stopSuspense();
         return play('C09_gogglesReveal', { isRock: e.isRock });
       case 'reveal': {
+        await settleSuspense();
         const wasSpinning = stopSuspense().includes('B01b_wildSpin');
         if (e.kind === 'eject') return play('B06_eject', { side: e.shooter, isRock: e.isRock });
-        turn = null;
+        if (!(e.target === e.shooter && !e.isRock)) turn = null; // a plain self-shot keeps the turn (and its banner)
         shot = { shooter: e.shooter, isRock: e.isRock, santaAsleep: !!last?.santaAsleep };
         const target = e.target!;
         if (wasSpinning) await play('B01_aim', { side: e.shooter, target }); // the wild spin lands

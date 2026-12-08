@@ -61,7 +61,7 @@ describe('ChainBackend', () => {
     const done = b.fire([], true);
     for (let i = 0; i < 10; i++) await tick();
     expect(events).toContainEqual({ type: 'waiting', kind: 'fire', secretAim: false });
-    expect(events.find((e) => e.type === 'reveal')).toEqual({ type: 'reveal', kind: 'fire', shooter: 'player', target: 'santa', isRock: true, damage: 1, actionTx: '0xfire', resolveTx: '0xresolve' });
+    expect(events.find((e) => e.type === 'reveal')).toEqual({ type: 'reveal', kind: 'fire', shooter: 'player', target: 'santa', isRock: true, damage: 1, actionTx: '0xfire', resolveTx: '0xresolve', id: 'r5:reveal:0' });
     expect(f.sent.at(-1)).toEqual(['resolve', [PLAYER, 5n, '0xabi', '0xproof']]);
     release();
     await done;
@@ -103,7 +103,7 @@ describe('ChainBackend', () => {
     const { b, events } = backend(f);
     await b.resume();
     const kinds = events.map((e) => e.type);
-    expect(events).toContainEqual({ type: 'itemUsed', side: 'santa', item: 6, slot: 2 });
+    expect(events).toContainEqual({ type: 'itemUsed', side: 'santa', item: 6, slot: 2, id: 'r5:itemUsed:0' });
     expect(events).toContainEqual({ type: 'aim', side: 'santa', target: 'player' });
     expect(events).toContainEqual({ type: 'waiting', kind: 'santa', secretAim: false });
     expect(events.filter((e) => e.type === 'reveal')).toHaveLength(2); // the resolve's own Resolved log is not repeated
@@ -130,7 +130,7 @@ describe('ChainBackend', () => {
       { eventName: 'Resolved', args: { nonce: 5n, kind: 2, actor: 0, targetIsSanta: true, isRock: true, damage: 1 } }]; };
     await b.fire([], true);
     expect(events.some((e) => e.type === 'waiting')).toBe(false);
-    expect(events.find((e) => e.type === 'reveal')).toEqual({ type: 'reveal', kind: 'fire', shooter: 'player', target: 'santa', isRock: true, damage: 1, actionTx: '0xfire' });
+    expect(events.find((e) => e.type === 'reveal')).toEqual({ type: 'reveal', kind: 'fire', shooter: 'player', target: 'santa', isRock: true, damage: 1, actionTx: '0xfire', id: 'a5:reveal:0' });
   });
 
   it("santa's whole certain turn inside the player's action tx is emitted in log order", async () => {
@@ -151,10 +151,10 @@ describe('ChainBackend', () => {
     const first = backend(f);
     await first.b.resume();
     await first.b.useGoggles([], 0);
-    expect(first.events).toContainEqual({ type: 'peek', isRock: true });
+    expect(first.events).toContainEqual({ type: 'peek', isRock: true, id: 'a5:peek:0' });
     const again = backend(f, first.storage);
     await again.b.resume();
-    expect(again.events).toContainEqual({ type: 'peek', isRock: true });
+    expect(again.events).toContainEqual({ type: 'peek', isRock: true, id: 'a5:peek:0' });
     f.raw.nonce = 6n;
     const later = backend(f, first.storage);
     await later.b.resume();

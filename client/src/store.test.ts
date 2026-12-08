@@ -62,7 +62,7 @@ describe('store: one wait, one hint (Sepolia)', () => {
       vi.advanceTimersByTime(5_000);
       expect(s.get().status).toBe('The elves are checking the snow…');
       vi.advanceTimersByTime(30_000);
-      expect(s.get().status).toBe('Sepolia is slow right now. Your move is safe; Santa will get there.');
+      expect(s.get().status).toBe('Sepolia is slow right now. Nothing is lost; the snow is still on its way.');
       s.apply({ type: 'reveal', kind: 'fire', shooter: 'santa', target: 'santa', isRock: false, damage: 0 });
       expect(s.get().status).not.toMatch(/Sepolia/);
     } finally {

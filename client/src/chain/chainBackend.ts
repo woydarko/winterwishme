@@ -56,12 +56,28 @@ export function classify(e: unknown): Extract<GameEvent, { type: 'error' }> {
 const isStale = (e: unknown) => /StaleNonce|NoPendingReveal/.test(String((e as Error)?.message ?? e));
 const asBool = (v: unknown) => v === true || v === 1n || v === 1 || v === 'true';
 
+/** A GameEvent that states an on-chain fact, with its stable id (dropped when already applied). */
+export type Fact = GameEvent & { id?: string };
+/**
+ * Fact ids: the on-chain step (`a<nonce>` = action tx sent at that nonce, `r<nonce>` = resolve of the reveal pending at
+ * that nonce) + the event type + its index among that type in the step. The decrypt-time prediction and the receipt of
+ * the same step yield the same ids, whatever the log layout.
+ */
+export function keyed(step: string, events: GameEvent[]): Fact[] {
+  const n: Record<string, number> = {};
+  return events.map((e) => ({ ...e, id: `${step}:${e.type}:${(n[e.type] = (n[e.type] ?? -1) + 1)}` }));
+}
+
 const NO_RNG: Rng = { byte: () => 0, bool: () => false, seed: () => 0n }; // Santa's draws are never used: we only keep player-turn predictions
 const SAME: (keyof GameView)[] = ['phase', 'turn', 'nonce', 'round', 'remaining', 'remainingRocks', 'playerBumps', 'santaBumps', 'playerAsleep', 'santaAsleep'];
 
 export function createChainBackend({ chain, fhe, player, storage }: { chain: ChainPort; fhe: FhePort; player: Hex; storage: KV }): GameBackend & { settled(): Promise<void> } {
   const listeners = new Set<(e: GameEvent) => void>();
-  const emit = (e: GameEvent) => listeners.forEach((cb) => cb(e));
+  const shown = new Set<string>(); // fact ids already emitted: a prediction emits, its receipt only confirms
+  const emit = (e: Fact) => {
+    if (e.id) { if (shown.has(e.id)) return; shown.add(e.id); }
+    listeners.forEach((cb) => cb(e));
+  };
   let view: GameView | null = null;
   let announced = -1; // nonce whose pending reveal already got its waiting event
   let background: Promise<void> = Promise.resolve(); // resolve receipt still being reconciled after an early unlock
@@ -75,23 +91,21 @@ export function createChainBackend({ chain, fhe, player, storage }: { chain: Cha
     return raw;
   }
 
-  /** skipFirstResolved: the resolve's own outcome was already shown at decrypt time. */
-  function fromLogs(events: ChainEvent[], txHash: Hex, skipFirstResolved = false): GameEvent[] {
+  /** Receipt logs -> fact events keyed by `step` (see keyed), so the ones already shown at decrypt time drop out. */
+  function fromLogs(events: ChainEvent[], txHash: Hex, step: string): Fact[] {
     const out: GameEvent[] = [];
-    let skip = skipFirstResolved;
     for (const { eventName, args: a } of events) {
       if (eventName === 'RoundLoaded')
         out.push({ type: 'roundLoaded', round: Number(a.round), n: Number(a.n), r: Number(a.r), playerItems: a.playerItems.map(Number), santaItems: a.santaItems.map(Number), txHash });
       else if (eventName === 'ItemUsed') out.push({ type: 'itemUsed', side: SIDE[a.actor], item: Number(a.item) as ItemId, slot: Number(a.slot) });
       else if (eventName === 'Asleep') out.push({ type: 'asleep', side: SIDE[a.actor] });
-      else if (eventName === 'Resolved' && skip) skip = false;
       else if (eventName === 'Resolved' && Number(a.kind) !== SETUP) {
         const eject = Number(a.kind) === EJECT;
         out.push({ type: 'reveal', kind: eject ? 'eject' : 'fire', shooter: SIDE[a.actor], target: eject ? null : a.targetIsSanta ? 'santa' : 'player',
           isRock: a.isRock, damage: Number(a.damage), actionTx: txHash });
       } else if (eventName === 'GameOver') out.push({ type: 'gameOver', playerWon: a.playerWon });
     }
-    return out;
+    return keyed(step, out);
   }
 
   function pendingOf(raw: RawGame): Pending {
@@ -130,6 +144,7 @@ export function createChainBackend({ chain, fhe, player, storage }: { chain: Cha
       const raw = await refresh();
       if (raw.phase !== PENDING) return;
       const p = pendingOf(raw);
+      const step = `r${raw.nonce}`;
       if (announced !== Number(raw.nonce)) { announce(p); announced = Number(raw.nonce); }
       const handles = await chain.getPendingHandles();
       const { clear, abi, proof } = await fhe.decryptPublic(handles);
@@ -143,23 +158,23 @@ export function createChainBackend({ chain, fhe, player, storage }: { chain: Cha
       } catch (e) {
         if (!isStale(e)) throw e; // someone else resolved first: fine, refresh below
       }
-      const shown = p.kind !== 'setup' && c.isRock !== undefined;
-      if (shown) emit({ ...interpretReveal(p, { ...c, isRock: c.isRock! }).event, actionTx, resolveTx });
+      const revealed = p.kind !== 'setup' && c.isRock !== undefined;
+      if (revealed) emit({ ...interpretReveal(p, { ...c, isRock: c.isRock! }).event, actionTx, resolveTx, id: `${step}:reveal:0` });
       actionTx = undefined;
       if (!resolveTx) continue;
       // Pipelining: if the rules say the player moves next, show that now and unlock input; the receipt is
       // reconciled in the background and the next action queues behind resolve with the next nonce.
-      const guess = (shown || p.kind === 'setup') ? predict(raw, p, c) : null;
+      const guess = (revealed || p.kind === 'setup') ? predict(raw, p, c) : null;
       if (guess) {
-        guess.events.forEach((e) => emit(e.type === 'roundLoaded' ? { ...e, txHash: resolveTx } : e));
+        keyed(step, guess.events).forEach((e) => emit(e.type === 'roundLoaded' ? { ...e, txHash: resolveTx } : e));
         view = stateView(guess.state);
         emit({ type: 'state', view });
-        background = reconcile(resolveTx, view, shown);
+        background = reconcile(resolveTx, view, step);
         return;
       }
       const r = await chain.wait(resolveTx);
       if (r.status === 'reverted') continue; // raced; the refresh decides
-      fromLogs(r.events, resolveTx, shown).forEach(emit);
+      fromLogs(r.events, resolveTx, step).forEach(emit);
       actionTx = resolveTx; // Santa's next shot (if any) was set in this tx
     }
   }
@@ -178,14 +193,15 @@ export function createChainBackend({ chain, fhe, player, storage }: { chain: Cha
     }
   }
 
-  async function reconcile(resolveTx: Hex, guess: GameView, shown: boolean) {
+  async function reconcile(resolveTx: Hex, guess: GameView, step: string) {
     try {
       const r = await chain.wait(resolveTx);
       if (inFlight) return; // the player's next action is queued behind this resolve and refreshes after it
       const raw = await refresh();
       if (r.status === 'success' && SAME.every((k) => view![k] === guess[k])) return;
-      // Prediction mismatch: trust the chain. Show what the receipt says and carry on (e.g. Santa's shot).
-      if (r.status === 'success') fromLogs(r.events, resolveTx, shown).forEach(emit);
+      // Prediction mismatch: trust the chain. The refreshed state corrects the table; facts already shown are
+      // dropped by id, so only what the guess missed (e.g. Santa's shot) plays.
+      if (r.status === 'success') fromLogs(r.events, resolveTx, step).forEach(emit);
       if (raw.phase === PENDING) await settle(resolveTx);
     } catch (e) {
       emit(classify(e));
@@ -197,13 +213,14 @@ export function createChainBackend({ chain, fhe, player, storage }: { chain: Cha
     try { return await f(); } catch (e) { emit(classify(e)); throw e; } finally { inFlight--; }
   }
 
-  async function send(fn: WriteFn, args: readonly unknown[], waiting?: 'fire' | 'eject' | 'goggles') {
+  async function send(fn: WriteFn, args: readonly unknown[], waiting?: 'setup' | 'fire' | 'eject' | 'goggles') {
     const v = view ?? toView(await chain.getGame());
-    if (waiting) { emit({ type: 'waiting', kind: waiting, secretAim: false }); if (waiting !== 'goggles') announced = v.nonce; }
+    // The wait starts at the click: one waiting per pending reveal (startGame opens the setup reveal at nonce + 1).
+    if (waiting) { emit({ type: 'waiting', kind: waiting, secretAim: false }); if (waiting !== 'goggles') announced = v.nonce + (waiting === 'setup' ? 1 : 0); }
     const hash = await chain.send(fn, args);
     const r = await chain.wait(hash);
     if (r.status === 'reverted') { await refresh(); throw new Error(`${fn} reverted`); } // e.g. queued behind a mispredicted resolve
-    fromLogs(r.events, hash).forEach(emit);
+    fromLogs(r.events, hash, `a${v.nonce}`).forEach(emit);
     return hash;
   }
 
@@ -216,7 +233,7 @@ export function createChainBackend({ chain, fhe, player, storage }: { chain: Cha
   }
 
   return {
-    start: () => guard(async () => settle(await send('startGame', []))),
+    start: () => guard(async () => settle(await send('startGame', [], 'setup'))),
     fire: (queued, atSanta) => guard(() => shot('fire', [queued, atSanta])),
     useHairDryer: (queued, slot) => guard(() => shot('useHairDryer', [queued, slot])),
     useGoggles: (queued, slot) => guard(async () => {
@@ -225,13 +242,13 @@ export function createChainBackend({ chain, fhe, player, storage }: { chain: Cha
       const handle = await chain.getNextHandle();
       const isRock = ZERO.test(handle) ? (await chain.getGame()).nextKnownIsRock : await fhe.decryptUser(handle);
       storage.setItem(peekKey(nonce), String(isRock)); // survives reload (plan Revision 1 §6)
-      emit({ type: 'peek', isRock });
+      emit({ type: 'peek', isRock, id: `a${nonce}:peek:0` });
       await settle();
     }),
     resume: () => guard(async () => {
       await settle();
       const saved = view?.phase === 'AWAIT_PLAYER' ? storage.getItem(peekKey(view.nonce)) : null;
-      if (saved !== null) emit({ type: 'peek', isRock: saved === 'true' });
+      if (saved !== null) emit({ type: 'peek', isRock: saved === 'true', id: `a${view!.nonce}:peek:0` });
     }),
     onEvent(cb) {
       listeners.add(cb);

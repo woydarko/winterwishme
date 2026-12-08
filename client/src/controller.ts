@@ -94,7 +94,10 @@ export type Controller = ReturnType<typeof createController>;
 
 /** Backend events -> store, director (input waits while it animates) and audio. Shared by main.ts and the tape replays. */
 export function connect(backend: GameBackend, { store, director, audio }: { store: Store; director: Director; audio?: { handle(e: GameEvent): void } }, extra?: (e: GameEvent) => void) {
+  const applied = new Set<string>(); // fact ids (chain/chainBackend.ts keyed): each on-chain fact plays once
   return backend.onEvent((e) => {
+    const id = (e as { id?: string }).id;
+    if (id) { if (applied.has(id)) return; applied.add(id); }
     store.apply(e);
     director.handle(e);
     // Gate player input until the director has caught up with this event (and any queued after it).
