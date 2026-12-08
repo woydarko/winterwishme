@@ -1,0 +1,550 @@
+{
+ "contract": "0x527225bE3Cb39b93997671276d64d750353F1a38",
+ "player": "0xAC0DA6888E6De18dFE6445a31c32eF95C8f6bC6c",
+ "entries": [
+  {
+   "t": 1132,
+   "kind": "action",
+   "label": "resume",
+   "phase": "start"
+  },
+  {
+   "t": 1169,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 4,
+     "santaBumps": 2,
+     "remaining": 2,
+     "remainingRocks": 0,
+     "round": 5,
+     "playerItems": [
+      6,
+      5,
+      1,
+      1
+     ],
+     "santaItems": [
+      4,
+      4,
+      6,
+      6
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "OVER",
+     "nonce": 23,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "NONE"
+    }
+   }
+  },
+  {
+   "t": 1170,
+   "kind": "action",
+   "label": "resume",
+   "phase": "end"
+  },
+  {
+   "t": 1171,
+   "kind": "action",
+   "label": "start",
+   "phase": "start"
+  },
+  {
+   "t": 1171,
+   "kind": "event",
+   "e": {
+    "type": "waiting",
+    "kind": "setup",
+    "secretAim": false
+   }
+  },
+  {
+   "t": 8927,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 0,
+     "santaBumps": 0,
+     "remaining": 0,
+     "remainingRocks": 0,
+     "round": 0,
+     "playerItems": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "santaItems": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "PENDING_REVEAL",
+     "nonce": 24,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "SETUP"
+    }
+   }
+  },
+  {
+   "t": 15567,
+   "kind": "event",
+   "e": {
+    "type": "roundLoaded",
+    "round": 1,
+    "n": 7,
+    "r": 4,
+    "playerItems": [
+     3,
+     6,
+     0,
+     0
+    ],
+    "santaItems": [
+     4,
+     3,
+     0,
+     0
+    ],
+    "id": "r24:roundLoaded:0",
+    "txHash": "0xa50aefe9071c3067bebe9d8cd1a4a6cf90fa3116623213b4252e95497e535f07"
+   }
+  },
+  {
+   "t": 15567,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 0,
+     "santaBumps": 0,
+     "remaining": 7,
+     "remainingRocks": 4,
+     "round": 1,
+     "playerItems": [
+      3,
+      6,
+      0,
+      0
+     ],
+     "santaItems": [
+      4,
+      3,
+      0,
+      0
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "AWAIT_PLAYER",
+     "nonce": 25,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "NONE"
+    }
+   }
+  },
+  {
+   "t": 15568,
+   "kind": "action",
+   "label": "start",
+   "phase": "end"
+  },
+  {
+   "t": 15570,
+   "kind": "action",
+   "label": "fire santa queued [1] (4/7)",
+   "phase": "start"
+  },
+  {
+   "t": 15570,
+   "kind": "event",
+   "e": {
+    "type": "waiting",
+    "kind": "fire",
+    "secretAim": false
+   }
+  },
+  {
+   "t": 21580,
+   "kind": "event",
+   "e": {
+    "type": "itemUsed",
+    "side": "player",
+    "item": 6,
+    "slot": 1,
+    "id": "a25:itemUsed:0"
+   }
+  },
+  {
+   "t": 21609,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 0,
+     "santaBumps": 0,
+     "remaining": 7,
+     "remainingRocks": 4,
+     "round": 1,
+     "playerItems": [
+      3,
+      0,
+      0,
+      0
+     ],
+     "santaItems": [
+      4,
+      3,
+      0,
+      0
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "PENDING_REVEAL",
+     "nonce": 25,
+     "mittenArmed": true,
+     "flipped": false,
+     "pendingKind": "FIRE"
+    }
+   }
+  },
+  {
+   "t": 27830,
+   "kind": "event",
+   "e": {
+    "type": "reveal",
+    "kind": "fire",
+    "shooter": "player",
+    "target": "santa",
+    "isRock": false,
+    "damage": 0,
+    "id": "r25:reveal:0",
+    "actionTx": "0xa598e24db83523a93c741bf37dc4707ec6fc8cae7a2a07eb12d205471ec37d80",
+    "resolveTx": "0xd837573072a8569b0d41337ce544fd608c2786e558f01f83f6c471ab4060ee7d"
+   }
+  },
+  {
+   "t": 27830,
+   "kind": "event",
+   "e": {
+    "type": "aim",
+    "side": "santa",
+    "target": "player",
+    "id": "r25:aim:0"
+   }
+  },
+  {
+   "t": 27830,
+   "kind": "event",
+   "e": {
+    "type": "reveal",
+    "kind": "fire",
+    "shooter": "santa",
+    "target": "player",
+    "isRock": true,
+    "damage": 1,
+    "id": "r25:reveal:1",
+    "actionTx": "0xa598e24db83523a93c741bf37dc4707ec6fc8cae7a2a07eb12d205471ec37d80",
+    "resolveTx": "0xd837573072a8569b0d41337ce544fd608c2786e558f01f83f6c471ab4060ee7d"
+   }
+  },
+  {
+   "t": 27830,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 1,
+     "santaBumps": 0,
+     "remaining": 5,
+     "remainingRocks": 3,
+     "round": 1,
+     "playerItems": [
+      3,
+      0,
+      0,
+      0
+     ],
+     "santaItems": [
+      4,
+      3,
+      0,
+      0
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "AWAIT_PLAYER",
+     "nonce": 27,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "NONE"
+    }
+   }
+  },
+  {
+   "t": 27830,
+   "kind": "action",
+   "label": "fire santa queued [1] (4/7)",
+   "phase": "end"
+  },
+  {
+   "t": 29841,
+   "kind": "action",
+   "label": "fire santa queued [] (3/5)",
+   "phase": "start"
+  },
+  {
+   "t": 29841,
+   "kind": "event",
+   "e": {
+    "type": "waiting",
+    "kind": "fire",
+    "secretAim": false
+   }
+  },
+  {
+   "t": 45069,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 1,
+     "santaBumps": 0,
+     "remaining": 5,
+     "remainingRocks": 3,
+     "round": 1,
+     "playerItems": [
+      3,
+      0,
+      0,
+      0
+     ],
+     "santaItems": [
+      4,
+      3,
+      0,
+      0
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "PENDING_REVEAL",
+     "nonce": 27,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "FIRE"
+    }
+   }
+  },
+  {
+   "t": 51178,
+   "kind": "event",
+   "e": {
+    "type": "error",
+    "code": "tx",
+    "message": "The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.\n\nThis error could arise when the account does not have enough funds to:\n - pay for the total gas fee,\n - pay for the value to send.\n \nThe cost of the transaction is calculated as `gas * gas fee +"
+   }
+  },
+  {
+   "t": 51179,
+   "kind": "action",
+   "label": "fire santa queued [] (3/5)",
+   "phase": "end",
+   "error": "The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.\n\nThis error could arise when the account does not have enough funds to:\n - pay for the total ga"
+  },
+  {
+   "t": 53185,
+   "kind": "action",
+   "label": "resume",
+   "phase": "start"
+  },
+  {
+   "t": 53211,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 1,
+     "santaBumps": 0,
+     "remaining": 5,
+     "remainingRocks": 3,
+     "round": 1,
+     "playerItems": [
+      3,
+      0,
+      0,
+      0
+     ],
+     "santaItems": [
+      4,
+      3,
+      0,
+      0
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "PENDING_REVEAL",
+     "nonce": 27,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "FIRE"
+    }
+   }
+  },
+  {
+   "t": 56599,
+   "kind": "event",
+   "e": {
+    "type": "error",
+    "code": "tx",
+    "message": "The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.\n\nThis error could arise when the account does not have enough funds to:\n - pay for the total gas fee,\n - pay for the value to send.\n \nThe cost of the transaction is calculated as `gas * gas fee +"
+   }
+  },
+  {
+   "t": 56599,
+   "kind": "action",
+   "label": "resume",
+   "phase": "end",
+   "error": "The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.\n\nThis error could arise when the account does not have enough funds to:\n - pay for the total ga"
+  },
+  {
+   "t": 56600,
+   "kind": "action",
+   "label": "resume",
+   "phase": "start"
+  },
+  {
+   "t": 56628,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 1,
+     "santaBumps": 0,
+     "remaining": 5,
+     "remainingRocks": 3,
+     "round": 1,
+     "playerItems": [
+      3,
+      0,
+      0,
+      0
+     ],
+     "santaItems": [
+      4,
+      3,
+      0,
+      0
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "PENDING_REVEAL",
+     "nonce": 27,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "FIRE"
+    }
+   }
+  },
+  {
+   "t": 59835,
+   "kind": "event",
+   "e": {
+    "type": "error",
+    "code": "tx",
+    "message": "The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.\n\nThis error could arise when the account does not have enough funds to:\n - pay for the total gas fee,\n - pay for the value to send.\n \nThe cost of the transaction is calculated as `gas * gas fee +"
+   }
+  },
+  {
+   "t": 59837,
+   "kind": "action",
+   "label": "resume",
+   "phase": "end",
+   "error": "The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.\n\nThis error could arise when the account does not have enough funds to:\n - pay for the total ga"
+  },
+  {
+   "t": 59840,
+   "kind": "action",
+   "label": "resume",
+   "phase": "start"
+  },
+  {
+   "t": 59868,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 1,
+     "santaBumps": 0,
+     "remaining": 5,
+     "remainingRocks": 3,
+     "round": 1,
+     "playerItems": [
+      3,
+      0,
+      0,
+      0
+     ],
+     "santaItems": [
+      4,
+      3,
+      0,
+      0
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "PENDING_REVEAL",
+     "nonce": 27,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "FIRE"
+    }
+   }
+  },
+  {
+   "t": 63211,
+   "kind": "event",
+   "e": {
+    "type": "error",
+    "code": "tx",
+    "message": "The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.\n\nThis error could arise when the account does not have enough funds to:\n - pay for the total gas fee,\n - pay for the value to send.\n \nThe cost of the transaction is calculated as `gas * gas fee +"
+   }
+  },
+  {
+   "t": 63211,
+   "kind": "action",
+   "label": "resume",
+   "phase": "end",
+   "error": "The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.\n\nThis error could arise when the account does not have enough funds to:\n - pay for the total ga"
+  },
+  {
+   "t": 63212,
+   "kind": "action",
+   "label": "settled",
+   "phase": "start"
+  },
+  {
+   "t": 63212,
+   "kind": "action",
+   "label": "settled",
+   "phase": "end"
+  }
+ ]
+}

@@ -102,6 +102,21 @@ export function countFacts(entries: Entry[]) {
   return { reveals: reveals.size, loads: loads.size };
 }
 
+/** v2 exchanges in a tape (player reveal + Santa's reply in the same resolve) and how many waits each one took. */
+export function exchanges(entries: Entry[]) {
+  const out: { waits: number }[] = [];
+  let waits = 0, player: string | undefined;
+  for (const x of entries) {
+    if (x.kind === 'action' && x.phase === 'start') { waits = 0; player = undefined; }
+    if (x.kind !== 'event') continue;
+    const e = x.e;
+    if (e.type === 'waiting') waits++;
+    if (e.type === 'reveal' && e.shooter === 'player') player = e.resolveTx;
+    if (e.type === 'reveal' && e.shooter === 'santa' && player && e.resolveTx === player) { out.push({ waits }); player = undefined; }
+  }
+  return out;
+}
+
 describe('Sepolia tape replays', () => {
   afterEach(() => vi.useRealTimers());
   for (const [name, tape] of Object.entries(tapes)) {
@@ -114,6 +129,7 @@ describe('Sepolia tape replays', () => {
       expect(count(/^play:(B03_fire|B06_eject)/)).toBe(facts.reveals);
       expect(count(/^play:B05_reload/)).toBe(facts.loads);
       expect(findDuplicates(log)).toEqual([]);
+      for (const x of exchanges(tape.entries)) expect(x.waits).toBe(1); // v2: the exchange is one wait
     }, 60_000);
   }
 });
