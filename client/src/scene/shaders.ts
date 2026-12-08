@@ -214,14 +214,29 @@ export const ScreenFxVignetteShader = {
         col = mix(col, goggled, clamp(uGoggles, 0.0, 1.0));
       }
 
-      // Snow splat on camera lens (D02_playerHitPlain)
+      // Snow splat on the camera lens (B04 snow hit -> D02_playerHitPlain). uSnowSplat 0..1 = splat lands,
+      // 1..2 = it slides down, drips and melts away.
       if (uSnowSplat > 0.001) {
-        float n = noise(uv * 7.5) * 0.55 + noise(uv * 16.0) * 0.45;
-        float blobA = 1.0 - smoothstep(0.14, 0.29, length(uv - vec2(0.46, 0.53)) - n * 0.12);
-        float blobB = 1.0 - smoothstep(0.10, 0.24, length(uv - vec2(0.60, 0.42)) - n * 0.09);
-        float blobC = 1.0 - smoothstep(0.08, 0.20, length(uv - vec2(0.35, 0.39)) - n * 0.08);
-        float splat = clamp(max(blobA, max(blobB, blobC)), 0.0, 1.0) * uSnowSplat;
-        col = mix(col, vec3(0.91, 0.96, 1.0), splat * 0.92);
+        float appear = clamp(uSnowSplat, 0.0, 1.0);
+        float age = clamp(uSnowSplat - 1.0, 0.0, 1.0);
+        vec2 suv = uv + vec2(0.0, age * age * 0.22);
+        float n = noise(suv * 7.5) * 0.55 + noise(suv * 16.0) * 0.45;
+        float grow = mix(0.6, 1.0, appear);
+        float blobA = 1.0 - smoothstep(0.14, 0.29, (length(suv - vec2(0.46, 0.53)) - n * 0.12) / grow);
+        float blobB = 1.0 - smoothstep(0.10, 0.24, (length(suv - vec2(0.60, 0.42)) - n * 0.09) / grow);
+        float blobC = 1.0 - smoothstep(0.08, 0.20, (length(suv - vec2(0.35, 0.39)) - n * 0.08) / grow);
+        float blobs = max(blobA, max(blobB, blobC));
+        // Drips run down from the splat as it slides
+        float cols = smoothstep(0.55, 0.8, noise(vec2(uv.x * 34.0, 1.7)));
+        float dripLen = age * 0.3;
+        float drip = cols * smoothstep(0.30 - dripLen, 0.33 - dripLen, suv.y) * (1.0 - smoothstep(0.42, 0.5, suv.y))
+          * smoothstep(0.26, 0.32, uv.x) * (1.0 - smoothstep(0.68, 0.74, uv.x));
+        // Melt: holes open where the noise is low, then everything fades
+        float melt = smoothstep(age * 0.9 - 0.08, age * 0.9 + 0.08, n + 0.15);
+        float splat = clamp(max(blobs, drip * 0.85), 0.0, 1.0) * melt * appear * (1.0 - smoothstep(0.55, 1.0, age));
+        vec3 snowC = mix(vec3(0.78, 0.85, 0.95), vec3(0.97, 0.99, 1.0), smoothstep(0.3, 0.8, n));
+        snowC += step(0.993, hash(floor(uv * vec2(320.0, 180.0)))) * 0.35; // icy glints
+        col = mix(col, snowC, splat * 0.94);
       }
 
       // Rock hit edge flash (D01_playerHitRock)

@@ -710,10 +710,6 @@ export class SceneAnimator {
             this.cameraOffsets.posOffset.y -= 0.025 * Math.sin((t / 0.25) * Math.PI);
           }
         }
-        if (!c.burstFired) {
-          c.burstFired = true;
-          this.props.burst.spawn(TABLE_LAYOUT.santaImpactPos, 16, 0x707987, 2.8, 6.0);
-        }
         if (t >= 0.22 && !c.extraTriggered) {
           c.extraTriggered = true;
           this.santa.commitPendingBumps(true);
@@ -722,13 +718,18 @@ export class SceneAnimator {
       }
 
       case 'A05_santaHitPlain': {
-        this.santa.snowFacePuff.visible = t < 0.85;
+        // Powdered face: the puff pops on, then shrinks away; the beard sputters powder twice
+        this.santa.snowFacePuff.visible = t < 0.9;
+        this.santa.snowFacePuff.scale.setScalar(
+          t < 0.1 ? 0.4 + 0.6 * easeOutCubic(t / 0.1) * 1.08 : 1.08 - 1.0 * easeInOutQuad(Math.max(0, (t - 0.45) / 0.45)),
+        );
         const sputter = reducedMotion ? 0 : Math.sin(t * 24) * 0.22 * (1 - easeInOutQuad(t));
         this.santa.head.rotation.y += sputter;
         this.santa.head.rotation.x -= 0.20 * Math.sin(easeInOutQuad(t) * Math.PI);
-        if (!c.burstFired) {
+        if (!c.burstFired || (t > 0.32 && !c.extraTriggered)) {
+          if (c.burstFired) c.extraTriggered = true;
           c.burstFired = true;
-          this.props.burst.spawn(TABLE_LAYOUT.santaImpactPos, 16, 0xf2f8ff, 2.3, 4.5);
+          this.props.impact.puff(this.scratchVecA.copy(TABLE_LAYOUT.santaImpactPos).add(this.scratchVecB.set(0, -0.12, 0.1)), 14, 1.8);
         }
         break;
       }
@@ -809,26 +810,28 @@ export class SceneAnimator {
           this.props.projectileGroup.position.y += Math.sin(p * Math.PI) * arcHeight;
           this.props.projectileGroup.rotation.x += dt * 9;
         } else {
-          // Burst at impact; reveal grey rock iff isRock
+          // Impact ('impact.rock' / 'impact.snow' beat): rock = shell shatters + rock core thunks off, snow = powder splat
+          const toPlayer = c.opts.target === 'player';
           if (!c.burstFired) {
             c.burstFired = true;
-            this.props.burst.spawn(
-              c.impactWorld,
-              18,
-              c.opts.isRock ? 0x6c7685 : 0xf4f9ff,
-              2.9,
-              5.5,
-            );
+            // Santa hit: debris flies back over the table (+Z); player hit: away from the camera
+            const away = toPlayer
+              ? this.scratchVecA.set(0, 0.15, -1).applyQuaternion(this.camera.quaternion).normalize()
+              : this.scratchVecA.set(0, 0, 1);
+            const scale = toPlayer ? 0.45 : 2; // Santa sits ~3.6 m away: read at that distance
+            if (c.opts.isRock) this.props.impact.rock(c.impactWorld, away, scale);
+            else this.props.impact.snow(c.impactWorld, away, scale);
           }
-          if (c.opts.isRock) {
-            this.props.projectileGroup.visible = true;
-            this.props.projectileSnow.visible = false;
-            this.props.projectileRock.visible = true;
-            this.props.projectileGroup.position.copy(c.impactWorld);
-            this.props.projectileGroup.position.y -= (t - 0.78) * 1.4;
-            this.props.projectileGroup.rotation.y += dt * 10;
-          } else {
-            this.props.projectileGroup.visible = false;
+          this.props.projectileGroup.visible = false;
+          if (toPlayer) {
+            const since = (t - 0.78) * c.duration;
+            if (!c.opts.isRock) this.fxUniforms.uSnowSplat.value = Math.min(1, since / 0.08);
+            if (!reducedMotion) { // short head kick from the hit
+              const k = (since < 0.04 ? since / 0.04 : Math.exp(-(since - 0.04) * 12)) * (c.opts.isRock ? 1 : 0.5);
+              this.cameraOffsets.posOffset.z += 0.06 * k;
+              this.cameraOffsets.rotOffset.x += 0.08 * k;
+              this.cameraOffsets.rotOffset.z += 0.03 * k;
+            }
           }
         }
         break;
@@ -975,13 +978,8 @@ export class SceneAnimator {
       }
 
       case 'D02_playerHitPlain': {
-        // Quick snow impact splash then gradual melt
-        const splat = t < 0.2 ? t / 0.2 : 1 - easeInOutQuad((t - 0.2) / 0.8);
-        this.fxUniforms.uSnowSplat.value = splat;
-        if (!c.burstFired) {
-          c.burstFired = true;
-          this.props.burst.spawn(c.impactWorld, 14, 0xf2f8ff, 2.2, 4.0);
-        }
+        // Splat holds a beat, then slides down and melts (uSnowSplat 1..2 = slide/melt phase, see shaders.ts)
+        this.fxUniforms.uSnowSplat.value = t < 0.12 ? 1 : 1 + easeInOutQuad((t - 0.12) / 0.88);
         break;
       }
 

@@ -8,6 +8,7 @@ import {
   type LoadedAssetCatalog,
 } from './assetCatalog';
 import { createHeatHazeMaterial } from './shaders';
+import { createImpactFx, type ImpactFx } from './impactFx';
 
 export interface CannonRig {
   root: THREE.Group;
@@ -35,6 +36,8 @@ export interface PropsRig {
   projectileSnow: THREE.Mesh;
   projectileRock: THREE.Mesh;
   burst: ParticleBurst;
+  /** Snowball impact VFX (rock / snow hits). */
+  impact: ImpactFx;
   heatHazeMesh: THREE.Mesh;
   heatHazeMat: THREE.ShaderMaterial;
   /** Goggles reveal halo (screen-facing ring, drawn through the cannon) tinted rock-red or snow-blue. */
@@ -504,6 +507,8 @@ export function buildProps(
     },
   };
 
+  const impact = createImpactFx(group, mats);
+
   // Reload lineup balls (2 InstancedMeshes: snow + rock)
   const reloadLineup = new THREE.Group();
   reloadLineup.visible = false;
@@ -786,6 +791,7 @@ export function buildProps(
     projectileSnow,
     projectileRock,
     burst,
+    impact,
     heatHazeMesh,
     heatHazeMat,
     revealHalo,
@@ -856,6 +862,7 @@ export function buildProps(
     update(dt: number, elapsed: number, reducedMotion: boolean) {
       cannon.setFuseIntensity(fuseIntensity, dt);
       burst.update(dt);
+      impact.update(dt);
       heatHazeMat.uniforms.uTime.value = elapsed;
 
       for (const side of ['player', 'santa'] as const) {
@@ -889,6 +896,7 @@ export function buildProps(
       }
     },
     dispose() {
+      impact.dispose();
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
       for (const t of textures) t.dispose();
