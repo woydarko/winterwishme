@@ -351,8 +351,9 @@ function santaReply(s: State, clear: Clear, ev: GameEvent[]): boolean {
   else if (plan.mode === 'COIN') atSanta = !clear.extra;
   else if (plan.mode === 'PEEK_CARROT') { flipped = !!clear.extra; if (flipped) use(CARROT); }
   const target: Side = atSanta ? 'santa' : 'player';
-  // A secret aim (PEEK / COIN) still spins before it lands; a public one aims straight away.
-  ev.push(plan.aimPublic ? { type: 'aim', side: 'santa', target } : { type: 'waiting', kind: 'santa', secretAim: true });
+  // The aim is known once the batch is revealed (PEEK / COIN were secret only while it was encrypted): the cannon
+  // turns straight to it, so the exchange plays with no suspense loop between the two shots.
+  ev.push({ type: 'aim', side: 'santa', target });
   s.nonce++;
   const r: Reveal = { type: 'reveal', kind: 'fire', shooter: 'santa', target, isRock: fired, damage: fired ? (s.mittenArmed ? 2 : 1) : 0 };
   s.mittenArmed = false;

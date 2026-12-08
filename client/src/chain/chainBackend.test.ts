@@ -302,3 +302,52 @@ describe('ChainBackend: one emission per on-chain fact (seamless Sepolia)', () =
     expect(events.find((e) => e.type === 'reveal')).toMatchObject({ id: 'r5:reveal:0' });
   });
 });
+
+describe('ChainBackend v2: one wait per exchange', () => {
+  it('shows the player shot and Santa\'s whole reply at decrypt time; the receipt only confirms', async () => {
+    const f = fake({ remaining: 4, remainingRocks: 3, santaBumps: 1, playerItems: [0, 0, 0, 0], santaItems: [2, 0, 0, 0] });
+    const asked: boolean[] = [];
+    f.chain.planReply = async (rock) => { asked.push(rock); return { acts: true, heals: 1, lullaby: false, mode: 1, aimPublic: true, atSanta: false, mitten: false, mittenConditional: false }; };
+    const { b, events } = backend(f);
+    await b.resume();
+    events.length = 0;
+    f.onWait['0xfire'] = () => { f.pending({ pendingKind: 4, pendingActor: 0, pendingAtSanta: true }, [H(0, 1), H(0, 2)], [true, false]); return []; };
+    let release!: () => void;
+    f.onWait['0xresolve'] = () => new Promise((r) => { release = () => {
+      Object.assign(f.raw, { phase: 1, turn: 0, pendingKind: 0, nonce: 7n, remaining: 2, remainingRocks: 2, santaBumps: 1, santaItems: [0, 0, 0, 0] });
+      r([{ eventName: 'Resolved', args: { nonce: 6n, kind: 2, actor: 0, targetIsSanta: true, isRock: true, damage: 1 } },
+        { eventName: 'ItemUsed', args: { actor: 1, item: 2, slot: 0 } },
+        { eventName: 'Resolved', args: { nonce: 7n, kind: 2, actor: 1, targetIsSanta: false, isRock: false, damage: 0 } }]);
+    }; });
+    await b.fire([], true); // unlocks before the resolve receipt
+    const seq = () => events.map((e) => (e.type === 'reveal' ? `reveal:${e.shooter}` : e.type === 'state' ? `state:${e.view.phase}` : e.type));
+    expect(seq()).toEqual(['waiting', 'state:PENDING_REVEAL', 'reveal:player', 'itemUsed', 'aim', 'reveal:santa', 'state:AWAIT_PLAYER']);
+    expect(events.filter((e) => e.type === 'waiting')).toHaveLength(1);
+    expect(asked.sort()).toEqual([false, true]);
+    expect(events.find((e) => e.type === 'reveal' && e.shooter === 'santa')).toMatchObject({ target: 'player', isRock: false, id: 'r5:reveal:1', resolveTx: '0xresolve' });
+    expect(events.at(-1)).toMatchObject({ view: { nonce: 7, turn: 'player', santaBumps: 1, remaining: 2, remainingRocks: 2 } });
+    release();
+    await b.settled();
+    expect(seq().filter((t) => t.startsWith('reveal') || t === 'itemUsed')).toEqual(['reveal:player', 'itemUsed', 'reveal:santa']);
+  });
+
+  it('a further v1 Santa turn after the reply comes from the receipt, without replaying the reply', async () => {
+    const f = fake({ remaining: 5, remainingRocks: 3, playerItems: [0, 0, 0, 0], santaItems: [5, 0, 0, 0] });
+    const { b, events } = backend(f);
+    await b.resume();
+    events.length = 0;
+    // Santa lulls the player inside the reply, so he moves again after it: v1 FIRE cycle (DEVIATIONS 15)
+    f.onWait['0xfire'] = () => { f.pending({ pendingKind: 4, pendingActor: 0, pendingAtSanta: true }, [H(0, 1), H(0, 2)], [false, true]); return []; };
+    f.onWait['0xresolve'] = () => {
+      f.onWait['0xresolve'] = () => { Object.assign(f.raw, { phase: 1, turn: 0, nonce: 9n, playerAsleep: false }); return []; };
+      f.pending({ turn: 1, pendingKind: 2, pendingActor: 1, santaMode: 1, pendingAtSanta: true, nonce: 7n, remaining: 3, playerAsleep: false }, [H(0, 3)], [false]);
+      return [{ eventName: 'Resolved', args: { nonce: 6n, kind: 2, actor: 0, targetIsSanta: true, isRock: false, damage: 0 } },
+        { eventName: 'ItemUsed', args: { actor: 1, item: 5, slot: 0 } }, { eventName: 'Asleep', args: { actor: 0 } },
+        { eventName: 'Resolved', args: { nonce: 7n, kind: 2, actor: 1, targetIsSanta: false, isRock: true, damage: 1 } }];
+    };
+    await b.fire([], true);
+    const facts = events.filter((e) => e.type === 'reveal' || e.type === 'itemUsed' || e.type === 'asleep').map((e) => e.type === 'reveal' ? `reveal:${e.shooter}` : e.type);
+    expect(facts).toEqual(['reveal:player', 'itemUsed', 'asleep', 'reveal:santa', 'reveal:santa']);
+    expect(events.filter((e) => e.type === 'waiting').map((e) => e.type === 'waiting' && e.kind)).toEqual(['fire', 'santa']);
+  });
+});

@@ -221,3 +221,27 @@ describe('director: one wait, one suspense presentation (Sepolia)', () => {
     expect(log.filter((l) => l.startsWith('banner:'))).toEqual(['banner:Your turn', "banner:Santa's turn", 'banner:Your turn']);
   });
 });
+
+describe('director: v2 exchange plays as one continuous sequence', () => {
+  it('player shot, impact, "Santa\'s turn", his items, aim, shot, impact, "Your turn": no loop between the shots', async () => {
+    const { scene, log } = fakeScene();
+    const d = createDirector(scene, { announce: (t) => log.push(`banner:${t}`), beats: { bannerMs: 0, santaHoldMs: 0, playerHoldMs: 0 }, minSuspenseMs: 0 });
+    d.handle({ type: 'state', view: view() });
+    d.handle({ type: 'aim', side: 'player', target: 'santa' });
+    d.handle({ type: 'waiting', kind: 'fire', secretAim: false });
+    d.handle({ type: 'state', view: view({ phase: 'PENDING_REVEAL' }) });
+    d.handle({ type: 'reveal', kind: 'fire', shooter: 'player', target: 'santa', isRock: true, damage: 1 });
+    d.handle({ type: 'itemUsed', side: 'santa', item: 2, slot: 0 });
+    d.handle({ type: 'aim', side: 'santa', target: 'player' });
+    d.handle({ type: 'reveal', kind: 'fire', shooter: 'santa', target: 'player', isRock: false, damage: 0 });
+    d.handle({ type: 'state', view: view({ santaBumps: 0 }) });
+    await d.idle();
+    expect(log.filter((l) => !l.startsWith('setTable'))).toEqual([
+      'banner:Your turn', 'play:B01_aim:santa', 'loop:B02_fuse', 'stop:B02_fuse',
+      'play:B03_fire:santa', 'play:B04_flight:santa', 'play:A04_santaHitRock',
+      "banner:Santa's turn", 'play:A03_santaUseItem', 'play:B01_aim:player',
+      'play:B03_fire:player', 'play:B04_flight:player', 'play:D02_playerHitPlain',
+      'banner:Your turn',
+    ]);
+  });
+});

@@ -306,8 +306,8 @@ describe('v2 exchange: Santa replies inside the player reveal (DEVIATIONS 13-18)
     expect(toView(s).pendingKind).toBe('FIRE');
     const p = s.pending!;
     const ev = [interpretReveal(p, p.secret!).event, ...resolve(s, p.secret!, scripted())];
-    // compress, music box (+ asleep), goggles, PEEK = secret aim (no mitten: K plain), shot; the asleep player is skipped
-    expect(types(ev).slice(0, 7)).toEqual(['reveal:player', 'item:2', 'item:5', 'asleep', 'item:1', 'waiting', 'reveal:santa']);
+    // compress, music box (+ asleep), goggles, PEEK aim (no mitten: K plain), shot; the asleep player is skipped
+    expect(types(ev).slice(0, 7)).toEqual(['reveal:player', 'item:2', 'item:5', 'asleep', 'item:1', 'aim', 'reveal:santa']);
     expect(s.nonce).toBe(n0 + 2); // one applied outcome per shot
   });
 

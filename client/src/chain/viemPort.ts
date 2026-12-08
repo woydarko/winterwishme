@@ -31,6 +31,7 @@ export function createViemPort({ account, contract, publicClient, walletClient, 
     getGame: () => read('getGame') as Promise<RawGame>,
     getPendingHandles: () => read('getPendingHandles') as Promise<readonly Hex[]>,
     getNextHandle: () => read('getNextHandle') as Promise<Hex>,
+    planReply: (rock) => publicClient.readContract({ address: contract, abi, functionName: 'planReply', args: [player, rock] }),
     send: (functionName, args) => queue.enqueue(async (nonce, gas) =>
       walletClient.writeContract({ address: contract, abi, functionName, args, nonce, gas: gas ?? GAS[functionName], ...(await fees()) } as Parameters<typeof walletClient.writeContract>[0]),
     GAS[functionName]),

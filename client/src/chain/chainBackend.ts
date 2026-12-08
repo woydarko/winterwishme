@@ -4,7 +4,7 @@
 // so it is testable without a node; see sepolia.ts for the viem/@zama-fhe/sdk wiring.
 import type { Hex } from 'viem';
 import type { GameBackend, GameEvent, GameView, ItemId, Side } from '../game/types';
-import { CARROT, interpretReveal, MITTEN, resolve as applyRules, toView as stateView, type Clear, type Pending, type Rng, type SantaMode, type State } from '../game/rules';
+import { applyOutcome, CARROT, interpretReveal, MITTEN, toView as stateView, type Clear, type Pending, type ReplyPlan, type SantaMode, type State } from '../game/rules';
 
 export interface RawGame {
   playerBumps: number; santaBumps: number; remaining: number; remainingRocks: number; round: number;
@@ -15,6 +15,8 @@ export interface RawGame {
   nonce: bigint;
 }
 export interface ChainEvent { eventName: string; args: Record<string, any> }
+/** Contract ReplyPlan as read (mode = SantaMode enum index). */
+export type RawPlan = Omit<ReplyPlan, 'mode' | 'heals'> & { mode: number; heals: number };
 export type WriteFn = 'startGame' | 'useGoggles' | 'useHairDryer' | 'fire' | 'resolve';
 export interface ChainPort {
   getGame(): Promise<RawGame>;
@@ -22,6 +24,8 @@ export interface ChainPort {
   getNextHandle(): Promise<Hex>;
   send(fn: WriteFn, args: readonly unknown[]): Promise<Hex>;
   wait(hash: Hex): Promise<{ status: 'success' | 'reverted'; events: ChainEvent[] }>;
+  /** v2: Santa's public reply to the pending EXCHANGE shot, per revealed outcome (planReply view). */
+  planReply?(playerShotRock: boolean): Promise<RawPlan>;
 }
 export interface FhePort {
   /** Clear values in handle order, plus what resolve() needs. */
@@ -32,9 +36,9 @@ type KV = Pick<Storage, 'getItem' | 'setItem'>;
 
 const SIDE: Side[] = ['player', 'santa'];
 const PHASE = ['IDLE', 'AWAIT_PLAYER', 'PENDING_REVEAL', 'OVER'] as const;
-const KIND = ['NONE', 'SETUP', 'FIRE', 'EJECT'] as const;
+const KIND = ['NONE', 'SETUP', 'FIRE', 'EJECT', 'FIRE'] as const; // EXCHANGE (v2) is the player's fire
 const MODE: SantaMode[] = ['NONE', 'BLIND', 'COIN', 'PEEK', 'PEEK_CARROT'];
-const PENDING = 2, SETUP = 1, EJECT = 3;
+const PENDING = 2, SETUP = 1, EJECT = 3, EXCHANGE = 4;
 const ZERO = /^0x0*$/;
 
 export function toView(r: RawGame): GameView {
@@ -68,7 +72,6 @@ export function keyed(step: string, events: GameEvent[]): Fact[] {
   return events.map((e) => ({ ...e, id: `${step}:${e.type}:${(n[e.type] = (n[e.type] ?? -1) + 1)}` }));
 }
 
-const NO_RNG: Rng = { byte: () => 0, bool: () => false, seed: () => 0n }; // Santa's draws are never used: we only keep player-turn predictions
 const SAME: (keyof GameView)[] = ['phase', 'turn', 'nonce', 'round', 'remaining', 'remainingRocks', 'playerBumps', 'santaBumps', 'playerAsleep', 'santaAsleep'];
 
 export function createChainBackend({ chain, fhe, player, storage }: { chain: ChainPort; fhe: FhePort; player: Hex; storage: KV }): GameBackend & { settled(): Promise<void> } {
@@ -113,7 +116,7 @@ export function createChainBackend({ chain, fhe, player, storage }: { chain: Cha
     const mode: SantaMode = actor === 'player' ? 'NONE' : MODE[raw.santaMode];
     const aimPublic = actor === 'player' || mode === 'BLIND' || mode === 'PEEK_CARROT';
     return {
-      kind: raw.pendingKind === SETUP ? 'setup' : raw.pendingKind === EJECT ? 'eject' : 'fire', actor, mode,
+      kind: raw.pendingKind === SETUP ? 'setup' : raw.pendingKind === EJECT ? 'eject' : raw.pendingKind === EXCHANGE ? 'exchange' : 'fire', actor, mode,
       target: raw.pendingKind === EJECT || !aimPublic ? null : raw.pendingAtSanta ? 'santa' : 'player',
       mittenArmed: raw.mittenArmed, // one contract flag; stays armed until the shot is applied
       mittenConditional: mode === 'PEEK' && raw.santaItems.map(Number).includes(MITTEN),
@@ -129,11 +132,13 @@ export function createChainBackend({ chain, fhe, player, storage }: { chain: Cha
     emit({ type: 'waiting', kind: 'santa', secretAim: p.target === null });
   }
 
-  /** Clear values -> {isRock, extra, seed}. FHE type is byte 30 of the handle: 0 ebool, 5 euint64. */
-  function decode(p: Pending, handles: readonly Hex[], clear: unknown[]) {
+  /** Clear values -> {isRock, extra, seed} (+ santa for an EXCHANGE). FHE type is byte 30 of the handle: 0 ebool, 5 euint64. */
+  function decode(p: Pending, handles: readonly Hex[], clear: unknown[]): Partial<Clear> {
     const bools: boolean[] = [];
     let seed: bigint | undefined;
     handles.forEach((h, i) => (parseInt(h.slice(62, 64), 16) === 0 ? bools.push(asBool(clear[i])) : (seed = BigInt(clear[i] as bigint))));
+    // EXCHANGE: [playerShell, santaShell, aux?, seed?] (DEVIATIONS 14)
+    if (p.kind === 'exchange') return { isRock: bools[0], santa: bools[1], extra: bools[2], seed };
     // PEEK_CARROT: GDD layout [next', flip]; also accept the review's M-3 layout [K] (always rock, flip = !K).
     if (p.mode === 'PEEK_CARROT' && bools.length === 1) return { isRock: true, extra: !bools[0], seed };
     return { isRock: bools[0] as boolean | undefined, extra: bools[1], seed };
@@ -147,8 +152,12 @@ export function createChainBackend({ chain, fhe, player, storage }: { chain: Cha
       const step = `r${raw.nonce}`;
       if (announced !== Number(raw.nonce)) { announce(p); announced = Number(raw.nonce); }
       const handles = await chain.getPendingHandles();
+      // Santa's reply plan for both outcomes is public: read it while the batch decrypts (no extra wait).
+      const plans = p.kind === 'exchange' && chain.planReply ? Promise.all([chain.planReply(true), chain.planReply(false)]).catch(() => null) : null;
       const { clear, abi, proof } = await fhe.decryptPublic(handles);
       const c = decode(p, handles, clear);
+      const plan = plans && (await plans)?.[c.isRock ? 0 : 1];
+      if (plan) c.plan = { ...plan, heals: Number(plan.heals), mode: MODE[plan.mode] };
       if (c.isRock === undefined && raw.nextKnown && p.kind !== 'setup') c.isRock = raw.nextKnownIsRock; // batch was [seed] only
       // The nonce moves on every applied outcome (DEVIATIONS 2): re-read it right before resolving.
       if ((await chain.getGame()).nonce !== raw.nonce) continue;
@@ -158,16 +167,19 @@ export function createChainBackend({ chain, fhe, player, storage }: { chain: Cha
       } catch (e) {
         if (!isStale(e)) throw e; // someone else resolved first: fine, refresh below
       }
+      // Everything this resolve applies is known now: the shot, Santa's exchange reply, KO, reload. Show it all at
+      // decrypt time; the receipt only confirms (same ids) or adds what follows (a further v1 Santa turn).
       const revealed = p.kind !== 'setup' && c.isRock !== undefined;
-      if (revealed) emit({ ...interpretReveal(p, { ...c, isRock: c.isRock! }).event, actionTx, resolveTx, id: `${step}:reveal:0` });
+      const out = (revealed || p.kind === 'setup') ? predict(raw, p, c) : null;
+      const facts = [...(revealed ? [interpretReveal(p, c as Clear).event] : []), ...(out?.events ?? [])];
+      keyed(step, facts).forEach((e) => emit(e.type === 'reveal' ? { ...e, actionTx, resolveTx } : e.type === 'roundLoaded' ? { ...e, txHash: resolveTx } : e));
       actionTx = undefined;
       if (!resolveTx) continue;
-      // Pipelining: if the rules say the player moves next, show that now and unlock input; the receipt is
-      // reconciled in the background and the next action queues behind resolve with the next nonce.
-      const guess = (revealed || p.kind === 'setup') ? predict(raw, p, c) : null;
-      if (guess) {
-        keyed(step, guess.events).forEach((e) => emit(e.type === 'roundLoaded' ? { ...e, txHash: resolveTx } : e));
-        view = stateView(guess.state);
+      // Pipelining: the player moves next (or the match is over), so unlock now; the receipt is reconciled in the
+      // background and the next action queues behind resolve with the next nonce.
+      if (out && (out.state.phase === 'OVER' || out.state.turn === 'player')) {
+        if (out.state.phase !== 'OVER') out.state.phase = 'AWAIT_PLAYER';
+        view = stateView(out.state);
         emit({ type: 'state', view });
         background = reconcile(resolveTx, view, step);
         return;
@@ -179,15 +191,14 @@ export function createChainBackend({ chain, fhe, player, storage }: { chain: Cha
     }
   }
 
-  /** Post-resolve state from the rules port, only when the turn comes back to the player. */
-  function predict(raw: RawGame, p: Pending, c: { isRock?: boolean; extra?: boolean; seed?: bigint }) {
+  /** What this resolve applies, from the rules port: events after the first reveal, and the state before any further v1 Santa turn. */
+  function predict(raw: RawGame, p: Pending, c: Partial<Clear>) {
     const { pendingKind: _k, ...v } = toView(raw);
     const state: State = { ...v, next: null, flipped: raw.flippedPublic,
-      mittenArmed: p.kind === 'fire' ? false : raw.mittenArmed, // consumed by a fired shot
+      mittenArmed: p.kind === 'fire' || p.kind === 'exchange' ? false : raw.mittenArmed, // consumed by a fired shot
       pending: { ...p, carrotSlot: v.santaItems.indexOf(CARROT), mittenSlot: v.santaItems.indexOf(MITTEN) } };
     try {
-      const events = applyRules(state, { ...c, isRock: c.isRock ?? false } as Clear, NO_RNG);
-      return state.phase === 'AWAIT_PLAYER' && state.turn === 'player' ? { state, events } : null;
+      return { events: applyOutcome(state, { ...c, isRock: c.isRock ?? false }), state };
     } catch {
       return null;
     }
