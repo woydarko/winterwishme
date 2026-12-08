@@ -63,18 +63,20 @@ export function showHowTo(root: HTMLElement, onDone: () => void) {
   return p;
 }
 
-export function showMenu(root: HTMLElement, o: { reducedMotion: boolean; muted: boolean; onMotion(on: boolean): void; onMute(on: boolean): void; onHowTo(): void; onQuit(): void }) {
+export function showMenu(root: HTMLElement, o: { reducedMotion: boolean; muted: boolean; onMotion(on: boolean): void; onMute(on: boolean): void; onHowTo(): void; onQuit(): void; onDebugLog?(): void }) {
   const p = panel(root, 'menu', `
     <h2>Paused</h2>
     <label><input type="checkbox" data-motion ${o.reducedMotion ? 'checked' : ''}> Reduce motion (no shakes or wobble)</label>
     <label><input type="checkbox" data-mute ${o.muted ? 'checked' : ''}> Mute sound</label>
     <div class="row"><button class="primary" data-resume>Back to the table</button>
-    <button data-howto>How to play</button><button class="link" data-quit>Leave the table</button></div>`);
+    <button data-howto>How to play</button><button class="link" data-quit>Leave the table</button></div>
+    ${o.onDebugLog ? '<p class="fine"><button class="link" data-debuglog>Copy debug log</button> <span data-debugmsg role="status"></span></p>' : ''}`);
   p.el.querySelector<HTMLInputElement>('[data-motion]')!.addEventListener('change', (e) => o.onMotion((e.target as HTMLInputElement).checked));
   p.el.querySelector<HTMLInputElement>('[data-mute]')!.addEventListener('change', (e) => o.onMute((e.target as HTMLInputElement).checked));
   on(p, '[data-resume]', p.close);
   on(p, '[data-howto]', () => { p.close(); o.onHowTo(); });
   on(p, '[data-quit]', () => { p.close(); o.onQuit(); });
+  if (o.onDebugLog) on(p, '[data-debuglog]', () => { o.onDebugLog!(); p.el.querySelector('[data-debugmsg]')!.textContent = 'Copied and downloaded.'; });
   return p;
 }
 

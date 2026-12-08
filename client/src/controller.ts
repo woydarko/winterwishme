@@ -3,6 +3,7 @@ import type { GameBackend, GameEvent } from './game/types';
 import type { SceneAPI } from './scene/types';
 import type { Director } from './director';
 import type { Store } from './store';
+import type { Rec } from './debugLog';
 import { CARROT, GOGGLES, HAIR_DRYER, MITTEN, MUSIC_BOX } from './game/rules';
 
 export interface ControllerDeps {
@@ -93,11 +94,16 @@ export function createController(deps: ControllerDeps) {
 export type Controller = ReturnType<typeof createController>;
 
 /** Backend events -> store, director (input waits while it animates) and audio. Shared by main.ts and the tape replays. */
-export function connect(backend: GameBackend, { store, director, audio }: { store: Store; director: Director; audio?: { handle(e: GameEvent): void } }, extra?: (e: GameEvent) => void) {
+export function connect(backend: GameBackend, { store, director, audio, rec }: { store: Store; director: Director; audio?: { handle(e: GameEvent): void }; rec?: Rec }, extra?: (e: GameEvent) => void) {
   const applied = new Set<string>(); // fact ids (chain/chainBackend.ts keyed): each on-chain fact plays once
   return backend.onEvent((e) => {
     const id = (e as { id?: string }).id;
-    if (id) { if (applied.has(id)) return; applied.add(id); }
+    const dup = !!id && applied.has(id);
+    rec?.('event', dup ? `${e.type} (duplicate dropped)` : e.type, id, e.type === 'state'
+      ? { phase: e.view.phase, turn: e.view.turn, nonce: e.view.nonce, pb: e.view.playerBumps, sb: e.view.santaBumps, n: e.view.remaining, r: e.view.remainingRocks }
+      : e.type === 'error' ? { code: e.code, message: e.message.slice(0, 160) } : e);
+    if (dup) return;
+    if (id) applied.add(id);
     store.apply(e);
     director.handle(e);
     // Gate player input until the director has caught up with this event (and any queued after it).

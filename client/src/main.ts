@@ -16,6 +16,7 @@ import { chainReady, CONTRACT, createSepoliaBackend, EXPLORER } from './chain/se
 import { winterWishMeAbi } from './chain/abi';
 import { createAudio } from './audio';
 import { withLatencyLog } from './latency';
+import { createRecorder, exportLog, traceScene } from './debugLog';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const root = document.getElementById('ui')!;
@@ -60,21 +61,27 @@ scene.onCue?.((cue) => {
 });
 
 const store = createStore();
-const director = createDirector(scene, { overlay: store.optimistic, announce: createBanner(root) });
+const recorder = createRecorder();
+const rec = recorder.rec;
+const shown = traceScene(scene, rec); // the scene as the director and controller drive it, recorded
+const banner = createBanner(root);
+const director = createDirector(shown, { overlay: store.optimistic, announce: (text, ms) => { rec('banner', text); banner(text, ms); } });
 let unsubscribe: (() => void) | undefined;
 let mode: 'chain' | 'practice' = 'practice';
 const deps = {
   backend: null as unknown as GameBackend,
-  scene, store, director,
+  scene: shown, store, director,
   toggleLedger: () => ledger.toggle(),
   menu: () => openMenu(),
 };
 const ctl = createController(deps);
+let unlocked = false;
+store.subscribe(() => { if (ctl.canAct() !== unlocked) { unlocked = !unlocked; rec('input', unlocked ? 'unlocked' : 'locked'); } });
 mountHud(root, store, ctl, { onLedger: () => ledger.toggle(), onMenu: () => openMenu() });
 const ledger = createLedger(root, store, () => (mode === 'chain' ? EXPLORER : null));
 const toasts = createToasts(root);
 // Pre-warm the burner, viem clients and Zama SDK on the title screen (GDD §10.2.7).
-const sled = chainReady ? createSepoliaBackend().catch((e) => { console.warn('sepolia init', e); return null; }) : null;
+const sled = chainReady ? createSepoliaBackend(localStorage, rec).catch((e) => { console.warn('sepolia init', e); return null; }) : null;
 
 scene.onItemClick((side, slot) => { if (side === 'player') void ctl.useItem(slot); });
 scene.onTargetClick((target) => void ctl.targetClick(target));
@@ -110,7 +117,7 @@ function attach(backend: GameBackend) {
   audio.stopLoops();
   store.reset();
   toasts.clear();
-  unsubscribe = connect(backend, { store, director, audio }, (e) => {
+  unsubscribe = connect(backend, { store, director, audio, rec }, (e) => {
     if (e.type === 'error') toastForError(toasts, e, {
       topUp: () => void sled?.then((s) => s && showWallet(root, s, resumeNow, 'Top up your sled')),
       resume: resumeNow,
@@ -148,6 +155,7 @@ function openMenu() {
     onMotion: (on) => { settings.reducedMotion = on; },
     onMute: (on) => { settings.muted = on; },
     onHowTo: () => showHowTo(root, () => {}),
+    onDebugLog: () => void exportLog(recorder),
     onQuit: () => {
       unsubscribe?.(); audio.stopLoops(); store.reset(); store.set({ view: null });
       if (mode === 'chain') void returnLeftover();
