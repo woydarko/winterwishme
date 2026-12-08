@@ -3,6 +3,7 @@ import { parseAbi } from 'viem';
 
 export const winterWishMeAbi = parseAbi([
   'struct GameView { uint8 playerBumps; uint8 santaBumps; uint8 remaining; uint8 remainingRocks; uint8 round; uint8[4] playerItems; uint8[4] santaItems; bool playerAsleep; bool santaAsleep; bool mittenArmed; bool flippedPublic; bool nextKnown; bool nextKnownIsRock; uint8 turn; uint8 phase; uint8 pendingKind; uint8 pendingActor; uint8 santaMode; bool pendingAtSanta; uint64 nonce; }',
+  'struct ReplyPlan { bool acts; uint8 heals; bool lullaby; uint8 mode; bool aimPublic; bool atSanta; bool mitten; bool mittenConditional; }',
   'event GameStarted(address indexed player)',
   'event RoundLoaded(address indexed player, uint8 round, uint8 n, uint8 r, uint8[4] playerItems, uint8[4] santaItems)',
   'event ItemUsed(address indexed player, uint8 actor, uint8 item, uint8 slot)',
@@ -26,6 +27,7 @@ export const winterWishMeAbi = parseAbi([
   'function getGame(address player) view returns (GameView)',
   'function getPendingHandles(address player) view returns (bytes32[])',
   'function getNextHandle(address player) view returns (bytes32)',
+  'function planReply(address player, bool playerShotRock) view returns (ReplyPlan)',
 ]);
 
 /** Filled by the lead after the Sepolia deploy (K1b/K6). */
