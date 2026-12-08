@@ -1,0 +1,1311 @@
+{
+ "contract": "0xba6843c421E4f34a9737C623EF8bA54602Eb7665",
+ "player": "0xAC0DA6888E6De18dFE6445a31c32eF95C8f6bC6c",
+ "entries": [
+  {
+   "t": 159,
+   "kind": "action",
+   "label": "resume",
+   "phase": "start"
+  },
+  {
+   "t": 203,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 3,
+     "santaBumps": 2,
+     "remaining": 4,
+     "remainingRocks": 1,
+     "round": 5,
+     "playerItems": [
+      4,
+      3,
+      3,
+      2
+     ],
+     "santaItems": [
+      1,
+      4,
+      1,
+      2
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "PENDING_REVEAL",
+     "nonce": 34,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "FIRE"
+    }
+   }
+  },
+  {
+   "t": 203,
+   "kind": "event",
+   "e": {
+    "type": "waiting",
+    "kind": "fire",
+    "secretAim": false
+   }
+  },
+  {
+   "t": 4984,
+   "kind": "event",
+   "e": {
+    "type": "reveal",
+    "kind": "fire",
+    "shooter": "player",
+    "target": "player",
+    "isRock": false,
+    "damage": 0,
+    "resolveTx": "0x82c4fb0cdf3d8ed2cfbd99d5e0bdfeb2fe110d53ceaf762bb3a98b6e55adbbbe"
+   }
+  },
+  {
+   "t": 4985,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 3,
+     "santaBumps": 2,
+     "remaining": 3,
+     "remainingRocks": 1,
+     "round": 5,
+     "playerItems": [
+      4,
+      3,
+      3,
+      2
+     ],
+     "santaItems": [
+      1,
+      4,
+      1,
+      2
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "AWAIT_PLAYER",
+     "nonce": 35,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "NONE"
+    }
+   }
+  },
+  {
+   "t": 4985,
+   "kind": "action",
+   "label": "resume",
+   "phase": "end"
+  },
+  {
+   "t": 4986,
+   "kind": "action",
+   "label": "hairDryer slot 0",
+   "phase": "start"
+  },
+  {
+   "t": 4986,
+   "kind": "event",
+   "e": {
+    "type": "waiting",
+    "kind": "eject",
+    "secretAim": false
+   }
+  },
+  {
+   "t": 17381,
+   "kind": "event",
+   "e": {
+    "type": "itemUsed",
+    "side": "player",
+    "item": 4,
+    "slot": 0
+   }
+  },
+  {
+   "t": 17408,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 3,
+     "santaBumps": 2,
+     "remaining": 3,
+     "remainingRocks": 1,
+     "round": 5,
+     "playerItems": [
+      0,
+      3,
+      3,
+      2
+     ],
+     "santaItems": [
+      1,
+      4,
+      1,
+      2
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "PENDING_REVEAL",
+     "nonce": 35,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "EJECT"
+    }
+   }
+  },
+  {
+   "t": 24353,
+   "kind": "event",
+   "e": {
+    "type": "reveal",
+    "kind": "eject",
+    "shooter": "player",
+    "target": null,
+    "isRock": true,
+    "damage": 0,
+    "actionTx": "0x64d1cf99c3e6ff5e3b1dbd6e67ea572e7095d9c9a5aa537e97a8ff93f5e910c8",
+    "resolveTx": "0xa860223b59a1a62814c85991b1a78c0401081ea6df7d49e27bb6a5aad7bc39c1"
+   }
+  },
+  {
+   "t": 24353,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 3,
+     "santaBumps": 2,
+     "remaining": 2,
+     "remainingRocks": 0,
+     "round": 5,
+     "playerItems": [
+      0,
+      3,
+      3,
+      2
+     ],
+     "santaItems": [
+      1,
+      4,
+      1,
+      2
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "AWAIT_PLAYER",
+     "nonce": 36,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "NONE"
+    }
+   }
+  },
+  {
+   "t": 24354,
+   "kind": "action",
+   "label": "hairDryer slot 0",
+   "phase": "end"
+  },
+  {
+   "t": 26355,
+   "kind": "action",
+   "label": "fire self queued [3] (0/2)",
+   "phase": "start"
+  },
+  {
+   "t": 29783,
+   "kind": "event",
+   "e": {
+    "type": "itemUsed",
+    "side": "player",
+    "item": 2,
+    "slot": 3
+   }
+  },
+  {
+   "t": 29783,
+   "kind": "event",
+   "e": {
+    "type": "reveal",
+    "kind": "fire",
+    "shooter": "player",
+    "target": "player",
+    "isRock": false,
+    "damage": 0,
+    "actionTx": "0x454b3040c63f7c04bb25798f206fe94355358e7686d25241a4fff4b13625c6e1"
+   }
+  },
+  {
+   "t": 29809,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 2,
+     "santaBumps": 2,
+     "remaining": 1,
+     "remainingRocks": 0,
+     "round": 5,
+     "playerItems": [
+      0,
+      3,
+      3,
+      0
+     ],
+     "santaItems": [
+      1,
+      4,
+      1,
+      2
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "AWAIT_PLAYER",
+     "nonce": 37,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "NONE"
+    }
+   }
+  },
+  {
+   "t": 29809,
+   "kind": "action",
+   "label": "fire self queued [3] (0/2)",
+   "phase": "end"
+  },
+  {
+   "t": 31820,
+   "kind": "action",
+   "label": "fire self queued [] (0/1)",
+   "phase": "start"
+  },
+  {
+   "t": 31821,
+   "kind": "event",
+   "e": {
+    "type": "waiting",
+    "kind": "fire",
+    "secretAim": false
+   }
+  },
+  {
+   "t": 41036,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 2,
+     "santaBumps": 2,
+     "remaining": 1,
+     "remainingRocks": 0,
+     "round": 5,
+     "playerItems": [
+      0,
+      3,
+      3,
+      0
+     ],
+     "santaItems": [
+      1,
+      4,
+      1,
+      2
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "PENDING_REVEAL",
+     "nonce": 37,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "FIRE"
+    }
+   }
+  },
+  {
+   "t": 46402,
+   "kind": "event",
+   "e": {
+    "type": "reveal",
+    "kind": "fire",
+    "shooter": "player",
+    "target": "player",
+    "isRock": false,
+    "damage": 0,
+    "actionTx": "0x3fd5c5e4b2d5c322df915104479a5e3803080b2f0642a9565fb50dab622c2d99",
+    "resolveTx": "0x7607a1eba5233ea36b24d7e0a180470e4643905e0b5d009b7b9c9c6533ef2284"
+   }
+  },
+  {
+   "t": 46403,
+   "kind": "event",
+   "e": {
+    "type": "roundLoaded",
+    "round": 6,
+    "n": 6,
+    "r": 3,
+    "playerItems": [
+     4,
+     3,
+     3,
+     5
+    ],
+    "santaItems": [
+     1,
+     4,
+     1,
+     2
+    ],
+    "txHash": "0x7607a1eba5233ea36b24d7e0a180470e4643905e0b5d009b7b9c9c6533ef2284"
+   }
+  },
+  {
+   "t": 46403,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 2,
+     "santaBumps": 2,
+     "remaining": 6,
+     "remainingRocks": 3,
+     "round": 6,
+     "playerItems": [
+      4,
+      3,
+      3,
+      5
+     ],
+     "santaItems": [
+      1,
+      4,
+      1,
+      2
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "AWAIT_PLAYER",
+     "nonce": 38,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "NONE"
+    }
+   }
+  },
+  {
+   "t": 46404,
+   "kind": "action",
+   "label": "fire self queued [] (0/1)",
+   "phase": "end"
+  },
+  {
+   "t": 48405,
+   "kind": "action",
+   "label": "fire santa queued [3] (3/6)",
+   "phase": "start"
+  },
+  {
+   "t": 48405,
+   "kind": "event",
+   "e": {
+    "type": "waiting",
+    "kind": "fire",
+    "secretAim": false
+   }
+  },
+  {
+   "t": 53994,
+   "kind": "event",
+   "e": {
+    "type": "asleep",
+    "side": "santa"
+   }
+  },
+  {
+   "t": 53994,
+   "kind": "event",
+   "e": {
+    "type": "itemUsed",
+    "side": "player",
+    "item": 5,
+    "slot": 3
+   }
+  },
+  {
+   "t": 54017,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 2,
+     "santaBumps": 2,
+     "remaining": 6,
+     "remainingRocks": 3,
+     "round": 6,
+     "playerItems": [
+      4,
+      3,
+      3,
+      0
+     ],
+     "santaItems": [
+      1,
+      4,
+      1,
+      2
+     ],
+     "playerAsleep": false,
+     "santaAsleep": true,
+     "turn": "player",
+     "phase": "PENDING_REVEAL",
+     "nonce": 38,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "FIRE"
+    }
+   }
+  },
+  {
+   "t": 59318,
+   "kind": "event",
+   "e": {
+    "type": "reveal",
+    "kind": "fire",
+    "shooter": "player",
+    "target": "santa",
+    "isRock": false,
+    "damage": 0,
+    "actionTx": "0xfa07dc845ebc405e93f753cfeb91e6338d0e1a0bd9dd902bb3999e0e8faa6cbe",
+    "resolveTx": "0x0c2bc061626e084c2af42ee74bcce1d409c5cc1dcd1d81462ab723003bac357f"
+   }
+  },
+  {
+   "t": 59318,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 2,
+     "santaBumps": 2,
+     "remaining": 5,
+     "remainingRocks": 3,
+     "round": 6,
+     "playerItems": [
+      4,
+      3,
+      3,
+      0
+     ],
+     "santaItems": [
+      1,
+      4,
+      1,
+      2
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "AWAIT_PLAYER",
+     "nonce": 39,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "NONE"
+    }
+   }
+  },
+  {
+   "t": 59318,
+   "kind": "action",
+   "label": "fire santa queued [3] (3/6)",
+   "phase": "end"
+  },
+  {
+   "t": 61320,
+   "kind": "action",
+   "label": "fire santa queued [] (3/5)",
+   "phase": "start"
+  },
+  {
+   "t": 61320,
+   "kind": "event",
+   "e": {
+    "type": "waiting",
+    "kind": "fire",
+    "secretAim": false
+   }
+  },
+  {
+   "t": 65844,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 2,
+     "santaBumps": 2,
+     "remaining": 5,
+     "remainingRocks": 3,
+     "round": 6,
+     "playerItems": [
+      4,
+      3,
+      3,
+      0
+     ],
+     "santaItems": [
+      1,
+      4,
+      1,
+      2
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "PENDING_REVEAL",
+     "nonce": 39,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "FIRE"
+    }
+   }
+  },
+  {
+   "t": 71200,
+   "kind": "event",
+   "e": {
+    "type": "reveal",
+    "kind": "fire",
+    "shooter": "player",
+    "target": "santa",
+    "isRock": false,
+    "damage": 0,
+    "actionTx": "0x453dff0c4b4be9ba733989bf0233a802f381c75fba065b57c65766d2d9911126",
+    "resolveTx": "0xaaa08cb6271e10ba16266b9cda83f69e83844db615420892a8c408bf1544fac8"
+   }
+  },
+  {
+   "t": 77648,
+   "kind": "event",
+   "e": {
+    "type": "itemUsed",
+    "side": "santa",
+    "item": 2,
+    "slot": 3
+   }
+  },
+  {
+   "t": 77649,
+   "kind": "event",
+   "e": {
+    "type": "itemUsed",
+    "side": "santa",
+    "item": 1,
+    "slot": 0
+   }
+  },
+  {
+   "t": 77679,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 2,
+     "santaBumps": 1,
+     "remaining": 4,
+     "remainingRocks": 3,
+     "round": 6,
+     "playerItems": [
+      4,
+      3,
+      3,
+      0
+     ],
+     "santaItems": [
+      0,
+      4,
+      1,
+      0
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "santa",
+     "phase": "PENDING_REVEAL",
+     "nonce": 40,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "FIRE"
+    }
+   }
+  },
+  {
+   "t": 77679,
+   "kind": "event",
+   "e": {
+    "type": "waiting",
+    "kind": "santa",
+    "secretAim": true
+   }
+  },
+  {
+   "t": 82941,
+   "kind": "event",
+   "e": {
+    "type": "reveal",
+    "kind": "fire",
+    "shooter": "santa",
+    "target": "player",
+    "isRock": true,
+    "damage": 1,
+    "actionTx": "0xaaa08cb6271e10ba16266b9cda83f69e83844db615420892a8c408bf1544fac8",
+    "resolveTx": "0x8a66bbd1dc19706d7630332a823a6eb9a45241b2e1096aaaac7a8e56f56c4eaf"
+   }
+  },
+  {
+   "t": 82941,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 3,
+     "santaBumps": 1,
+     "remaining": 3,
+     "remainingRocks": 2,
+     "round": 6,
+     "playerItems": [
+      4,
+      3,
+      3,
+      0
+     ],
+     "santaItems": [
+      0,
+      4,
+      1,
+      0
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "AWAIT_PLAYER",
+     "nonce": 41,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "NONE"
+    }
+   }
+  },
+  {
+   "t": 82941,
+   "kind": "action",
+   "label": "fire santa queued [] (3/5)",
+   "phase": "end"
+  },
+  {
+   "t": 84943,
+   "kind": "action",
+   "label": "fire santa queued [] (2/3)",
+   "phase": "start"
+  },
+  {
+   "t": 84943,
+   "kind": "event",
+   "e": {
+    "type": "waiting",
+    "kind": "fire",
+    "secretAim": false
+   }
+  },
+  {
+   "t": 89485,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 3,
+     "santaBumps": 1,
+     "remaining": 3,
+     "remainingRocks": 2,
+     "round": 6,
+     "playerItems": [
+      4,
+      3,
+      3,
+      0
+     ],
+     "santaItems": [
+      0,
+      4,
+      1,
+      0
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "PENDING_REVEAL",
+     "nonce": 41,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "FIRE"
+    }
+   }
+  },
+  {
+   "t": 94897,
+   "kind": "event",
+   "e": {
+    "type": "reveal",
+    "kind": "fire",
+    "shooter": "player",
+    "target": "santa",
+    "isRock": true,
+    "damage": 1,
+    "actionTx": "0xb39cf08d0676260a1e636d385e5699e41e5859be4cf49c8515ef76dce3169914",
+    "resolveTx": "0xd97734ca228006c6d404b4240687258571f94bd45d8e3231480014b7897666f9"
+   }
+  },
+  {
+   "t": 101356,
+   "kind": "event",
+   "e": {
+    "type": "itemUsed",
+    "side": "santa",
+    "item": 1,
+    "slot": 2
+   }
+  },
+  {
+   "t": 101382,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 3,
+     "santaBumps": 2,
+     "remaining": 2,
+     "remainingRocks": 1,
+     "round": 6,
+     "playerItems": [
+      4,
+      3,
+      3,
+      0
+     ],
+     "santaItems": [
+      0,
+      4,
+      0,
+      0
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "santa",
+     "phase": "PENDING_REVEAL",
+     "nonce": 42,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "FIRE"
+    }
+   }
+  },
+  {
+   "t": 101382,
+   "kind": "event",
+   "e": {
+    "type": "waiting",
+    "kind": "santa",
+    "secretAim": true
+   }
+  },
+  {
+   "t": 106762,
+   "kind": "event",
+   "e": {
+    "type": "reveal",
+    "kind": "fire",
+    "shooter": "santa",
+    "target": "santa",
+    "isRock": false,
+    "damage": 0,
+    "actionTx": "0xd97734ca228006c6d404b4240687258571f94bd45d8e3231480014b7897666f9",
+    "resolveTx": "0x7a0d1f8f9eeb85d6d0b9face3c8a393c80e7dee9d81d7be65a8d1fc9ef42be08"
+   }
+  },
+  {
+   "t": 113821,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 3,
+     "santaBumps": 2,
+     "remaining": 1,
+     "remainingRocks": 1,
+     "round": 6,
+     "playerItems": [
+      4,
+      3,
+      3,
+      0
+     ],
+     "santaItems": [
+      0,
+      4,
+      0,
+      0
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "santa",
+     "phase": "PENDING_REVEAL",
+     "nonce": 43,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "FIRE"
+    }
+   }
+  },
+  {
+   "t": 113821,
+   "kind": "event",
+   "e": {
+    "type": "aim",
+    "side": "santa",
+    "target": "player"
+   }
+  },
+  {
+   "t": 113821,
+   "kind": "event",
+   "e": {
+    "type": "waiting",
+    "kind": "santa",
+    "secretAim": false
+   }
+  },
+  {
+   "t": 119159,
+   "kind": "event",
+   "e": {
+    "type": "reveal",
+    "kind": "fire",
+    "shooter": "santa",
+    "target": "player",
+    "isRock": true,
+    "damage": 1,
+    "actionTx": "0x7a0d1f8f9eeb85d6d0b9face3c8a393c80e7dee9d81d7be65a8d1fc9ef42be08",
+    "resolveTx": "0xa08f9fff36c66095ad8fc9ffb1a1587f0842621927edd88fd52792b880ddf4be"
+   }
+  },
+  {
+   "t": 125072,
+   "kind": "event",
+   "e": {
+    "type": "gameOver",
+    "playerWon": false
+   }
+  },
+  {
+   "t": 125100,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 4,
+     "santaBumps": 2,
+     "remaining": 0,
+     "remainingRocks": 0,
+     "round": 6,
+     "playerItems": [
+      4,
+      3,
+      3,
+      0
+     ],
+     "santaItems": [
+      0,
+      4,
+      0,
+      0
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "santa",
+     "phase": "OVER",
+     "nonce": 44,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "NONE"
+    }
+   }
+  },
+  {
+   "t": 125100,
+   "kind": "action",
+   "label": "fire santa queued [] (2/3)",
+   "phase": "end"
+  },
+  {
+   "t": 127112,
+   "kind": "action",
+   "label": "start",
+   "phase": "start"
+  },
+  {
+   "t": 138529,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 0,
+     "santaBumps": 0,
+     "remaining": 0,
+     "remainingRocks": 0,
+     "round": 0,
+     "playerItems": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "santaItems": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "PENDING_REVEAL",
+     "nonce": 45,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "SETUP"
+    }
+   }
+  },
+  {
+   "t": 138530,
+   "kind": "event",
+   "e": {
+    "type": "waiting",
+    "kind": "setup",
+    "secretAim": false
+   }
+  },
+  {
+   "t": 145477,
+   "kind": "event",
+   "e": {
+    "type": "roundLoaded",
+    "round": 1,
+    "n": 2,
+    "r": 1,
+    "playerItems": [
+     5,
+     5,
+     0,
+     0
+    ],
+    "santaItems": [
+     1,
+     1,
+     0,
+     0
+    ],
+    "txHash": "0xb4fa95d7585a24a2c326f350f6013e7b53dc9c96171e3554405fb9a1c73f8bda"
+   }
+  },
+  {
+   "t": 145477,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 0,
+     "santaBumps": 0,
+     "remaining": 2,
+     "remainingRocks": 1,
+     "round": 1,
+     "playerItems": [
+      5,
+      5,
+      0,
+      0
+     ],
+     "santaItems": [
+      1,
+      1,
+      0,
+      0
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "AWAIT_PLAYER",
+     "nonce": 46,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "NONE"
+    }
+   }
+  },
+  {
+   "t": 145477,
+   "kind": "action",
+   "label": "start",
+   "phase": "end"
+  },
+  {
+   "t": 145478,
+   "kind": "action",
+   "label": "fire santa queued [] (1/2)",
+   "phase": "start"
+  },
+  {
+   "t": 145478,
+   "kind": "event",
+   "e": {
+    "type": "waiting",
+    "kind": "fire",
+    "secretAim": false
+   }
+  },
+  {
+   "t": 149292,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 0,
+     "santaBumps": 0,
+     "remaining": 2,
+     "remainingRocks": 1,
+     "round": 1,
+     "playerItems": [
+      5,
+      5,
+      0,
+      0
+     ],
+     "santaItems": [
+      1,
+      1,
+      0,
+      0
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "PENDING_REVEAL",
+     "nonce": 46,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "FIRE"
+    }
+   }
+  },
+  {
+   "t": 154637,
+   "kind": "event",
+   "e": {
+    "type": "reveal",
+    "kind": "fire",
+    "shooter": "player",
+    "target": "santa",
+    "isRock": true,
+    "damage": 1,
+    "actionTx": "0x9fc00e558247eee5674d4d7b6cf3f54684f9ed04048c1d2b76ed1004e80b82c1",
+    "resolveTx": "0x51c7d698e8ef7d5d4be9dc7fac08bccaedd8f9469706991747de38bd98ea0993"
+   }
+  },
+  {
+   "t": 161650,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 0,
+     "santaBumps": 1,
+     "remaining": 1,
+     "remainingRocks": 0,
+     "round": 1,
+     "playerItems": [
+      5,
+      5,
+      0,
+      0
+     ],
+     "santaItems": [
+      1,
+      1,
+      0,
+      0
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "santa",
+     "phase": "PENDING_REVEAL",
+     "nonce": 47,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "FIRE"
+    }
+   }
+  },
+  {
+   "t": 161650,
+   "kind": "event",
+   "e": {
+    "type": "aim",
+    "side": "santa",
+    "target": "santa"
+   }
+  },
+  {
+   "t": 161650,
+   "kind": "event",
+   "e": {
+    "type": "waiting",
+    "kind": "santa",
+    "secretAim": false
+   }
+  },
+  {
+   "t": 168564,
+   "kind": "event",
+   "e": {
+    "type": "reveal",
+    "kind": "fire",
+    "shooter": "santa",
+    "target": "santa",
+    "isRock": false,
+    "damage": 0,
+    "actionTx": "0x51c7d698e8ef7d5d4be9dc7fac08bccaedd8f9469706991747de38bd98ea0993",
+    "resolveTx": "0x056d1d6adb31a84ed9f77d723a94c713ff7b72d6b93fd01948b0937470a59b8e"
+   }
+  },
+  {
+   "t": 168565,
+   "kind": "event",
+   "e": {
+    "type": "roundLoaded",
+    "round": 2,
+    "n": 3,
+    "r": 1,
+    "playerItems": [
+     5,
+     5,
+     1,
+     4
+    ],
+    "santaItems": [
+     1,
+     1,
+     3,
+     4
+    ],
+    "txHash": "0x056d1d6adb31a84ed9f77d723a94c713ff7b72d6b93fd01948b0937470a59b8e"
+   }
+  },
+  {
+   "t": 168565,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 0,
+     "santaBumps": 1,
+     "remaining": 3,
+     "remainingRocks": 1,
+     "round": 2,
+     "playerItems": [
+      5,
+      5,
+      1,
+      4
+     ],
+     "santaItems": [
+      1,
+      1,
+      3,
+      4
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "AWAIT_PLAYER",
+     "nonce": 48,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "NONE"
+    }
+   }
+  },
+  {
+   "t": 168565,
+   "kind": "action",
+   "label": "fire santa queued [] (1/2)",
+   "phase": "end"
+  },
+  {
+   "t": 170577,
+   "kind": "action",
+   "label": "settled",
+   "phase": "start"
+  },
+  {
+   "t": 173456,
+   "kind": "event",
+   "e": {
+    "type": "state",
+    "view": {
+     "playerBumps": 0,
+     "santaBumps": 1,
+     "remaining": 3,
+     "remainingRocks": 1,
+     "round": 2,
+     "playerItems": [
+      5,
+      5,
+      1,
+      4
+     ],
+     "santaItems": [
+      1,
+      1,
+      3,
+      4
+     ],
+     "playerAsleep": false,
+     "santaAsleep": false,
+     "turn": "player",
+     "phase": "AWAIT_PLAYER",
+     "nonce": 48,
+     "mittenArmed": false,
+     "flipped": false,
+     "pendingKind": "NONE"
+    }
+   }
+  },
+  {
+   "t": 173456,
+   "kind": "action",
+   "label": "settled",
+   "phase": "end"
+  }
+ ]
+}
