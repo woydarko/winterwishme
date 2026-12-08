@@ -28,13 +28,14 @@ export async function createFhe({ publicClient, walletClient, contract, relayer 
 /**
  * The SDK checks the ACL on whichever RPC node answers; right after the tx that allowed a handle, a lagging
  * node still says "not allowed" and the SDK reports DECRYPTION_FAILED as non-retryable. Seen on Sepolia
- * (the handle was allowed seconds later), so retry a few times before giving up.
+ * (the handle was allowed seconds later), so retry a few times before giving up. Newer SDKs report the same lag
+ * as NOT_ENTITLED (seen on the Goggles user decrypt, tape 2 of the seamless work).
  */
 export async function retryAcl<T>(f: () => Promise<T>, tries = 6, delayMs = 1500): Promise<T> {
   for (let i = 1; ; i++) {
     try { return await f(); } catch (e) {
       const code = (e as { code?: string }).code;
-      if (i >= tries || code !== 'DECRYPTION_FAILED') throw e;
+      if (i >= tries || (code !== 'DECRYPTION_FAILED' && code !== 'NOT_ENTITLED')) throw e; // SDK 3.9 reports the lag as NOT_ENTITLED
       await new Promise((r) => setTimeout(r, delayMs));
     }
   }
