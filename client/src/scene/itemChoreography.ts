@@ -16,6 +16,12 @@ export const ITEM_USE_DURATIONS: Record<Exclude<ItemId, 0>, number> = {
   6: 3.2, // One-Ton Weight
 };
 
+/** Player goggles: 0 -> 1 as they settle on the eyes (choreography action phase midT). Gates every lens overlay. */
+export const GOGGLES_ON_MID = 0.6;
+export function gogglesOnAmount(midT: number): number {
+  return easeInOutCubic(THREE.MathUtils.clamp((midT - GOGGLES_ON_MID) / 0.12, 0, 1));
+}
+
 export function getItemUseDuration(item: ItemId): number {
   if (item === 0) return 2.6;
   return ITEM_USE_DURATIONS[item] ?? 3.1;
@@ -390,25 +396,30 @@ export class ItemChoreographyRunner {
 
     switch (s.item) {
       case 1: {
-        // Rudolph Goggles: inspect at arm's length (lenses facing out) -> lift up over the eyes and out of
-        // view while the lens overlay drops down from the top of the screen.
-        const lift = easeInOutCubic(THREE.MathUtils.clamp((midT - 0.22) / 0.4, 0, 1));
-        L.set(0, -0.15, -0.62).lerp(this.vecA.set(0, 0.34, -0.42), lift);
+        // Rudolph Goggles: inspect at arm's length (lenses facing out) -> lift up over the head -> pull down onto
+        // the eyes. Only once they sit on the eyes does the mesh hide and the lens overlay fade in (gogglesOnAmount).
+        const lift = easeInOutCubic(THREE.MathUtils.clamp((midT - 0.18) / 0.3, 0, 1));
+        const onEyes = easeInOutCubic(THREE.MathUtils.clamp((midT - 0.46) / 0.16, 0, 1));
+        L.set(0, -0.15, -0.62).lerp(this.vecA.set(0, 0.3, -0.42), lift).lerp(this.vecA.set(0, 0.0, -0.17), onEyes);
         this.camPoint(L, this.activeRoot.position);
         this.activeRoot.quaternion.copy(this.camera.quaternion).multiply(this.flipY);
-        this.activeRoot.rotateX(-0.5 * lift);
+        this.activeRoot.rotateX(-0.5 * lift * (1 - onEyes));
         this.activeRoot.rotateZ(wobble * 0.06);
+        this.activeRoot.visible = onEyes < 0.98;
 
-        // Both mittens grip the strap ends and follow the goggles up
-        this.hands.leftHand.position.set(L.x - 0.16, L.y - 0.08, L.z + 0.12);
-        this.hands.rightHand.position.set(L.x + 0.16, L.y - 0.08, L.z + 0.12);
-        this.hands.leftHand.rotation.set(0.22 + 0.6 * lift, 0.3, 0.1);
-        this.hands.rightHand.rotation.set(0.22 + 0.6 * lift, -0.3, -0.1);
+        // Both mittens grip the strap ends and follow the goggles up, then let go and drop back to rest as
+        // the goggles come down (hands near the lens would fill the view)
+        const letGo = easeInOutCubic(THREE.MathUtils.clamp((midT - 0.44) / 0.12, 0, 1));
+        this.hands.leftHand.position.set(L.x - 0.16, L.y - 0.08, L.z + 0.12).lerp(P_LEFT_REST, letGo);
+        this.hands.rightHand.position.set(L.x + 0.16, L.y - 0.08, L.z + 0.12).lerp(P_RIGHT_REST, letGo);
+        this.hands.leftHand.rotation.set(0.22 + 0.6 * lift * (1 - letGo), 0.3, 0.1);
+        this.hands.rightHand.rotation.set(0.22 + 0.6 * lift * (1 - letGo), -0.3, -0.1);
 
-        const vigIn = easeInOutCubic(THREE.MathUtils.clamp((midT - 0.42) / 0.3, 0, 1));
+        const vigIn = gogglesOnAmount(midT);
         const vigOut = midT > 0.86 ? 1 - easeInOutCubic((midT - 0.86) / 0.14) : 1;
-        this.fxUniforms.uGoggles.value = vigIn * vigOut;
-        this.fxUniforms.uGogglesWipe.value = easeInOutCubic(THREE.MathUtils.clamp((midT - 0.55) / 0.4, 0, 1));
+        // max: a running C07_gogglesFog loop (peek pending) keeps the lenses on past the use clip
+        this.fxUniforms.uGoggles.value = Math.max(Number(this.fxUniforms.uGoggles.value), vigIn * vigOut);
+        this.fxUniforms.uGogglesWipe.value = easeInOutCubic(THREE.MathUtils.clamp((midT - 0.7) / 0.28, 0, 1));
         if (!reducedMotion) {
           this.cameraOffsets.fovOffset -= 1.5 * vigIn * vigOut;
         }

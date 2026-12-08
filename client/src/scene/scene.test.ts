@@ -478,13 +478,18 @@ describe('scene helpers and API contract', () => {
 
           animator.update(dur * 0.35, dur * 0.50, false);
           expect(countVisibleItemMeshes(roots, item)).toBe(1);
+          // Lens overlay (even with the C07 fog loop running) waits until the goggles reach the eyes
+          if (side === 'player' && item === 1) expect(fxUniforms.uGoggles.value).toBe(0);
+          // Worn goggles are drawn by the lens overlay, not a mesh
+          const worn = side === 'player' && item === 1 ? 0 : 1;
 
           props.syncItems([0, 0, 0, 0], [0, 0, 0, 0]);
           animator.update(dur * 0.30, dur * 0.80, false);
-          expect(countVisibleItemMeshes(roots, item)).toBe(1);
+          expect(countVisibleItemMeshes(roots, item)).toBe(worn);
+          if (side === 'player' && item === 1) expect(fxUniforms.uGoggles.value).toBe(1);
 
           animator.update(dur * 0.15, dur * 0.95, false);
-          expect(countVisibleItemMeshes(roots, item)).toBe(1);
+          expect(countVisibleItemMeshes(roots, item)).toBe(worn);
 
           // Finish clip -> consumed, zero copies remain
           stopExtraLoop?.();
