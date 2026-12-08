@@ -85,6 +85,7 @@ export function createChainBackend({ chain, fhe, player, storage }: { chain: Cha
   let announced = -1; // nonce whose pending reveal already got its waiting event
   let background: Promise<void> = Promise.resolve(); // resolve receipt still being reconciled after an early unlock
   let inFlight = 0; // player actions sent (possibly queued behind that resolve)
+  let actions = 0; // player actions started so far
   const peekKey = (nonce: number) => `wwm.peek.${player}.${nonce}`;
 
   async function refresh() {
@@ -206,8 +207,10 @@ export function createChainBackend({ chain, fhe, player, storage }: { chain: Cha
 
   async function reconcile(resolveTx: Hex, guess: GameView, step: string) {
     try {
+      const seq = actions;
       const r = await chain.wait(resolveTx);
-      if (inFlight) return; // the player's next action is queued behind this resolve and refreshes after it
+      // A newer player action is queued behind this resolve and refreshes after it (not the action that sent it).
+      if (inFlight && actions !== seq) return;
       const raw = await refresh();
       if (r.status === 'success' && SAME.every((k) => view![k] === guess[k])) return;
       // Prediction mismatch: trust the chain. The refreshed state corrects the table; facts already shown are
@@ -221,6 +224,7 @@ export function createChainBackend({ chain, fhe, player, storage }: { chain: Cha
 
   async function guard<T>(f: () => Promise<T>): Promise<T> {
     inFlight++;
+    actions++;
     try { return await f(); } catch (e) { emit(classify(e)); throw e; } finally { inFlight--; }
   }
 

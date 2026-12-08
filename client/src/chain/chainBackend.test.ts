@@ -1,46 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Hex } from 'viem';
 import type { GameEvent } from '../game/types';
-import { createChainBackend, toView, type ChainEvent, type ChainPort, type FhePort, type RawGame } from './chainBackend';
+import { createChainBackend, toView, type RawGame } from './chainBackend';
+import { fakeChain as fake, H, memStorage, PLAYER } from '../testkit';
 import { createTxQueue } from './txQueue';
-
-const PLAYER = '0x00000000000000000000000000000000000000aa' as Hex;
-/** bytes32 handle whose byte 30 is the FHE type (0 = ebool, 5 = euint64). */
-const H = (type: number, tag = 1) => `0x${tag.toString(16).padStart(2, '0').repeat(30)}${type.toString(16).padStart(2, '0')}00` as Hex;
-
-function memStorage() {
-  const m = new Map<string, string>();
-  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
-}
-
-function fake(over: Partial<RawGame> = {}) {
-  const raw: RawGame = {
-    playerBumps: 0, santaBumps: 0, remaining: 3, remainingRocks: 1, round: 1,
-    playerItems: [1, 0, 0, 0], santaItems: [0, 0, 0, 0], playerAsleep: false, santaAsleep: false,
-    mittenArmed: false, flippedPublic: false, nextKnown: false, nextKnownIsRock: false,
-    turn: 0, phase: 1, pendingKind: 0, pendingActor: 0, santaMode: 0, pendingAtSanta: false, nonce: 5n, ...over,
-  };
-  const sent: [string, readonly unknown[]][] = [];
-  const onSend: Record<string, (args: readonly unknown[]) => Hex> = {};
-  const onWait: Record<string, () => ChainEvent[] | Promise<ChainEvent[]>> = {};
-  let handles: Hex[] = [];
-  let clear: unknown[] = [];
-  const chain: ChainPort = {
-    getGame: async () => ({ ...raw }),
-    getPendingHandles: async () => handles,
-    getNextHandle: async () => H(0, 9),
-    send: async (fn, args) => { sent.push([fn, args]); return onSend[fn] ? onSend[fn](args) : (`0x${fn}` as Hex); },
-    wait: async (hash) => ({ status: 'success', events: (await onWait[hash]?.()) ?? [] }),
-  };
-  const fhe: FhePort = {
-    decryptPublic: async () => ({ clear, abi: '0xabi', proof: '0xproof' }),
-    decryptUser: async () => true,
-  };
-  return {
-    raw, sent, onSend, onWait, chain, fhe,
-    pending(o: Partial<RawGame>, h: Hex[], c: unknown[]) { Object.assign(raw, { phase: 2, ...o }); handles = h; clear = c; },
-  };
-}
 
 function backend(f: ReturnType<typeof fake>, storage = memStorage()) {
   const b = createChainBackend({ chain: f.chain, fhe: f.fhe, player: PLAYER, storage });
@@ -87,7 +50,7 @@ describe('ChainBackend', () => {
     const { b, events } = backend(f);
     await b.resume();
     expect(f.sent).toEqual([['resolve', [PLAYER, 5n, '0xabi', '0xproof']]]);
-    expect(events.map((e) => e.type)).toEqual(['state', 'waiting', 'roundLoaded', 'state']);
+    expect(events.map((e) => e.type).slice(0, 4)).toEqual(['state', 'waiting', 'roundLoaded', 'state']); // then the receipt's refresh
     expect(events[2]).toMatchObject({ round: 1, n: 2, r: 1, txHash: '0xresolve' });
   });
 
