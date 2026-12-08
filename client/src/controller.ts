@@ -1,5 +1,5 @@
 // Player input -> optimistic clips + backend actions. Shared by the HUD, the 3D scene clicks and the keyboard.
-import type { GameBackend } from './game/types';
+import type { GameBackend, GameEvent } from './game/types';
 import type { SceneAPI } from './scene/types';
 import type { Director } from './director';
 import type { Store } from './store';
@@ -91,3 +91,17 @@ export function createController(deps: ControllerDeps) {
   return { useItem, fire, targetClick, onKey, blocked, canAct };
 }
 export type Controller = ReturnType<typeof createController>;
+
+/** Backend events -> store, director (input waits while it animates) and audio. Shared by main.ts and the tape replays. */
+export function connect(backend: GameBackend, { store, director, audio }: { store: Store; director: Director; audio?: { handle(e: GameEvent): void } }, extra?: (e: GameEvent) => void) {
+  return backend.onEvent((e) => {
+    store.apply(e);
+    director.handle(e);
+    // Gate player input until the director has caught up with this event (and any queued after it).
+    const tail = director.idle();
+    if (!store.get().animating) store.set({ animating: true });
+    void tail.then(() => { if (director.idle() === tail) store.set({ animating: false }); });
+    audio?.handle(e);
+    extra?.(e);
+  });
+}

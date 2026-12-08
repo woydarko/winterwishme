@@ -173,3 +173,51 @@ describe('director: turn banners (owner playtest)', () => {
     }
   });
 });
+
+describe('director: one wait, one suspense presentation (Sepolia)', () => {
+  it('a repeated waiting for the same wait keeps the running loops (no restart)', async () => {
+    const { scene, log } = fakeScene();
+    const d = createDirector(scene, { minSuspenseMs: 0 });
+    d.handle({ type: 'waiting', kind: 'santa', secretAim: false });
+    d.handle({ type: 'state', view: view({ turn: 'santa', phase: 'PENDING_REVEAL' }) });
+    d.handle({ type: 'waiting', kind: 'santa', secretAim: true }); // the aim turned out secret: add the spin only
+    d.handle({ type: 'reveal', kind: 'fire', shooter: 'santa', target: 'player', isRock: false, damage: 0 });
+    await d.idle();
+    const loops = log.filter((l) => /^(loop|stop):/.test(l));
+    expect(loops).toEqual(['loop:A02_santaThinking', 'loop:B02_fuse', 'loop:B01b_wildSpin',
+      'stop:A02_santaThinking', 'stop:B02_fuse', 'stop:B01b_wildSpin']);
+  });
+
+  it('an outcome that is already queued does not flash the loops: they show for a minimum beat first', async () => {
+    vi.useFakeTimers();
+    try {
+      const { scene, log } = fakeScene();
+      const d = createDirector(scene, { minSuspenseMs: 1200 });
+      d.handle({ type: 'waiting', kind: 'santa', secretAim: true });
+      d.handle({ type: 'reveal', kind: 'fire', shooter: 'santa', target: 'player', isRock: false, damage: 0 });
+      await vi.advanceTimersByTimeAsync(1199);
+      expect(log).not.toContain('stop:B01b_wildSpin');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(log).toContain('stop:B01b_wildSpin');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('turn banners once per turn: a plain self-shot keeps the turn and its banner', async () => {
+    const { scene, log } = fakeScene();
+    const d = createDirector(scene, { announce: (t) => log.push(`banner:${t}`), beats: { bannerMs: 0, santaHoldMs: 0, playerHoldMs: 0 }, minSuspenseMs: 0 });
+    d.handle({ type: 'state', view: view() });
+    d.handle({ type: 'reveal', kind: 'fire', shooter: 'player', target: 'player', isRock: false, damage: 0 });
+    d.handle({ type: 'state', view: view() });
+    d.handle({ type: 'reveal', kind: 'fire', shooter: 'player', target: 'santa', isRock: false, damage: 0 });
+    d.handle({ type: 'waiting', kind: 'santa', secretAim: true });
+    d.handle({ type: 'reveal', kind: 'fire', shooter: 'santa', target: 'santa', isRock: false, damage: 0 });
+    d.handle({ type: 'aim', side: 'santa', target: 'player' });
+    d.handle({ type: 'waiting', kind: 'santa', secretAim: false });
+    d.handle({ type: 'reveal', kind: 'fire', shooter: 'santa', target: 'player', isRock: false, damage: 0 });
+    d.handle({ type: 'state', view: view() });
+    await d.idle();
+    expect(log.filter((l) => l.startsWith('banner:'))).toEqual(['banner:Your turn', "banner:Santa's turn", 'banner:Your turn']);
+  });
+});

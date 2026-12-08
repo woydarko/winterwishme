@@ -50,3 +50,23 @@ describe('store: waiting hint (L-SPEED)', () => {
     }
   });
 });
+
+describe('store: one wait, one hint (Sepolia)', () => {
+  it('a repeated waiting does not restart the hint; a gentle slow-chain note after 45 s', () => {
+    vi.useFakeTimers();
+    try {
+      const s = createStore();
+      s.apply({ type: 'waiting', kind: 'santa', secretAim: false });
+      vi.advanceTimersByTime(10_000);
+      s.apply({ type: 'waiting', kind: 'santa', secretAim: true }); // same wait, aim now known to be secret
+      vi.advanceTimersByTime(5_000);
+      expect(s.get().status).toBe('The elves are checking the snow…');
+      vi.advanceTimersByTime(30_000);
+      expect(s.get().status).toBe('Sepolia is slow right now. Your move is safe; Santa will get there.');
+      s.apply({ type: 'reveal', kind: 'fire', shooter: 'santa', target: 'santa', isRock: false, damage: 0 });
+      expect(s.get().status).not.toMatch(/Sepolia/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

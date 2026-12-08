@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { GameBackend, GameEvent, GameView } from './game/types';
 import { createStore } from './store';
 import { createDirector } from './director';
-import { createController } from './controller';
+import { connect, createController } from './controller';
 import { fakeScene, view as baseView } from './testkit';
 
 const view = (o: Partial<GameView> = {}): GameView => baseView({ playerBumps: 1, playerItems: [2, 3, 1, 5], ...o });
@@ -187,5 +187,24 @@ describe('controller: instant items show their effect at once (owner playtest)',
     await director.idle();
     expect(store.get().queue).toEqual([3]);
     expect(sleepLoops(log)).toEqual(['loop:A06_santaAsleep']);
+  });
+});
+
+describe('connect: store, director and audio apply each on-chain fact once', () => {
+  it('drops an event whose fact id was already applied', async () => {
+    let cb!: (e: GameEvent) => void;
+    const backend = { onEvent: (f: (e: GameEvent) => void) => { cb = f; return () => {}; } } as unknown as GameBackend;
+    const { scene, log } = fakeScene();
+    const store = createStore();
+    const director = createDirector(scene);
+    const audio = { handle: vi.fn() };
+    connect(backend, { store, director, audio });
+    const reveal = { type: 'reveal', kind: 'fire', shooter: 'player', target: 'santa', isRock: true, damage: 1, id: 'r5:reveal:0' } as GameEvent;
+    cb(reveal);
+    cb({ ...reveal });
+    await director.idle();
+    expect(store.get().ledger).toHaveLength(1);
+    expect(log.filter((l) => l.startsWith('play:B03_fire'))).toHaveLength(1);
+    expect(audio.handle).toHaveBeenCalledTimes(1);
   });
 });

@@ -4,7 +4,7 @@ import type { GameBackend } from './game/types';
 import { createMockBackend } from './game/mockBackend';
 import { createStore } from './store';
 import { createDirector } from './director';
-import { createController } from './controller';
+import { connect, createController } from './controller';
 import { mountHud, mountSceneTip } from './ui/hud';
 import { showGameOver, showHowTo, showMenu, showTitle } from './ui/screens';
 import { createLedger } from './ui/ledger';
@@ -109,14 +109,7 @@ function attach(backend: GameBackend) {
   audio.stopLoops();
   store.reset();
   toasts.clear();
-  unsubscribe = backend.onEvent((e) => {
-    store.apply(e);
-    director.handle(e);
-    // Gate player input until the director has caught up with this event (and any queued after it).
-    const tail = director.idle();
-    if (!store.get().animating) store.set({ animating: true });
-    void tail.then(() => { if (director.idle() === tail) store.set({ animating: false }); });
-    audio.handle(e);
+  unsubscribe = connect(backend, { store, director, audio }, (e) => {
     if (e.type === 'error') toastForError(toasts, e, {
       topUp: () => void sled?.then((s) => s && showWallet(root, s, resumeNow, 'Top up your sled')),
       resume: resumeNow,

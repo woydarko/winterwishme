@@ -245,3 +245,60 @@ describe('ChainBackend pipelining (L-SPEED)', () => {
     expect(events.at(-1)).toEqual({ type: 'state', view: toView(f.raw) });
   });
 });
+
+describe('ChainBackend: one emission per on-chain fact (seamless Sepolia)', () => {
+  const facts = (events: GameEvent[], type: GameEvent['type']) => events.filter((e) => e.type === type);
+
+  it('a reveal already shown is not shown again when the receipt wait fails and the player resumes', async () => {
+    const f = fake();
+    f.pending({ pendingKind: 2, pendingActor: 0, pendingAtSanta: true }, [H(0)], [false]); // plain at Santa: his turn next
+    let fails = true;
+    f.chain.wait = async () => {
+      if (fails) { fails = false; throw new Error('fetch failed'); } // RPC hiccup while the resolve is in the mempool
+      Object.assign(f.raw, { phase: 1, nonce: 6n });
+      return { status: 'success', events: [{ eventName: 'Resolved', args: { nonce: 6n, kind: 2, actor: 0, targetIsSanta: true, isRock: false, damage: 0 } }] };
+    };
+    const { b, events } = backend(f);
+    await expect(b.resume()).rejects.toThrow();
+    await b.resume(); // the error toast's Resume: still pending at the same nonce
+    expect(facts(events, 'reveal')).toHaveLength(1);
+  });
+
+  it('a prediction mismatch corrects with state only: the predicted reload is not replayed from the receipt', async () => {
+    const f = fake({ remaining: 1, remainingRocks: 0 });
+    const { b, events } = backend(f);
+    await b.resume();
+    f.onWait['0xfire'] = () => { f.pending({ pendingKind: 2, pendingActor: 0, pendingAtSanta: false }, [H(0), H(5)], [false, 42n]); return []; };
+    let release!: () => void;
+    f.onWait['0xresolve'] = () => new Promise((r) => { release = () => {
+      Object.assign(f.raw, { phase: 1, round: 2, remaining: 9, remainingRocks: 9, nonce: 6n }); // differs from the guess
+      r([{ eventName: 'Resolved', args: { nonce: 6n, kind: 2, actor: 0, targetIsSanta: false, isRock: false, damage: 0 } },
+        { eventName: 'RoundLoaded', args: { round: 2, n: 9, r: 9, playerItems: [0, 0, 0, 0], santaItems: [0, 0, 0, 0] } }]);
+    }; });
+    await b.fire([], false);
+    expect(facts(events, 'roundLoaded')).toHaveLength(1); // predicted at decrypt time
+    release();
+    await b.settled();
+    expect(facts(events, 'roundLoaded')).toHaveLength(1);
+    expect(facts(events, 'reveal')).toHaveLength(1);
+    expect(events.at(-1)).toEqual({ type: 'state', view: toView(f.raw) });
+  });
+
+  it('resuming in the same session does not replay the goggles peek', async () => {
+    const f = fake();
+    const { b, events } = backend(f);
+    await b.resume();
+    await b.useGoggles([], 0);
+    await b.resume();
+    expect(facts(events, 'peek')).toHaveLength(1);
+  });
+
+  it('every fact carries a stable id: nonce step + per-type index', async () => {
+    const f = fake();
+    f.pending({ pendingKind: 2, pendingActor: 0, pendingAtSanta: true }, [H(0)], [true]);
+    f.onWait['0xresolve'] = () => { Object.assign(f.raw, { phase: 1, nonce: 6n }); return []; };
+    const { b, events } = backend(f);
+    await b.resume();
+    expect(events.find((e) => e.type === 'reveal')).toMatchObject({ id: 'r5:reveal:0' });
+  });
+});
