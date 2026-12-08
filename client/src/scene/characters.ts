@@ -189,6 +189,8 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
   let additiveBreathAction: THREE.AnimationAction | null = null;
   let activeBaseAction: SantaActionName | null = null;
   let hasSkeletalRig = false;
+  /** Last mixer-written rotation of each procedurally layered bone (see updateMixer). */
+  const mixerPose: { bone: THREE.Object3D; q: THREE.Quaternion }[] = [];
 
   if (catalog?.santa) {
     hasSkeletalRig = true;
@@ -262,6 +264,9 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
         additiveBreathAction.setEffectiveWeight(0.32);
         additiveBreathAction.play();
       }
+    }
+    for (const bone of new Set([torso, bellyBone, head, beardUpperBone, beardLowerBone, hatTip, leftArm, rightArm])) {
+      mixerPose.push({ bone, q: bone.quaternion.clone() });
     }
   } else {
     // Minimal procedural fallback for Node unit tests
@@ -514,7 +519,12 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
       if (additiveBreathAction) {
         additiveBreathAction.setEffectiveWeight(reducedMotion ? 0 : 0.32);
       }
+      // PropertyMixer only writes a bone when its mixed value changed since last frame, so on a static pose (a
+      // clamped LoopOnce clip) the procedural `rotation +=` layers would pile up every frame and spin the arms.
+      // Restore the last mixer pose first: procedural offsets stay per-frame.
+      for (const p of mixerPose) p.bone.quaternion.copy(p.q);
       mixer?.update(dt);
+      for (const p of mixerPose) p.q.copy(p.bone.quaternion);
     },
     setBumps(count: number, popLatest = false) {
       if (pendingBumpTimer !== null) {
