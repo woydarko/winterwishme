@@ -108,3 +108,20 @@ kbd { font: 600 0.7rem var(--sans); border: 1px solid currentColor; border-radiu
 .scene-tip { position: fixed; max-width: 17rem; background: var(--cream); color: var(--cream-ink); padding: 0.55rem 0.7rem; border-radius: 6px; font-size: 0.85rem; line-height: 1.4; pointer-events: none; }
 .scene-tip strong, .scene-tip span, .scene-tip em { display: block; }
 .scene-tip em { color: #6a5e52; margin-top: 0.25rem; }
+
+/* Turn banner: big and centered, upper third so Santa's face (top centre) and the table (bottom) stay clear. */
+.banner { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); max-width: 90vw; text-align: center;
+  font: 700 clamp(1.8rem, 4.6vw, 3.2rem)/1.15 var(--serif); color: var(--snow); background: rgb(18 27 37 / 0.86);
+  border: 2px solid var(--amber); border-radius: 12px; padding: 0.5rem 1.4rem; text-shadow: 0 2px 0 rgb(0 0 0 / 0.35);
+  box-shadow: 0 14px 34px rgb(0 0 0 / 0.35); pointer-events: none; }
+.banner.show { animation: banner-in-out var(--banner-ms, 1400ms) ease-out both; }
+@keyframes banner-in-out {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.8); }
+  14% { opacity: 1; transform: translate(-50%, -50%) scale(1.04); }
+  22% { transform: translate(-50%, -50%) scale(1); }
+  72% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -60%) scale(1); }
+}
+@keyframes banner-fade { 0%, 100% { opacity: 0; } 10%, 75% { opacity: 1; } }
+.reduced-motion .banner.show { animation-name: banner-fade; }
+@media (prefers-reduced-motion: reduce) { .banner.show { animation-name: banner-fade; } }

@@ -9,6 +9,7 @@ import { mountHud, mountSceneTip } from './ui/hud';
 import { showGameOver, showHowTo, showMenu, showTitle } from './ui/screens';
 import { createLedger } from './ui/ledger';
 import { createToasts, toastForError } from './ui/toast';
+import { createBanner } from './ui/banner';
 import { cashOut, showWallet } from './ui/wallet';
 import { chainReady, createSepoliaBackend, EXPLORER } from './chain/sepolia';
 import { createAudio } from './audio';
@@ -22,11 +23,12 @@ scene.loop('A01_santaIdle');
 
 const settings = {
   get reducedMotion() { return (localStorage.getItem('wwm.reducedMotion') ?? String(matchMedia('(prefers-reduced-motion: reduce)').matches)) === 'true'; },
-  set reducedMotion(on: boolean) { localStorage.setItem('wwm.reducedMotion', String(on)); scene.setReducedMotion(on); },
+  set reducedMotion(on: boolean) { localStorage.setItem('wwm.reducedMotion', String(on)); applyMotion(on); },
   get muted() { return localStorage.getItem('wwm.muted') === 'true'; },
   set muted(on: boolean) { localStorage.setItem('wwm.muted', String(on)); audio.setMuted(on); },
 };
-scene.setReducedMotion(settings.reducedMotion);
+const applyMotion = (on: boolean) => { scene.setReducedMotion(on); document.documentElement.classList.toggle('reduced-motion', on); };
+applyMotion(settings.reducedMotion);
 const audio = createAudio();
 audio.setMuted(settings.muted);
 addEventListener('pointerdown', () => audio.unlock(), { once: true });
@@ -56,7 +58,7 @@ scene.onCue?.((cue) => {
 });
 
 const store = createStore();
-const director = createDirector(scene);
+const director = createDirector(scene, { overlay: store.optimistic, announce: createBanner(root) });
 let unsubscribe: (() => void) | undefined;
 let mode: 'chain' | 'practice' = 'practice';
 const deps = {

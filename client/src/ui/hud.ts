@@ -23,13 +23,13 @@ export function mountHud(root: HTMLElement, store: Store, ctl: Controller, opts:
   root.append(el);
 
   function render(s: UiState) {
-    const v = s.view;
+    const v = store.shown(); // queued instant items already applied (GDD §6)
     el.hidden = !v || v.phase === 'IDLE';
     if (!v) return;
     const tray = store.tray();
     const mine = ctl.canAct();
     const plain = v.remaining - v.remainingRocks;
-    const queued = s.queue.map((i) => ITEMS[v.playerItems[i] as Exclude<ItemId, 0>]?.name).filter(Boolean);
+    const queued = s.queue.map((i) => ITEMS[s.view!.playerItems[i] as Exclude<ItemId, 0>]?.name).filter(Boolean);
     // Two slim side columns keep the table, trays, cannon, Santa and the first-person mittens clear (owner playtest).
     el.innerHTML = `
       <div class="col left">
@@ -41,7 +41,8 @@ export function mountHud(root: HTMLElement, store: Store, ctl: Controller, opts:
       </section>
       <section class="me" aria-label="You">
         <p class="who">You ${bumps(v.playerBumps, 'You')}${v.playerAsleep ? ' <span class="zz">asleep</span>' : ''}</p>
-        ${v.mittenArmed || s.queue.some((i) => v.playerItems[i] === 6) ? '<p class="armed">Weight packed: next rock hits for 2</p>' : ''}
+        ${v.mittenArmed ? '<p class="armed">Weight packed: next rock hits for 2</p>' : ''}
+        ${v.flipped ? '<p class="armed">Carrot waved: the next snowball is swapped</p>' : ''}
         ${s.peek !== null ? `<p class="peek">Goggles: next is <strong>${s.peek ? 'a ROCK' : 'plain snow'}</strong>. Only you know.</p>` : ''}
         <div class="tray" role="group" aria-label="Your items">${tray.map((it, i) => slot(it, i, mine ? ctl.blocked(i) : 'Not your turn')).join('')}</div>
         ${queued.length ? `<p class="queued">Ready to go with your shot: ${queued.join(', ')}</p>` : ''}

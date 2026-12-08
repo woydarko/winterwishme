@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { createDirector } from './director';
+import { describe, expect, it, vi } from 'vitest';
+import { BEATS, createDirector } from './director';
 import { fakeScene, view } from './testkit';
 
 describe('director', () => {
@@ -83,5 +83,93 @@ describe('director: revision 2', () => {
     d.handle({ type: 'roundLoaded', round: 1, n: 3, r: 1, playerItems: [0, 0, 0, 0], santaItems: [0, 0, 0, 0] });
     await d.idle();
     expect(log).toEqual(['play:A09_santaIntro', 'play:B05_reload']);
+  });
+});
+
+describe('director: turn banners (owner playtest)', () => {
+  const zero = { bannerMs: 0, santaHoldMs: 0, playerHoldMs: 0 };
+  function setup(beats = zero) {
+    const { scene, log } = fakeScene();
+    const d = createDirector(scene, { announce: (t) => log.push(`banner:${t}`), beats });
+    return { d, log };
+  }
+  const banners = (log: string[]) => log.filter((l) => l.startsWith('banner:'));
+
+  it('reload announces the round, then "Your turn" after the lineup', async () => {
+    const { d, log } = setup();
+    d.handle({ type: 'roundLoaded', round: 2, n: 4, r: 1, playerItems: [0, 0, 0, 0], santaItems: [0, 0, 0, 0] });
+    d.handle({ type: 'state', view: view() });
+    await d.idle();
+    expect(banners(log)).toEqual(['banner:Round 2 — 1 rock, 3 plain', 'banner:Your turn']);
+    expect(log.indexOf('banner:Your turn')).toBeGreaterThan(log.indexOf('play:B05_reload'));
+  });
+
+  it('goggles keep the turn: no second "Your turn"', async () => {
+    const { d, log } = setup();
+    d.handle({ type: 'state', view: view() });
+    d.handle({ type: 'peek', isRock: true });
+    d.handle({ type: 'state', view: view() });
+    await d.idle();
+    expect(banners(log)).toEqual(['banner:Your turn']);
+  });
+
+  it("santa's turn is announced before his first item clip, once per turn", async () => {
+    const { d, log } = setup();
+    d.handle({ type: 'state', view: view() });
+    d.handle({ type: 'reveal', kind: 'fire', shooter: 'player', target: 'santa', isRock: false, damage: 0 });
+    d.handle({ type: 'itemUsed', side: 'santa', item: 2, slot: 0 });
+    d.handle({ type: 'aim', side: 'santa', target: 'player' });
+    d.handle({ type: 'waiting', kind: 'santa', secretAim: false });
+    d.handle({ type: 'state', view: view({ turn: 'santa', phase: 'PENDING_REVEAL' }) });
+    d.handle({ type: 'reveal', kind: 'fire', shooter: 'santa', target: 'player', isRock: false, damage: 0 });
+    d.handle({ type: 'state', view: view() });
+    await d.idle();
+    expect(banners(log)).toEqual(['banner:Your turn', "banner:Santa's turn", 'banner:Your turn']);
+    expect(log.indexOf("banner:Santa's turn")).toBeLessThan(log.indexOf('play:A03_santaUseItem'));
+  });
+
+  it("santa's conditional weight after his reveal stays in his turn", async () => {
+    const { d, log } = setup();
+    d.handle({ type: 'waiting', kind: 'santa', secretAim: true });
+    d.handle({ type: 'reveal', kind: 'fire', shooter: 'santa', target: 'player', isRock: true, damage: 2 });
+    d.handle({ type: 'itemUsed', side: 'santa', item: 6, slot: 1 });
+    d.handle({ type: 'state', view: view({ playerBumps: 2 }) });
+    await d.idle();
+    expect(banners(log)).toEqual(["banner:Santa's turn", 'banner:Your turn']);
+  });
+
+  it('asleep Santa skips: "Santa is snoozing — your turn again"', async () => {
+    const { d, log } = setup();
+    d.handle({ type: 'state', view: view() });
+    d.handle({ type: 'state', view: view({ santaAsleep: true, phase: 'PENDING_REVEAL' }) });
+    d.handle({ type: 'reveal', kind: 'fire', shooter: 'player', target: 'santa', isRock: false, damage: 0 });
+    d.handle({ type: 'state', view: view() });
+    await d.idle();
+    expect(banners(log)).toEqual(['banner:Your turn', 'banner:Santa is snoozing — your turn again']);
+  });
+
+  it("holds Santa's move 1.5 s after his banner and the player's input 1 s after hers", async () => {
+    vi.useFakeTimers();
+    try {
+      const { scene, log } = fakeScene();
+      const d = createDirector(scene, { announce: (t, ms) => log.push(`banner:${t}:${ms}`) });
+      d.handle({ type: 'itemUsed', side: 'santa', item: 2, slot: 0 });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(log).toEqual([`banner:Santa's turn:${BEATS.bannerMs}`]);
+      await vi.advanceTimersByTimeAsync(BEATS.santaHoldMs - 1);
+      expect(log).not.toContain('play:A03_santaUseItem');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(log).toContain('play:A03_santaUseItem');
+      d.handle({ type: 'reveal', kind: 'fire', shooter: 'santa', target: 'player', isRock: false, damage: 0 });
+      d.handle({ type: 'state', view: view() });
+      let idle = false;
+      void d.idle().then(() => { idle = true; });
+      await vi.advanceTimersByTimeAsync(BEATS.playerHoldMs - 1);
+      expect(idle).toBe(false); // main.ts keeps store.animating (input lock) until idle
+      await vi.advanceTimersByTimeAsync(1);
+      expect(idle).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
