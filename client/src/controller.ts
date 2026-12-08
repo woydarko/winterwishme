@@ -19,27 +19,29 @@ export function createController(deps: ControllerDeps) {
 
   async function run(action: (queued: number[]) => Promise<void>) {
     const queued = store.get().queue;
-    store.set({ busy: true, queue: [] });
+    store.set({ busy: true, queue: [], sent: queued });
     try {
       await action(queued);
     } catch (e) {
-      // Nothing reached the chain: keep the queued items for the next try.
-      store.set({ queue: queued, status: 'The elves dropped the snowball. Try again.' });
+      // Nothing reached the chain: keep the queued items for the next try while the turn is still ours.
+      // Otherwise they are cancelled and their optimistic effects roll back (director.sync).
+      const v = store.get().view;
+      const keep = v?.phase === 'AWAIT_PLAYER' && v.turn === 'player' ? queued.filter((i) => v.playerItems[i]) : [];
+      store.set({ queue: keep, sent: [], status: 'The elves dropped the snowball. Try again.' });
+      director.sync();
       console.warn('action failed', e);
     } finally {
-      store.set({ busy: false });
+      store.set({ busy: false, sent: [] });
     }
   }
 
   /** Why an item can't be used right now, or null. Used by the HUD for disabled tooltips too. */
   function blocked(slot: number): string | null {
-    const { view, queue } = store.get();
-    const item = store.tray()[slot];
+    const view = store.shown(); // queued items count: a queued Music Box already put Santa to sleep
+    const item = view?.playerItems[slot];
     if (!view || !item) return 'Empty tray.';
-    if (item === MUSIC_BOX && (view.santaAsleep || queue.some((i) => view.playerItems[i] === MUSIC_BOX)))
-      return 'Santa is already snoring.';
-    if (item === MITTEN && (view.mittenArmed || queue.some((i) => view.playerItems[i] === MITTEN)))
-      return 'The weight is already packed.';
+    if (item === MUSIC_BOX && view.santaAsleep) return 'Santa is already snoring.';
+    if (item === MITTEN && view.mittenArmed) return 'The weight is already packed.';
     if (item === GOGGLES && (view.remainingRocks === 0 || view.remainingRocks === view.remaining))
       return 'No need. The slate already tells you.';
     return null;
@@ -49,10 +51,15 @@ export function createController(deps: ControllerDeps) {
     if (!canAct() || blocked(slot)) return Promise.resolve();
     const { queue, peek } = store.get();
     const item = store.tray()[slot];
-    void scene.play('C_playerUseItem', { side: 'player', item, slot });
-    if (item === GOGGLES) return run((q) => deps.backend.useGoggles(q, slot));
-    if (item === HAIR_DRYER) return run((q) => deps.backend.useHairDryer(q, slot));
+    if (item === GOGGLES || item === HAIR_DRYER) {
+      void scene.play('C_playerUseItem', { side: 'player', item, slot }); // its chain wait loop overlaps the clip
+      return run((q) => (item === GOGGLES ? deps.backend.useGoggles(q, slot) : deps.backend.useHairDryer(q, slot)));
+    }
     store.set({ queue: [...queue, slot], peek: item === CARROT && peek !== null ? !peek : peek });
+    // The effect shows right after the clip (owner playtest: Santa dozed only after the Blast).
+    void director.playerItem(item, slot).then(() => {
+      if (item === MUSIC_BOX && store.get().queue.includes(slot)) store.apply({ type: 'asleep', side: 'santa' });
+    });
     return Promise.resolve();
   }
 

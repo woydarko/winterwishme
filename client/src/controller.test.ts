@@ -19,16 +19,20 @@ function setup(v = view()) {
   };
   const { scene, log } = fakeScene();
   const store = createStore();
-  store.apply({ type: 'state', view: v });
   const ui = { toggleLedger: vi.fn(), menu: vi.fn() };
-  const c = createController({ backend, scene, store, director: createDirector(scene), ...ui });
-  return { c, calls, log, store, ui, backend };
+  const director = createDirector(scene, { overlay: store.optimistic });
+  const c = createController({ backend, scene, store, director, ...ui });
+  // Backend events reach the store and the director like in main.ts.
+  const emit = (e: GameEvent) => { store.apply(e); director.handle(e); };
+  emit({ type: 'state', view: v });
+  return { c, calls, log, store, ui, backend, director, emit, scene };
 }
 
 describe('controller', () => {
   it('queued item clicks play clips immediately and are passed to the next action as slots', async () => {
-    const { c, calls, log, store } = setup();
+    const { c, calls, log, store, director } = setup();
     c.useItem(1);
+    await director.idle();
     expect(log).toContain('play:C_playerUseItem');
     c.useItem(0);
     expect(store.get().queue).toEqual([1, 0]);
@@ -117,5 +121,71 @@ describe('controller: contract parity', () => {
     packed.c.useItem(0);
     packed.c.useItem(1);
     expect(packed.store.get().queue).toEqual([0]);
+  });
+});
+
+describe('controller: instant items show their effect at once (owner playtest)', () => {
+  const sleepLoops = (log: string[]) => log.filter((l) => l.includes('A06'));
+
+  it('music box puts Santa to sleep right after its clip, before any fire', async () => {
+    const { c, log, store, director } = setup();
+    c.useItem(3); // music box
+    expect(store.shown()!.santaAsleep).toBe(true); // HUD badge at click
+    await director.idle();
+    expect(log.indexOf('loop:A06_santaAsleep')).toBeGreaterThan(log.indexOf('play:C_playerUseItem'));
+    expect(store.get().status).toMatch(/dozes off/);
+    expect(store.get().view!.santaAsleep).toBe(false); // nothing confirmed yet
+  });
+
+  it('compress lowers the bump before fire', async () => {
+    const { c, calls, store, director, scene } = setup();
+    const bumps: number[] = [];
+    scene.setTable = (t) => { bumps.push(t.playerBumps); };
+    c.useItem(0); // compress, player has 1 bump
+    expect(store.shown()!.playerBumps).toBe(0);
+    await director.idle();
+    expect(bumps).toEqual([1, 0]); // initial state, then the compress
+    expect(calls).toEqual([]);
+  });
+
+  it('no second sleep loop and no flicker when the confirmed state arrives (stale state first)', async () => {
+    const { c, log, store, director, emit, backend } = setup();
+    backend.fire = async (q) => {
+      emit({ type: 'state', view: view() }); // stale refresh while the tx is in flight
+      emit({ type: 'itemUsed', side: 'player', item: 5, slot: q[0] });
+      emit({ type: 'asleep', side: 'santa' });
+      emit({ type: 'state', view: view({ santaAsleep: true, playerItems: [2, 3, 1, 0], phase: 'PENDING_REVEAL' }) });
+    };
+    c.useItem(3);
+    await director.idle();
+    await c.fire(true);
+    await director.idle();
+    expect(sleepLoops(log)).toEqual(['loop:A06_santaAsleep']);
+    expect(store.get().sent).toEqual([]);
+  });
+
+  it('rolls the optimistic effect back when a failed action cancels the queued item', async () => {
+    const { c, log, store, director, emit, backend } = setup();
+    backend.fire = async () => {
+      emit({ type: 'state', view: view({ turn: 'santa' }) }); // reverted: the chain moved on
+      throw new Error('reverted');
+    };
+    c.useItem(3);
+    await director.idle();
+    await c.fire(true);
+    await director.idle();
+    expect(store.get().queue).toEqual([]);
+    expect(store.shown()!.santaAsleep).toBe(false);
+    expect(sleepLoops(log)).toEqual(['loop:A06_santaAsleep', 'stop:A06_santaAsleep']);
+  });
+
+  it('a failure while still our turn keeps the item queued and Santa asleep', async () => {
+    const { c, log, store, director, backend } = setup();
+    backend.fire = async () => { throw new Error('rpc'); };
+    c.useItem(3);
+    await c.fire(true);
+    await director.idle();
+    expect(store.get().queue).toEqual([3]);
+    expect(sleepLoops(log)).toEqual(['loop:A06_santaAsleep']);
   });
 });

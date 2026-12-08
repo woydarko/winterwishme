@@ -1,5 +1,6 @@
 // Client game store: mirrors backend state, plus local-only knowledge (queued items, goggles peek, ledger).
 import type { GameEvent, GameView, ItemId, Side } from './game/types';
+import { CARROT, COMPRESS, MITTEN, MUSIC_BOX } from './game/rules';
 
 export type LedgerRow =
   | { round: number; kind: 'fire' | 'eject'; shooter: Side; target: Side | null; isRock: boolean; damage: number; actionTx?: string; resolveTx?: string }
@@ -8,6 +9,7 @@ export type LedgerRow =
 export interface UiState {
   view: GameView | null;
   queue: number[]; // instant item slots clicked this turn, flushed with the next chain action
+  sent: number[]; // flushed slots whose action is in flight; dropped once a state shows them consumed
   peek: boolean | null; // private Goggles knowledge of the chambered snowball (true = rock)
   busy: boolean; // a chain action is in flight
   animating: boolean; // director still playing queued clips; input waits so visuals and state stay in sync
@@ -35,7 +37,7 @@ const HINT = 'The elves are checking the snow…';
 const HINT_AFTER_MS = 15_000;
 
 export function createStore() {
-  let st: UiState = { view: null, queue: [], peek: null, busy: false, animating: false, status: '', ledger: [], over: null };
+  let st: UiState = { view: null, queue: [], sent: [], peek: null, busy: false, animating: false, status: '', ledger: [], over: null };
   const subs = new Set<(s: UiState) => void>();
   const set = (patch: Partial<UiState>) => {
     st = { ...st, ...patch };
@@ -54,7 +56,7 @@ export function createStore() {
     switch (e.type) {
       case 'state': {
         const mine = e.view.phase === 'AWAIT_PLAYER' && e.view.turn === 'player';
-        return set({ view: e.view, ...(mine && !st.over ? { status: 'Your move.' } : {}) });
+        return set({ view: e.view, sent: st.sent.filter((i) => e.view.playerItems[i] !== 0), ...(mine && !st.over ? { status: 'Your move.' } : {}) });
       }
       case 'waiting': return set({ status: WAIT_COPY[e.kind] });
       case 'peek': return set({ peek: e.isRock, status: e.isRock ? 'The goggles show a rock. Only you know.' : 'The goggles show plain snow. Only you know.' });
@@ -73,14 +75,32 @@ export function createStore() {
     }
   }
 
+  /** GDD §6: an instant item's effect shows when clicked. Applies unconfirmed slots (still held in `v`) in click order. */
+  function optimistic(v: GameView): GameView {
+    const o = { ...v, playerItems: [...v.playerItems] };
+    for (const i of [...st.sent, ...st.queue]) {
+      const item = v.playerItems[i]; // 0 once a confirmed state consumed it: `v` already has the effect
+      o.playerItems[i] = 0;
+      if (item === COMPRESS) o.playerBumps = Math.max(0, o.playerBumps - 1);
+      else if (item === CARROT) o.flipped = !o.flipped;
+      else if (item === MUSIC_BOX) o.santaAsleep = true;
+      else if (item === MITTEN) o.mittenArmed = true;
+    }
+    return o;
+  }
+  const shown = () => st.view && optimistic(st.view);
+
   return {
     get: () => st,
+    optimistic,
+    /** The view as displayed: confirmed state plus this turn's queued items. */
+    shown,
     set,
     apply,
     subscribe(f: (s: UiState) => void) { subs.add(f); return () => subs.delete(f); },
     /** Player items as displayed: queued slots look used already (optimistic). */
-    tray: (): ItemId[] => (st.view?.playerItems ?? [0, 0, 0, 0]).map((it, i) => (st.queue.includes(i) ? 0 : it)),
-    reset: () => set({ queue: [], peek: null, busy: false, animating: false, ledger: [], over: null, status: '' }),
+    tray: (): ItemId[] => shown()?.playerItems ?? [0, 0, 0, 0],
+    reset: () => set({ queue: [], sent: [], peek: null, busy: false, animating: false, ledger: [], over: null, status: '' }),
   };
 }
 export type Store = ReturnType<typeof createStore>;
