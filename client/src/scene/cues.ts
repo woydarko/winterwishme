@@ -2,7 +2,7 @@
 // animation code in animation.ts / itemChoreography.ts moves (item beats: t = 0.30 + 0.58 * midT, see apply()).
 import type { ItemId, Side } from '../game/types';
 import type { ClipId, ClipOpts, LoopId } from './types';
-import { WEIGHT_IMPACT } from './itemChoreography';
+import { GOGGLES_ON_MID, WEIGHT_IMPACT } from './itemChoreography';
 
 export const CUES = [
   'stand.spinStart', 'stand.spinStop', 'cannon.fire', 'cannon.recoil', 'cannon.fuseLight', 'snowball.whoosh',
@@ -34,7 +34,7 @@ const mid = (m: number) => 0.30 + 0.58 * m; // itemChoreography action phase -> 
 
 const ITEM_BEATS: Record<Side, Record<Exclude<ItemId, 0>, Beat[]>> = {
   player: {
-    1: [[mid(0.42), 'item.goggles.on'], [mid(0.55), 'item.goggles.fog']],
+    1: [[mid(GOGGLES_ON_MID), 'item.goggles.on'], [mid(GOGGLES_ON_MID + 0.1), 'item.goggles.fog']],
     2: [[mid(0.45), 'item.compress.press'], [mid(0.5), 'item.compress.hiss']],
     3: [[mid(0.22), 'item.carrot.bite'], [mid(0.44), 'item.carrot.sparkle']],
     4: [[mid(0.12), 'item.dryer.start'], [mid(0.45), 'item.dryer.melt'], [0.88, 'item.dryer.stop']],

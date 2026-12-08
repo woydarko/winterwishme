@@ -5,7 +5,9 @@ import type { PlayerHandsRig, SantaRig } from './characters';
 import type { PropsRig } from './props';
 import { lerpAngle, Spring } from './spring';
 import { TABLE_LAYOUT, type LoadedAssetCatalog } from './assetCatalog';
-import { aimHeatHaze, getItemUseDuration, ItemChoreographyRunner, type ItemChoreographyState } from './itemChoreography';
+import {
+  aimHeatHaze, getItemUseDuration, GOGGLES_ON_MID, gogglesOnAmount, ItemChoreographyRunner, type ItemChoreographyState,
+} from './itemChoreography';
 import { clipBeats, isStopCue } from './cues';
 
 interface ActiveLoop {
@@ -236,6 +238,12 @@ export class SceneAnimator {
       impactWorld.copy(TABLE_LAYOUT.santaImpactPos);
     }
 
+    // A peek that lands while the goggles are still going on waits until they reach the eyes
+    const putOn = this.playerGogglesUse();
+    const delay = clip === 'C09_gogglesReveal' && putOn
+      ? Math.max(0, (0.30 + 0.58 * (GOGGLES_ON_MID + 0.12)) * putOn.duration - putOn.elapsed)
+      : 0;
+
     return new Promise<void>((resolve) => {
       let resolved = false;
       const resolveOnce = () => {
@@ -246,7 +254,7 @@ export class SceneAnimator {
       const entry: ActiveClip = {
         id: clip,
         opts,
-        elapsed: 0,
+        elapsed: -delay,
         duration,
         resolve: resolveOnce,
         timeoutId: null,
@@ -268,7 +276,7 @@ export class SceneAnimator {
         } else {
           resolveOnce();
         }
-      }, Math.round(duration * 1000) + 250);
+      }, Math.round((duration + delay) * 1000) + 250);
       this.clips.push(entry);
     });
   }
@@ -369,6 +377,7 @@ export class SceneAnimator {
     for (let i = this.clips.length - 1; i >= 0; i--) {
       const c = this.clips[i];
       c.elapsed += dt;
+      if (c.elapsed < 0) continue; // deferred start (C09 waiting for the goggles)
       for (const b of c.beats) {
         if (!b.fired && c.elapsed >= b.at) {
           b.fired = true;
@@ -382,6 +391,17 @@ export class SceneAnimator {
         this.clips.splice(i, 1);
       }
     }
+
+    // No lens overlay (C07 fog loop, C09 peek) before the player's goggles actually sit on the eyes
+    const putOn = this.playerGogglesUse();
+    if (putOn) {
+      const gate = gogglesOnAmount((Math.min(1, putOn.elapsed / putOn.duration) - 0.30) / 0.58);
+      this.fxUniforms.uGoggles.value = Math.min(Number(this.fxUniforms.uGoggles.value), gate);
+    }
+  }
+
+  private playerGogglesUse(): ActiveClip | undefined {
+    return this.clips.find((c) => c.id === 'C_playerUseItem' && c.opts.item === 1);
   }
 
   private findLoop(id: LoopId): ActiveLoop | undefined {
