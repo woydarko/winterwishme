@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { ItemId } from './types';
+import type { GameEvent, ItemId } from './types';
 import {
-  deriveRound, drawThreshold, drawIsRock, dealInto, santaDecide, interpretReveal,
+  deriveRound, drawThreshold, drawIsRock, dealInto, santaDecide, interpretReveal, applyOutcome, replyPlan,
   newState, startGame, resolve, playerAction, toView, type Rng, type State,
 } from './rules';
 
@@ -285,12 +285,71 @@ describe('contract DEVIATIONS.md parity', () => {
     const s = ready({ remaining: 3, remainingRocks: 3, playerItems: [1, 0, 0, 0] });
     expect(() => playerAction(s, scripted(), { type: 'goggles', slot: 0 }, [])).toThrow('ItemNotUsable');
   });
-  it("santa's conditional mitten and carrot emit itemUsed at resolve, only when consumed", () => {
+  it("santa's conditional mitten is used just before his shot, only when it is consumed (v2 reply order)", () => {
     const s = ready({ remaining: 4, remainingRocks: 2, santaItems: [1, 6, 0, 0] });
+    playerAction(s, scripted([255, 0]), { type: 'fire', atSanta: true }, []); // player plain, santa's K = rock
+    const ev = resolve(s, s.pending!.secret!, scripted());
+    expect(ev.filter((e) => e.type === 'itemUsed')).toEqual([
+      { type: 'itemUsed', side: 'santa', item: 1, slot: 0 }, { type: 'itemUsed', side: 'santa', item: 6, slot: 1 }]);
+    expect(ev.find((e) => e.type === 'reveal')).toMatchObject({ shooter: 'santa', target: 'player', isRock: true, damage: 2 });
+  });
+});
+
+describe('v2 exchange: Santa replies inside the player reveal (DEVIATIONS 13-18)', () => {
+  const types = (ev: GameEvent[]) => ev.map((e) => (e.type === 'reveal' ? `reveal:${e.shooter}` : e.type === 'itemUsed' ? `item:${e.item}` : e.type));
+
+  it('opens one EXCHANGE reveal; resolve plays the shot, then the reply in contract order, then the player moves', () => {
+    const s = ready({ remaining: 6, remainingRocks: 3, santaBumps: 1, santaItems: [2, 5, 1, 6], playerItems: [0, 0, 0, 0] });
+    const n0 = s.nonce;
+    playerAction(s, scripted([255, 255]), { type: 'fire', atSanta: true }, []);
+    expect(s.pending).toMatchObject({ kind: 'exchange', actor: 'player', withSeed: false });
+    expect(toView(s).pendingKind).toBe('FIRE');
+    const p = s.pending!;
+    const ev = [interpretReveal(p, p.secret!).event, ...resolve(s, p.secret!, scripted())];
+    // compress, music box (+ asleep), goggles, PEEK = secret aim (no mitten: K plain), shot; the asleep player is skipped
+    expect(types(ev).slice(0, 7)).toEqual(['reveal:player', 'item:2', 'item:5', 'asleep', 'item:1', 'waiting', 'reveal:santa']);
+    expect(s.nonce).toBe(n0 + 2); // one applied outcome per shot
+  });
+
+  it('Santa never uses the Hair Dryer in a reply', () => {
+    const s = ready({ remaining: 6, remainingRocks: 3, santaItems: [4, 0, 0, 0] });
+    playerAction(s, scripted([255]), { type: 'fire', atSanta: true }, []); // plain: branch n=5 r=3, p = 0.6
+    const ev = applyOutcome(s, s.pending!.secret!);
+    expect(ev.some((e) => e.type === 'itemUsed')).toBe(false);
+    expect(ev.find((e) => e.type === 'reveal')).toMatchObject({ shooter: 'santa' });
+  });
+
+  it('asleep Santa cannot reply: plain FIRE reveal', () => {
+    const s = ready({ remaining: 6, remainingRocks: 3, santaAsleep: true });
     playerAction(s, scripted([255]), { type: 'fire', atSanta: true }, []);
-    const act = resolve(s, s.pending!.secret!, scripted([0])); // santa PEEK, K = rock
-    expect(act.filter((e) => e.type === 'itemUsed')).toEqual([{ type: 'itemUsed', side: 'santa', item: 1, slot: 0 }]);
-    const res = resolve(s, s.pending!.secret!, scripted());
-    expect(res[0]).toEqual({ type: 'itemUsed', side: 'santa', item: 6, slot: 1 });
+    expect(s.pending!.kind).toBe('fire');
+  });
+
+  it('a plain self-shot keeps the turn: no reply even inside an exchange', () => {
+    const s = ready({ remaining: 6, remainingRocks: 3, santaItems: [0, 0, 0, 0] });
+    playerAction(s, scripted([255]), { type: 'fire', atSanta: false }, []);
+    expect(s.pending!.kind).toBe('exchange'); // the rock branch replies
+    const ev = resolve(s, s.pending!.secret!, scripted());
+    expect(ev).toEqual([]);
+    expect(s).toMatchObject({ turn: 'player', phase: 'AWAIT_PLAYER', remaining: 5 });
+  });
+
+  it('the seed rides along when Santa fires the last snowball, and the round reloads after his shot', () => {
+    const s = ready({ remaining: 2, remainingRocks: 1, santaItems: [0, 0, 0, 0] });
+    playerAction(s, scripted([255], [], 9n), { type: 'fire', atSanta: true }, []);
+    expect(s.pending).toMatchObject({ kind: 'exchange', withSeed: true });
+    const ev = resolve(s, s.pending!.secret!, scripted());
+    expect(types(ev)).toEqual(['aim', 'reveal:santa', 'roundLoaded']);
+    expect(s).toMatchObject({ round: 2, turn: 'player', phase: 'AWAIT_PLAYER' });
+  });
+
+  it('replyPlan matches the contract _plan cases', () => {
+    const t = { santaBumps: 0, playerAsleep: false };
+    expect(replyPlan({ ...t, r: 3, n: 3, santaItems: [6, 0, 0, 0] })).toMatchObject({ mode: 'BLIND', atSanta: false, mitten: true });
+    expect(replyPlan({ ...t, r: 0, n: 3, santaItems: [6, 0, 0, 0] })).toMatchObject({ mode: 'BLIND', atSanta: true, mitten: false });
+    expect(replyPlan({ ...t, r: 1, n: 3, santaItems: [1, 3, 6, 0] })).toMatchObject({ mode: 'PEEK_CARROT', aimPublic: true, mitten: true });
+    expect(replyPlan({ ...t, r: 1, n: 3, santaItems: [1, 6, 0, 0] })).toMatchObject({ mode: 'PEEK', aimPublic: false, mittenConditional: true });
+    expect(replyPlan({ ...t, r: 2, n: 4, santaItems: [4, 0, 0, 0] })).toMatchObject({ mode: 'COIN', aimPublic: false });
+    expect(replyPlan({ santaBumps: 2, playerAsleep: true, r: 1, n: 3, santaItems: [2, 2, 2, 5] })).toMatchObject({ heals: 2, lullaby: false, atSanta: true });
   });
 });

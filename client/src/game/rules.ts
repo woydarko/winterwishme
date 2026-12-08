@@ -8,10 +8,19 @@ export const NONE = 0, GOGGLES = 1, COMPRESS = 2, CARROT = 3, HAIR_DRYER = 4, MU
 const INSTANT: number[] = [COMPRESS, CARROT, MUSIC_BOX, MITTEN];
 
 export type SantaMode = 'NONE' | 'BLIND' | 'COIN' | 'PEEK' | 'PEEK_CARROT';
-/** Clear values of a reveal batch. isRock = first bool; extra = coin (COIN) or flip (PEEK_CARROT). */
-export interface Clear { isRock: boolean; extra?: boolean; seed?: bigint }
+/**
+ * Clear values of a reveal batch. isRock = first bool; extra = coin (COIN) or flip (PEEK_CARROT).
+ * EXCHANGE (v2) [playerShell, santaShell, aux?, seed?]: isRock = the player's shot, santa = Santa's reply shot as
+ * fired, extra = aux. plan = Santa's reply for the revealed branch when the chain told us (planReply view).
+ */
+export interface Clear { isRock: boolean; extra?: boolean; seed?: bigint; santa?: boolean; plan?: ReplyPlan }
+/** Santa's public reply to the player's exchange shot (contract ReplyPlan / _plan, DEVIATIONS 13-17). */
+export interface ReplyPlan {
+  acts: boolean; heals: number; lullaby: boolean; mode: SantaMode; aimPublic: boolean; atSanta: boolean;
+  mitten: boolean; mittenConditional: boolean;
+}
 export interface Pending {
-  kind: 'setup' | 'fire' | 'eject';
+  kind: 'setup' | 'fire' | 'eject' | 'exchange'; // exchange: the player's fire + Santa's reply in one reveal
   actor: Side;
   target: Side | null; // null = secret aim (PEEK/COIN) or eject
   mode: SantaMode;
@@ -129,7 +138,7 @@ export function newState(): State {
 
 export function toView(s: State): GameView {
   const { next: _n, pending: p, ...view } = s;
-  const pendingKind = p ? (p.kind.toUpperCase() as GameView['pendingKind']) : 'NONE';
+  const pendingKind = !p ? 'NONE' : p.kind === 'exchange' ? 'FIRE' : (p.kind.toUpperCase() as GameView['pendingKind']);
   return { ...view, pendingKind, playerItems: [...s.playerItems], santaItems: [...s.santaItems] };
 }
 
@@ -214,8 +223,9 @@ export function playerAction(s: State, rng: Rng, action: PlayerAction, queued: n
     if (!instant) ev.push({ type: 'waiting', kind: 'eject', secretAim: false });
   } else {
     const isRock = draw(d, rng), { seed, withSeed, instant } = shot(d, rng);
-    d.pending = pending({ kind: 'fire', actor: 'player', target: action.atSanta ? 'santa' : 'player',
-      mittenArmed: d.mittenArmed, flipped: d.flipped, withSeed, instant, secret: { isRock, seed } });
+    const target: Side = action.atSanta ? 'santa' : 'player';
+    const fire = pending({ kind: 'fire', actor: 'player', target, mittenArmed: d.mittenArmed, flipped: d.flipped, withSeed, instant, secret: { isRock, seed } });
+    d.pending = (!certain(d) && openExchange(d, fire, rng)) || fire;
     d.mittenArmed = false;
     if (!instant) ev.push({ type: 'waiting', kind: 'fire', secretAim: false });
   }
@@ -251,8 +261,110 @@ function santaAct(s: State, rng: Rng): GameEvent[] {
   return ev;
 }
 
-/** resolve(): applies the pending reveal, advances turn/round/KO, runs Santa's action-set. Returns events after the reveal. */
-export function resolve(s: State, clear: Clear, rng: Rng): GameEvent[] {
+/** Pool, damage, KO and turn for one revealed shot/ejection (contract _applyShot). True when the match ended. */
+function applyShot(s: State, r: Reveal, original: boolean, ev: GameEvent[]): boolean {
+  s.remaining--;
+  if (original) s.remainingRocks--;
+  s.next = null;
+  s.flipped = false;
+  if (r.target && r.damage) {
+    const key = r.target === 'player' ? 'playerBumps' : 'santaBumps';
+    s[key] = Math.min(MAX_BUMPS, s[key] + r.damage);
+    if (s[key] >= MAX_BUMPS) {
+      s.phase = 'OVER';
+      ev.push({ type: 'gameOver', playerWon: r.target === 'santa' });
+      return true;
+    }
+  }
+  if (r.kind === 'fire') {
+    if (r.target === r.shooter && !r.isRock) s.turn = r.shooter;
+    else passTurn(s, r.shooter);
+  }
+  return false;
+}
+
+/** Public table after the player's pending exchange shot in one branch; acts = the turn reaches an awake Santa (contract _branch). */
+function branch(s: State, p: Pending, rock: boolean) {
+  const damage = rock ? (p.mittenArmed ? 2 : 1) : 0;
+  const atSanta = p.target === 'santa';
+  const t = {
+    n: s.remaining - 1, r: s.remainingRocks - (rock !== p.flipped ? 1 : 0),
+    playerBumps: s.playerBumps + (atSanta ? 0 : damage), santaBumps: s.santaBumps + (atSanta ? damage : 0),
+    playerAsleep: s.playerAsleep, santaItems: s.santaItems,
+  };
+  return { t, acts: t.playerBumps < MAX_BUMPS && t.santaBumps < MAX_BUMPS && !s.santaAsleep && (atSanta || rock) };
+}
+
+/** Santa's reply decisions, GDD §7.2 without the Hair Dryer (contract _plan, DEVIATIONS 15). */
+export function replyPlan(t: { santaBumps: number; r: number; n: number; playerAsleep: boolean; santaItems: ItemId[] }): ReplyPlan {
+  const has = (item: number) => t.santaItems.includes(item as ItemId);
+  const compresses = t.santaItems.filter((i) => i === COMPRESS).length;
+  const p: ReplyPlan = { acts: true, heals: Math.min(compresses, t.santaBumps), lullaby: !t.playerAsleep && has(MUSIC_BOX),
+    mode: 'BLIND', aimPublic: true, atSanta: false, mitten: false, mittenConditional: false };
+  if (t.r === 0 || t.r === t.n) { p.atSanta = t.r === 0; p.mitten = has(MITTEN) && t.r !== 0; }
+  else if (has(GOGGLES)) {
+    if (has(CARROT)) { p.mode = 'PEEK_CARROT'; p.mitten = has(MITTEN); }
+    else { p.mode = 'PEEK'; p.aimPublic = false; p.mittenConditional = has(MITTEN); }
+  } else if (2 * t.r > t.n) p.mitten = has(MITTEN);
+  else if (2 * t.r < t.n) p.atSanta = true;
+  else { p.mode = 'COIN'; p.aimPublic = false; }
+  return p;
+}
+
+/**
+ * fire with a hidden snowball: if Santa would reply in either branch, one EXCHANGE reveal carries the player's shot and
+ * Santa's reply (DEVIATIONS 13-14). Mock secrets: Santa's snowball K is drawn from the revealed branch's pool.
+ */
+function openExchange(d: State, fire: Pending, rng: Rng): Pending | null {
+  const rock = branch(d, fire, true), snow = branch(d, fire, false);
+  if (!rock.acts && !snow.acts) return null; // DEVIATIONS 18: plain FIRE
+  const isRock = fire.secret!.isRock;
+  const b = isRock ? rock : snow;
+  const secret: Clear = { isRock, seed: d.remaining === 2 ? rng.seed() : undefined };
+  if (b.acts) {
+    const plan = replyPlan(b.t), k = drawIsRock(b.t.r, b.t.n, rng.byte());
+    secret.santa = plan.mode === 'PEEK_CARROT' ? true : k;
+    secret.extra = plan.mode === 'COIN' ? rng.bool() : plan.mode === 'PEEK_CARROT' ? !k : undefined;
+  }
+  return { ...fire, kind: 'exchange', withSeed: secret.seed !== undefined, secret };
+}
+
+/** Santa's reply inside the exchange resolve: items, aim, shot (contract _santaReply). True when the match ended. */
+function santaReply(s: State, clear: Clear, ev: GameEvent[]): boolean {
+  const plan = clear.plan ?? replyPlan({ ...s, r: s.remainingRocks, n: s.remaining });
+  if (!plan.acts) return false;
+  const use = (item: ItemId) => {
+    const slot = s.santaItems.indexOf(item);
+    if (slot < 0) return false;
+    s.santaItems[slot] = 0;
+    ev.push({ type: 'itemUsed', side: 'santa', item, slot });
+    return true;
+  };
+  const mitten = () => { if (!s.mittenArmed && use(MITTEN)) s.mittenArmed = true; };
+  for (let i = 0; i < plan.heals; i++) if (use(COMPRESS)) s.santaBumps = Math.max(0, s.santaBumps - 1);
+  if (plan.lullaby && use(MUSIC_BOX)) { s.playerAsleep = true; ev.push({ type: 'asleep', side: 'player' }); }
+  if (plan.mode === 'PEEK' || plan.mode === 'PEEK_CARROT') use(GOGGLES);
+  if (plan.mitten) mitten();
+  const fired = !!clear.santa;
+  let atSanta = plan.atSanta, flipped = false;
+  if (plan.mode === 'PEEK') { atSanta = !fired; if (plan.mittenConditional && fired) mitten(); }
+  else if (plan.mode === 'COIN') atSanta = !clear.extra;
+  else if (plan.mode === 'PEEK_CARROT') { flipped = !!clear.extra; if (flipped) use(CARROT); }
+  const target: Side = atSanta ? 'santa' : 'player';
+  // A secret aim (PEEK / COIN) still spins before it lands; a public one aims straight away.
+  ev.push(plan.aimPublic ? { type: 'aim', side: 'santa', target } : { type: 'waiting', kind: 'santa', secretAim: true });
+  s.nonce++;
+  const r: Reveal = { type: 'reveal', kind: 'fire', shooter: 'santa', target, isRock: fired, damage: fired ? (s.mittenArmed ? 2 : 1) : 0 };
+  s.mittenArmed = false;
+  ev.push(r);
+  return applyShot(s, r, fired !== flipped, ev);
+}
+
+/**
+ * Applies the pending reveal up to (not including) a further Santa turn: pool, damage, KO, turn, Santa's exchange
+ * reply, reload. Returns the events after the (first) reveal, which interpretReveal gives. Leaves `s.phase` OVER on KO.
+ */
+export function applyOutcome(s: State, clear: Clear): GameEvent[] {
   const p = s.pending;
   if (!p) fail('NoPendingReveal');
   s.pending = null;
@@ -261,8 +373,6 @@ export function resolve(s: State, clear: Clear, rng: Rng): GameEvent[] {
   if (p.kind === 'setup') ev.push(loadRound(s, clear.seed!, 1));
   else {
     const { event: r, original } = interpretReveal(p, clear);
-    s.remaining--;
-    if (original) s.remainingRocks--;
     // Santa's conditional items are consumed (and announced) only now (DEVIATIONS 9).
     if (p.mode === 'PEEK_CARROT' && clear.extra) {
       s.santaItems[p.carrotSlot] = 0;
@@ -272,23 +382,17 @@ export function resolve(s: State, clear: Clear, rng: Rng): GameEvent[] {
       s.santaItems[p.mittenSlot] = 0;
       ev.push({ type: 'itemUsed', side: 'santa', item: MITTEN, slot: p.mittenSlot });
     }
-    s.next = null;
-    s.flipped = false;
-    if (r.target && r.damage) {
-      const key = r.target === 'player' ? 'playerBumps' : 'santaBumps';
-      s[key] = Math.min(MAX_BUMPS, s[key] + r.damage);
-      if (s[key] >= MAX_BUMPS) {
-        s.phase = 'OVER';
-        ev.push({ type: 'gameOver', playerWon: r.target === 'santa' });
-        return ev;
-      }
-    }
-    if (p.kind === 'fire') {
-      if (r.target === p.actor && !r.isRock) s.turn = p.actor;
-      else passTurn(s, p.actor);
-    }
+    if (applyShot(s, r, original, ev)) return ev;
+    if (p.kind === 'exchange' && s.turn === 'santa' && santaReply(s, clear, ev)) return ev;
     if (s.remaining === 0) ev.push(loadRound(s, clear.seed!, s.round + 1));
   }
+  return ev;
+}
+
+/** resolve(): applies the pending reveal, advances turn/round/KO, runs Santa's action-set. Returns events after the reveal. */
+export function resolve(s: State, clear: Clear, rng: Rng): GameEvent[] {
+  const ev = applyOutcome(s, clear);
+  if (s.phase === 'OVER') return ev;
   if (s.turn === 'santa') ev.push(...santaAct(s, rng));
   s.phase = s.pending ? 'PENDING_REVEAL' : 'AWAIT_PLAYER';
   return ev;
