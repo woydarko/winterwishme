@@ -5,7 +5,7 @@ import { sepolia } from 'viem/chains';
 import type { TxQueue } from '../chain/txQueue';
 import { panel } from './screens';
 
-export const FUND_AMOUNT = parseEther('0.02'); // shortcut: GDD placeholder; tune from K6 gas profile
+export const FUND_AMOUNT = parseEther('0.03'); // ~2 matches at the 1 gwei tip cap; leftover auto-returns to the funder
 export const MIN_BALANCE = parseEther('0.005');
 /** Below this (after the cash-out's own fee) a leftover is not worth a tx. */
 export const DUST = parseEther('0.0001');
