@@ -34,32 +34,35 @@ describe("WinterWishMe fire", function () {
     await (await c.connect(alice).fire([], true)).wait();
     let g = await c.getGame(alice.address);
     expect(g.phase).to.eq(Phase.PENDING_REVEAL);
-    expect(g.pendingKind).to.eq(Kind.FIRE);
+    expect(g.pendingKind).to.eq(Kind.EXCHANGE); // v2: Santa's reply rides the same reveal
     expect(g.pendingAtSanta).to.eq(true);
     const handles = await c.getPendingHandles(alice.address);
-    expect(handles).to.deep.eq([await c.getNextHandle(alice.address)]);
+    expect(handles[0]).to.eq(await c.getNextHandle(alice.address));
     const res = await fhevm.publicDecrypt([...handles]);
-    await expect(c.connect(bob).resolve(alice.address, g.nonce, res.abiEncodedClearValues, res.decryptionProof))
+    const rc = await (
+      await c.connect(bob).resolve(alice.address, g.nonce, res.abiEncodedClearValues, res.decryptionProof)
+    ).wait();
+    await expect(rc)
       .to.emit(c, "Resolved")
       .withArgs(alice.address, g.nonce + 1n, Kind.FIRE, Actor.PLAYER, true, true, 1);
+    const shots = rc!.logs.map((l) => c.interface.parseLog(l)).filter((e) => e?.name === "Resolved");
+    expect(shots[1]!.args.actor).to.eq(Actor.SANTA); // the turn passed: Santa replied in the same resolve
+    expect(shots[1]!.args.targetIsSanta).to.eq(true); // (3,1): blind p < 0.5 -> self
     g = await c.getGame(alice.address);
-    expect(g.santaBumps).to.eq(1n);
+    expect(g.santaBumps).to.be.gte(1n);
     expect(g.playerBumps).to.eq(0n);
-    expect(g.remaining).to.eq(3n);
-    expect(g.remainingRocks).to.eq(1n);
-    expect(g.turn).to.eq(Actor.SANTA);
-    expect(g.pendingActor).to.eq(Actor.SANTA); // Santa acted inside resolve
+    expect(g.remaining).to.eq(2n);
   });
 
   it("plain at santa passes turn without damage", async () => {
     await setPool(4, 2);
     await force(false);
     await (await c.connect(alice).fire([], true)).wait();
-    await resolvePending(c, alice.address);
-    const g = await c.getGame(alice.address);
-    expect(g.santaBumps).to.eq(0n);
-    expect(g.remainingRocks).to.eq(2n);
-    expect(g.turn).to.eq(Actor.SANTA);
+    const { receipt } = await resolvePending(c, alice.address);
+    const shots = receipt!.logs.map((l) => c.interface.parseLog(l)).filter((e) => e?.name === "Resolved");
+    expect([shots[0]!.args.isRock, Number(shots[0]!.args.damage)]).to.deep.eq([false, 0]);
+    expect([shots[1]!.args.actor, shots[1]!.args.targetIsSanta]).to.deep.eq([Actor.SANTA, false]); // (3,2) -> player
+    expect((await c.getGame(alice.address)).santaBumps).to.eq(0n);
   });
 
   it("self plain grants extra turn", async () => {
@@ -80,21 +83,26 @@ describe("WinterWishMe fire", function () {
     await setPool(4, 2);
     await force(true);
     await (await c.connect(alice).fire([], false)).wait();
-    await resolvePending(c, alice.address);
-    const g = await c.getGame(alice.address);
-    expect(g.playerBumps).to.eq(1n);
-    expect(g.santaBumps).to.eq(0n);
-    expect(g.turn).to.eq(Actor.SANTA);
+    const { receipt } = await resolvePending(c, alice.address);
+    const shots = receipt!.logs.map((l) => c.interface.parseLog(l)).filter((e) => e?.name === "Resolved");
+    expect([shots[0]!.args.targetIsSanta, shots[0]!.args.isRock, Number(shots[0]!.args.damage)]).to.deep.eq([
+      false,
+      true,
+      1,
+    ]);
+    expect(shots[1]!.args.actor).to.eq(Actor.SANTA); // the turn passed to Santa
+    expect((await c.getGame(alice.address)).playerBumps).to.be.gte(1n);
   });
 
   it("pool counts decrement by revealed value", async () => {
     await setPool(6, 3);
     await (await c.connect(alice).fire([], false)).wait();
-    const { handles, res } = await resolvePending(c, alice.address);
-    const isRock = res.clearValues[handles[0] as `0x${string}`] as boolean;
+    const { receipt } = await resolvePending(c, alice.address);
+    // the player's shot and Santa's reply (if any) both leave the pool; no carrots here, so fired = original
+    const shots = receipt!.logs.map((l) => c.interface.parseLog(l)).filter((e) => e?.name === "Resolved");
     const g = await c.getGame(alice.address);
-    expect(g.remaining).to.eq(5n);
-    expect(g.remainingRocks).to.eq(isRock ? 2n : 3n);
+    expect(g.remaining).to.eq(BigInt(6 - shots.length));
+    expect(g.remainingRocks).to.eq(BigInt(3 - shots.filter((e) => e!.args.isRock).length));
   });
 
   it("certain snowball is plaintext and resolves in the same tx", async () => {

@@ -14,3 +14,31 @@ Smallest change that keeps GDD behavior. The client rules port must follow these
 10. **Sleep skip** emits no event; the skipped side's `*Asleep` flag turns false and `turn` stays with the shooter. `Asleep(actor)` is emitted when a Music Box is used.
 11. **Extra public pure helpers** beyond `IWinterWishMe`: `deriveRound(seed, round)` and `drawThreshold(r, n)` for client parity checks.
 12. **Lint:** `solhint` reports `code-complexity` > 8 on `_santaTurn` and `_applyQueued`, and line length in the lead-owned `IWinterWishMe.sol`. Left as is: splitting them would only hide the GDD §7.2 / §6 order.
+
+## v2: one wait per exchange (`PendingKind.EXCHANGE`)
+
+When the player fires an **encrypted** snowball and Santa could get the turn, `fire` also computes Santa's reply for
+both possible outcomes of that shot, and one public-decrypt batch reveals both. `resolve` applies the player's shot,
+then Santa's reply, then draws the player's next snowball.
+
+13. **Branches are public functions of the player's shot.** Pool, bumps (incl. Mitten), KO and turn after the shot
+    depend only on the revealed `playerShell`, so Santa's item/aim decisions per branch are plaintext
+    (`planReply(player, rock)`, the same `_plan` that `resolve` re-runs on the real state). Only Santa's own secrets
+    are encrypted and merged with `FHE.select(playerShell, branchR, branchS)`:
+    - `K` = Santa's snowball: `lt(uint16(randEuint8()), select(playerShell, thrR, thrS))`, `thr = ceil(r*256/n)` on
+      16 bits so certain pools (0 / 256) need no plaintext case. One random byte serves both branches.
+    - `santaShell` (as fired) = `K`, or `K or true` for PEEK_CARROT.
+    - `aux` = `coin` (COIN) or `not K` (PEEK_CARROT flipEnc).
+14. **Reveal layout** `[playerShell, santaShell, aux?, seed?]`, all distinct, non-trivial handles. `aux` is present iff
+    an acting branch's plan is COIN or PEEK_CARROT; `seed` iff `remaining == 2` when the exchange opened (Santa would
+    fire the last snowball). No separate "Santa acts" handle: it is `acts` of the revealed branch.
+15. **Santa never uses the Hair Dryer in an exchange reply** (it would need its own reveal mid-reply). Where v1 would
+    dry (0.4 ≤ p ≤ 0.6, no Goggles) he plays blind instead. v1 `_santaTurn` (with the dryer) still runs for Santa's
+    extra turns (self-shot snow, sleeping player) and after the player's certain (plaintext) shots.
+16. **Unused reply samples are discarded.** If the revealed branch has no reply (self-shot snow, KO), `santaShell`
+    was never part of the pool; the player's next snowball is drawn fresh. Revealing it leaks nothing about it.
+17. **Santa's Goggles in a reply** emit `ItemUsed` only, at resolve (no `GogglesUsed`; its handle is the merged `K`).
+    All reply item uses are emitted at resolve, in order: compresses, music box, goggles, mitten, then the shot
+    (conditional mitten / carrot just before the shot, only when consumed).
+18. **Plain FIRE reveal remains** when Santa cannot reply in either branch (Santa asleep; self-shot with a KO-ing
+    rock). Certain player shots still apply in the action tx (v1 rules 1, 4).

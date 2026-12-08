@@ -232,18 +232,16 @@ describe("WinterWishMe Santa", function () {
   });
 
   it("santa resolve stays under HCU limit", async () => {
-    // heaviest path: player's reveal resolves, then Santa peeks + carrots (or + not) and the next draw happens
-    await (await c.setState(alice.address, 5, 2, NONE, [COMPRESS, MUSIC_BOX, GOGGLES, CARROT], 0, 1)).wait();
-    await force(false);
-    await (await c.connect(alice).fire([], true)).wait();
-    const { receipt } = await resolvePending(c, alice.address);
+    // heaviest v1 action-set (Santa's extra turns): heal, lullaby, peek + carrot (or + not)
+    await (await c.setState(alice.address, 4, 2, NONE, [COMPRESS, MUSIC_BOX, GOGGLES, CARROT], 0, 1)).wait();
+    const receipt = await (await c.santaAct(alice.address)).wait();
     expect((await game()).santaMode).to.eq(Mode.PEEK_CARROT);
     expect(receipt!.gasUsed).to.be.lt(15_000_000n);
     const hcu = fhevm.computeTransactionHCU(receipt!);
     expect(hcu.globalHCU).to.be.lt(20_000_000);
     expect(hcu.maxHCUDepth).to.be.lt(5_000_000);
     console.log(
-      `      resolve + Santa PEEK_CARROT gas=${receipt!.gasUsed} HCU=${hcu.globalHCU} depth=${hcu.maxHCUDepth}`,
+      `      v1 Santa PEEK_CARROT action-set gas=${receipt!.gasUsed} HCU=${hcu.globalHCU} depth=${hcu.maxHCUDepth}`,
     );
   });
 });

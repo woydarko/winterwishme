@@ -23,7 +23,7 @@ describe("WinterWishMe ABI", function () {
     const compiled = (await artifacts.readArtifact("WinterWishMe")).abi as Abi;
     const have = new Set(compiled.filter((i) => i.type !== "constructor").map(key));
     const want = clientAbi().map(key);
-    expect(want.length).to.eq(23); // 8 functions, 9 events, 6 errors
+    expect(want.length).to.eq(24); // 9 functions, 9 events, 6 errors
     expect(want.filter((w) => !have.has(w))).to.deep.eq([]);
   });
 });

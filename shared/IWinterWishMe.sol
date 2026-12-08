@@ -7,7 +7,10 @@ pragma solidity ^0.8.24;
 interface IWinterWishMe {
     enum Item { NONE, GOGGLES, COMPRESS, CARROT, HAIR_DRYER, MUSIC_BOX, MITTEN }
     enum Phase { IDLE, AWAIT_PLAYER, PENDING_REVEAL, OVER }
-    enum PendingKind { NONE, SETUP, FIRE, EJECT }
+    /// EXCHANGE (v2): the player's encrypted shot plus Santa's precomputed reply, revealed in one batch:
+    /// [playerShell, santaShell, aux?, seed?]; aux present iff an acting branch plan is COIN (coin) or
+    /// PEEK_CARROT (flipEnc); seed present iff remaining == 2 when the exchange opened.
+    enum PendingKind { NONE, SETUP, FIRE, EJECT, EXCHANGE }
     enum Actor { PLAYER, SANTA }
     enum SantaMode { NONE, BLIND, COIN, PEEK, PEEK_CARROT }
 
@@ -32,6 +35,18 @@ interface IWinterWishMe {
         SantaMode santaMode;
         bool pendingAtSanta;   // target of the pending shot when the aim is public
         uint64 nonce;          // increments on startGame and on every applied outcome (incl. certain shots resolved inside an action tx); never resets
+    }
+
+    /// Santa's public reply decisions for one branch of the player's pending EXCHANGE shot (v2).
+    struct ReplyPlan {
+        bool acts;              // false: KO, self-shot plain (player keeps the turn) or Santa asleep
+        uint8 heals;            // Snow Compresses used
+        bool lullaby;           // Music Box used on the player
+        SantaMode mode;         // BLIND (incl. certain pools), COIN, PEEK, PEEK_CARROT
+        bool aimPublic;         // false for PEEK (aim = santaShell) and COIN (aim player iff coin)
+        bool atSanta;           // aim when aimPublic
+        bool mitten;            // unconditional mitten (consumed by the shot)
+        bool mittenConditional; // PEEK: mitten consumed and doubled iff santaShell is rock
     }
 
     event GameStarted(address indexed player);
@@ -61,4 +76,6 @@ interface IWinterWishMe {
     function getPendingHandles(address player) external view returns (bytes32[] memory);
     /// @dev Handle of the chambered snowball (bytes32(0) when nextKnown or none).
     function getNextHandle(address player) external view returns (bytes32);
+    /// @dev While an EXCHANGE is pending: Santa's reply plan if the player's shot is revealed rock / snow.
+    function planReply(address player, bool playerShotRock) external view returns (ReplyPlan memory);
 }

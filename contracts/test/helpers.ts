@@ -5,7 +5,7 @@ import { encodeAbiParameters, keccak256 } from "viem";
 import type { WinterWishMe } from "../types";
 
 export const Phase = { IDLE: 0n, AWAIT_PLAYER: 1n, PENDING_REVEAL: 2n, OVER: 3n } as const;
-export const Kind = { NONE: 0n, SETUP: 1n, FIRE: 2n, EJECT: 3n } as const;
+export const Kind = { NONE: 0n, SETUP: 1n, FIRE: 2n, EJECT: 3n, EXCHANGE: 4n } as const;
 export const Actor = { PLAYER: 0n, SANTA: 1n } as const;
 export const Mode = { NONE: 0n, BLIND: 1n, COIN: 2n, PEEK: 3n, PEEK_CARROT: 4n } as const;
 export const Item = { NONE: 0, GOGGLES: 1, COMPRESS: 2, CARROT: 3, HAIR_DRYER: 4, MUSIC_BOX: 5, MITTEN: 6 } as const;

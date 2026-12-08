@@ -1,5 +1,6 @@
 import { HardhatEthersSigner } from "@nomicfoundation/hardhat-ethers/signers";
 import { expect } from "chai";
+import type { ContractTransactionReceipt } from "ethers";
 import { ethers, fhevm } from "hardhat";
 
 import type { WinterWishMeHarness } from "../types";
@@ -29,6 +30,11 @@ describe("WinterWishMe items", function () {
   }
   const force = async (isRock: boolean) => (await c.forceNext(alice.address, isRock)).wait();
   const game = () => c.getGame(alice.address);
+  const shots = (rc: ContractTransactionReceipt | null) =>
+    rc!.logs
+      .map((l) => c.interface.parseLog(l))
+      .filter((e) => e?.name === "Resolved")
+      .map((e) => e!.args);
   const peek = async () => fhevm.userDecryptEbool(await c.getNextHandle(alice.address), addr, alice);
 
   it("goggles lets player userDecrypt next, without goggles userDecrypt fails", async () => {
@@ -68,9 +74,9 @@ describe("WinterWishMe items", function () {
     expect(await peek()).to.eq(true);
     await (await c.connect(alice).fire([1], true)).wait();
     expect((await game()).flippedPublic).to.eq(true);
-    const { handles, res } = await resolvePending(c, alice.address);
+    const { handles, res, receipt } = await resolvePending(c, alice.address);
     expect(res.clearValues[handles[0] as `0x${string}`]).to.eq(false);
-    expect((await game()).santaBumps).to.eq(0n);
+    expect(shots(receipt)[0].damage).to.eq(0n); // the player's flipped shot was snow
   });
 
   it("pool accounting uses original after carrot", async () => {
@@ -118,9 +124,12 @@ describe("WinterWishMe items", function () {
     await force(true);
     await (await c.connect(alice).fire([0], true)).wait();
     expect((await game()).mittenArmed).to.eq(true);
-    await resolvePending(c, alice.address);
+    const { receipt } = await resolvePending(c, alice.address);
+    const [shot] = receipt!.logs.map((l) => c.interface.parseLog(l)).filter((e) => e?.name === "Resolved");
+    expect(shot!.args.actor).to.eq(Actor.PLAYER);
+    expect(shot!.args.damage).to.eq(2n);
     let g = await game();
-    expect(g.santaBumps).to.eq(2n);
+    expect(g.santaBumps).to.be.gte(2n); // Santa's reply (blind self at (3,1)) may add his own bump
     expect(g.mittenArmed).to.eq(false);
 
     await setup(4, 2, [MITTEN, 0, 0, 0]);
@@ -150,10 +159,11 @@ describe("WinterWishMe items", function () {
     expect(g.turn).to.eq(Actor.PLAYER);
     await force(true);
     await (await c.connect(alice).fire([], true)).wait();
-    await resolvePending(c, alice.address);
-    g = await game();
-    expect(g.santaBumps).to.eq(2n);
-    expect(g.mittenArmed).to.eq(false); // no leftover arm into Santa's turn
+    const { receipt } = await resolvePending(c, alice.address);
+    const [mine, santas] = shots(receipt);
+    expect([mine.actor, mine.damage]).to.deep.eq([Actor.PLAYER, 2n]);
+    if (santas) expect(santas.damage).to.be.lte(1n); // no leftover arm into Santa's reply
+    expect((await game()).mittenArmed).to.eq(false);
   });
 
   it("hair dryer ejects next, reveals, turn stays with player, counts update", async () => {
