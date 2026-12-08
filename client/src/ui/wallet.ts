@@ -96,16 +96,24 @@ export async function leftover(sled: Pick<Sled, 'account' | 'publicClient'>): Pr
 }
 
 /** Sends the burner's balance (minus the transfer fee) back to the wallet that funded it. Burner-signed, no popup. */
-export async function cashOut(sled: Sled): Promise<Hex | null> {
+export async function cashOut(sled: Sled, retry = true): Promise<Hex | null> {
   const to = mainWallet();
   if (!to) return null;
+  // 'pending': a just-sent resolve still reserves gas from this balance; 'latest' over-counts and the node rejects.
   const [balance, fees] = await Promise.all([
-    sled.publicClient.getBalance({ address: sled.account.address }), sled.publicClient.estimateFeesPerGas(),
+    sled.publicClient.getBalance({ address: sled.account.address, blockTag: 'pending' }), sled.publicClient.estimateFeesPerGas(),
   ]);
   const maxFeePerGas = fees.maxFeePerGas * 2n;
   const value = cashOutValue(balance, maxFeePerGas);
   if (!value) return null;
-  return sled.queue.enqueue((nonce) => sled.walletClient.sendTransaction({
-    account: sled.account, chain: sepolia, to, value, nonce, gas: 21_000n, maxFeePerGas, maxPriorityFeePerGas: fees.maxPriorityFeePerGas,
-  }));
+  const tip = fees.maxPriorityFeePerGas < maxFeePerGas ? fees.maxPriorityFeePerGas : maxFeePerGas;
+  try {
+    return await sled.queue.enqueue((nonce) => sled.walletClient.sendTransaction({
+      account: sled.account, chain: sepolia, to, value, nonce, gas: 21_000n, maxFeePerGas, maxPriorityFeePerGas: tip,
+    }));
+  } catch (e) {
+    // The queue resyncs its nonce on a nonce error but still fails this send; one fresh attempt fixes that case.
+    if (retry && /nonce|replacement|insufficient funds/i.test(String((e as Error)?.message))) return cashOut(sled, false);
+    throw e;
+  }
 }

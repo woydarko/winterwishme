@@ -55,4 +55,20 @@ describe('cashOut', () => {
       to: MAIN, value: parseEther('0.01') - 21_000n * fee, gas: 21_000n, maxFeePerGas: fee, nonce: 7,
     }));
   });
+
+  it('retries once after a stale-nonce rejection (queue resyncs, first send still fails)', async () => {
+    localStorage.setItem('wwm.mainWallet', MAIN);
+    const { s, sendTransaction } = sled(parseEther('0.01'));
+    sendTransaction.mockRejectedValueOnce(new Error('nonce too low'));
+    expect(await cashOut(s)).toBe('0xcash');
+    expect(sendTransaction).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives up after one retry and surfaces the error', async () => {
+    localStorage.setItem('wwm.mainWallet', MAIN);
+    const { s, sendTransaction } = sled(parseEther('0.01'));
+    sendTransaction.mockRejectedValue(new Error('insufficient funds for gas * price + value'));
+    await expect(cashOut(s)).rejects.toThrow('insufficient funds');
+    expect(sendTransaction).toHaveBeenCalledTimes(2);
+  });
 });
