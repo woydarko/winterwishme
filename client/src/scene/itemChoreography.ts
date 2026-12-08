@@ -407,12 +407,13 @@ export class ItemChoreographyRunner {
         this.activeRoot.rotateZ(wobble * 0.06);
         this.activeRoot.visible = onEyes < 0.98;
 
-        // Both mittens grip the strap ends and follow the goggles up, then drop away once they are on
-        const handZ = Math.min(L.z + 0.12, -0.34);
-        this.hands.leftHand.position.set(L.x - 0.18, L.y - 0.1 - 0.12 * onEyes, handZ);
-        this.hands.rightHand.position.set(L.x + 0.18, L.y - 0.1 - 0.12 * onEyes, handZ);
-        this.hands.leftHand.rotation.set(0.22 + 0.6 * lift, 0.3, 0.1);
-        this.hands.rightHand.rotation.set(0.22 + 0.6 * lift, -0.3, -0.1);
+        // Both mittens grip the strap ends and follow the goggles up, then let go and drop back to rest as
+        // the goggles come down (hands near the lens would fill the view)
+        const letGo = easeInOutCubic(THREE.MathUtils.clamp((midT - 0.44) / 0.12, 0, 1));
+        this.hands.leftHand.position.set(L.x - 0.16, L.y - 0.08, L.z + 0.12).lerp(P_LEFT_REST, letGo);
+        this.hands.rightHand.position.set(L.x + 0.16, L.y - 0.08, L.z + 0.12).lerp(P_RIGHT_REST, letGo);
+        this.hands.leftHand.rotation.set(0.22 + 0.6 * lift * (1 - letGo), 0.3, 0.1);
+        this.hands.rightHand.rotation.set(0.22 + 0.6 * lift * (1 - letGo), -0.3, -0.1);
 
         const vigIn = gogglesOnAmount(midT);
         const vigOut = midT > 0.86 ? 1 - easeInOutCubic((midT - 0.86) / 0.14) : 1;
