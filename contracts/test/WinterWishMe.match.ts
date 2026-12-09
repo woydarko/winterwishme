@@ -102,8 +102,14 @@ describe("WinterWishMe full matches", function () {
           items.forEach((it, s) => {
             if (rand() > 0.4) return;
             if (it === Item.COMPRESS || it === Item.CARROT) queued.push(s);
-            if (it === Item.MITTEN && !mitten) ((mitten = true), queued.push(s));
-            if (it === Item.MUSIC_BOX && !lullaby) ((lullaby = true), queued.push(s));
+            if (it === Item.MITTEN && !mitten) {
+              mitten = true;
+              queued.push(s);
+            }
+            if (it === Item.MUSIC_BOX && !lullaby) {
+              lullaby = true;
+              queued.push(s);
+            }
           });
           const goggles = items.findIndex((it, s) => it === Item.GOGGLES && !queued.includes(s));
           const dryer = items.findIndex((it, s) => it === Item.HAIR_DRYER && !queued.includes(s));

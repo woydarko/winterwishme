@@ -1,4 +1,5 @@
 import { HardhatEthersSigner } from "@nomicfoundation/hardhat-ethers/signers";
+import { time } from "@nomicfoundation/hardhat-network-helpers";
 import { expect } from "chai";
 import { ethers, fhevm } from "hardhat";
 
@@ -109,14 +110,27 @@ describe("WinterWishMe setup", function () {
     await resolvePending(c, alice.address);
     await expect(c.connect(alice).startGame()).to.emit(c, "GameOver").withArgs(alice.address, false);
 
-    // PENDING_REVEAL: still allowed (relayer-stall escape hatch), still a loss, old proof is dead
+    // pending SETUP: its seed is public, so a free restart would re-roll round 1 (audit 2026-12-09) -> blocked
     const handles = await c.getPendingHandles(alice.address);
     const { nonce } = await c.getGame(alice.address);
     const res = await fhevm.publicDecrypt([...handles]);
+    await expect(c.connect(alice).startGame()).to.be.revertedWithCustomError(c, "WrongPhase");
+    // after SETUP_REROLL_DELAY: allowed again (relayer-stall escape hatch), still a loss, old proof is dead
+    await time.increase(await c.SETUP_REROLL_DELAY());
     await expect(c.connect(alice).startGame()).to.emit(c, "GameOver").withArgs(alice.address, false);
     await expect(
       c.resolve(alice.address, nonce, res.abiEncodedClearValues, res.decryptionProof),
     ).to.be.revertedWithCustomError(c, "StaleNonce");
+  });
+
+  it("startGame while a shot reveal is pending is allowed at once (a forfeit, not a re-roll)", async () => {
+    await (await c.connect(alice).startGame()).wait();
+    await resolvePending(c, alice.address);
+    await (await c.connect(alice).fire([], true)).wait();
+    const g = await c.getGame(alice.address);
+    if (g.phase !== Phase.PENDING_REVEAL) return; // certain snowball: resolved inside fire, nothing pending
+    expect(g.pendingKind).to.not.eq(Kind.SETUP);
+    await expect(c.connect(alice).startGame()).to.emit(c, "GameOver").withArgs(alice.address, false);
   });
 
   it("startGame from IDLE emits no GameOver", async () => {

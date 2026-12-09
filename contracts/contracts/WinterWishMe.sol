@@ -13,6 +13,10 @@ contract WinterWishMe is IWinterWishMe, ZamaEthereumConfig {
     uint8 public constant MAX_ITEM_SLOTS = 4;
     uint8 public constant ITEMS_PER_ROUND = 2;
     uint8 private constant NO_SLOT = type(uint8).max;
+    /// @notice A pending SETUP reveal cannot be restarted before this delay: its seed is public before `resolve`, so a
+    ///         free restart would let a player re-roll round 1 until the deal is good. The delay keeps the escape hatch
+    ///         for a relayer stall.
+    uint64 public constant SETUP_REROLL_DELAY = 10 minutes;
 
     struct Game {
         uint8 playerBumps;
@@ -43,6 +47,7 @@ contract WinterWishMe is IWinterWishMe, ZamaEthereumConfig {
         bool exAux;
         bool exSeed;
         uint8 exActs; // bit0: Santa replies if the player's shot is rock, bit1: if snow
+        uint64 setupSince; // block time the SETUP reveal opened (SETUP_REROLL_DELAY)
     }
 
     /// @dev Public state Santa decides on (current, or one branch of a pending exchange).
@@ -69,13 +74,20 @@ contract WinterWishMe is IWinterWishMe, ZamaEthereumConfig {
 
     /// @notice Creates or resets the caller's game and opens the SETUP reveal of the round-1 seed.
     ///         Resetting a match in play emits GameOver(player, false) first.
+    ///         Reverts `WrongPhase` while the caller's SETUP reveal is pending, until SETUP_REROLL_DELAY has passed.
     function startGame() external {
         Game storage g = games[msg.sender];
+        if (
+            g.phase == Phase.PENDING_REVEAL &&
+            g.pendingKind == PendingKind.SETUP &&
+            block.timestamp < g.setupSince + SETUP_REROLL_DELAY
+        ) revert WrongPhase();
         // abandoning a match in play is a recorded forfeit; still allowed while pending (relayer-stall escape hatch)
         if (g.phase == Phase.AWAIT_PLAYER || g.phase == Phase.PENDING_REVEAL) emit GameOver(msg.sender, false);
         uint64 nonce = g.nonce;
         delete games[msg.sender];
         g.nonce = nonce + 1;
+        g.setupSince = uint64(block.timestamp);
         emit GameStarted(msg.sender);
         _openReveal(g, msg.sender, PendingKind.SETUP, new bytes32[](0), true);
     }

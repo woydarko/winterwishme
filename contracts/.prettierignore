@@ -23,3 +23,7 @@ coverage.json
 package-lock.json
 pnpm-lock.yaml
 yarn.lock
+
+# deployed + to be Etherscan-verified as-is (Sepolia v3, docs/hackathon/DEPLOYMENTS.md): any edit changes the metadata hash
+contracts/WinterWishMe.sol
+contracts/IWinterWishMe.sol
