@@ -20,18 +20,18 @@ export interface UiState {
 }
 
 const WAIT_COPY: Record<Extract<GameEvent, { type: 'waiting' }>['kind'], string> = {
-  setup: 'Santa is waddling over to the table…',
-  fire: 'Lighting the fuse…',
-  eject: 'The hair dryer is doing its best…',
-  goggles: 'Wiping the goggles…',
-  santa: 'Santa is thinking (badly)…',
+  setup: 'Santa is coming to the table.',
+  fire: 'The fuse is burning.',
+  eject: 'Melting the snowball.',
+  goggles: 'Looking through the goggles.',
+  santa: 'Santa is thinking.',
 };
 
 function revealCopy(e: Extract<GameEvent, { type: 'reveal' }>): string {
-  if (e.kind === 'eject') return e.isRock ? 'The dryer melts it down to a rock. One less to worry about.' : 'Just a puddle. It was plain snow.';
+  if (e.kind === 'eject') return e.isRock ? 'It was a rock.' : 'It was just snow.';
   const who = e.target === 'santa' ? 'Santa' : 'You';
-  if (!e.isRock) return e.target === e.shooter ? 'Fwump. Plain snow. Go again.' : `Fwump. Plain snow. ${who} just look${who === 'You' ? '' : 's'} cold.`;
-  return `BONK! ${who} take${who === 'You' ? '' : 's'} ${e.damage === 2 ? 'two bumps' : 'a bump'}.`;
+  if (!e.isRock) return e.target === e.shooter ? 'Just snow. Go again.' : 'Just snow. No damage.';
+  return `Rock! ${who} lose${who === 'You' ? '' : 's'} ${e.damage === 2 ? 'two gingerbread' : 'a gingerbread'}.`;
 }
 
 
@@ -58,10 +58,10 @@ export function createStore() {
     switch (e.type) {
       case 'state': {
         const mine = e.view.phase === 'AWAIT_PLAYER' && e.view.turn === 'player';
-        return mine && !st.over ? set({ status: 'Your move.' }) : undefined;
+        return mine && !st.over ? set({ status: 'Your turn.' }) : undefined;
       }
       case 'waiting': return st.status === WAIT_COPY[e.kind] ? undefined : set({ status: WAIT_COPY[e.kind] });
-      case 'peek': return set({ peek: e.isRock, status: e.isRock ? 'The goggles show a rock. Only you know.' : 'The goggles show plain snow. Only you know.' });
+      case 'peek': return set({ peek: e.isRock, status: e.isRock ? 'Goggles: the next one is a rock.' : 'Goggles: the next one is snow.' });
       case 'reveal': {
         const { kind, shooter, target, isRock, damage, actionTx, resolveTx } = e;
         const row: LedgerRow = { round: (st.display ?? st.view)?.round ?? 0, kind, shooter, target, isRock, damage, actionTx, resolveTx };
@@ -69,10 +69,10 @@ export function createStore() {
       }
       case 'roundLoaded':
         return set({ peek: null, ledger: [...st.ledger, { round: e.round, kind: 'load', n: e.n, r: e.r, resolveTx: e.txHash }],
-          status: e.round === 1 ? `Round 1: ${e.r} rocks, ${e.n - e.r} plain.` : `Santa reloads with suspicious enthusiasm. ${e.r} rocks, ${e.n - e.r} plain.` });
-      case 'asleep': return set({ status: e.side === 'santa' ? 'Santa dozes off. Five more minutes…' : 'The music box gets you. Zzz…' });
+          status: `Round ${e.round}: ${e.r} rock${e.r === 1 ? '' : 's'}, ${e.n - e.r} snow.` });
+      case 'asleep': return set({ status: e.side === 'santa' ? 'Santa fell asleep.' : 'You fell asleep.' });
       case 'gameOver':
-        return set({ status: e.playerWon ? 'Santa is taking a nap. A long one. Merry Christmas.' : 'You see four Santas. All of them are laughing.' });
+        return set({ status: e.playerWon ? 'You win. Santa is out cold.' : 'Santa wins this time.' });
       default: return;
     }
   }
@@ -103,8 +103,9 @@ export function createStore() {
     /** The director's table (store.set is fine too); kept separate so tests and main read the same intent. */
     show: (v: GameView) => set({ display: v }),
     subscribe(f: (s: UiState) => void) { subs.add(f); return () => subs.delete(f); },
-    /** Player items as displayed: queued slots look used already (optimistic). */
-    tray: (): ItemId[] => shown()?.playerItems ?? [0, 0, 0, 0],
+    /** Player items as the scene shows them (director display, so a new round's items appear with the reload, not
+     *  before it), with queued slots looking used already (optimistic; zeroing a slot twice is harmless). */
+    tray: (): ItemId[] => { const v = st.display ?? st.view; return v ? optimistic(v).playerItems : [0, 0, 0, 0]; },
     reset: () => set({ display: null, queue: [], sent: [], peek: null, busy: false, animating: false, ledger: [], over: null, status: '' }),
   };
 }

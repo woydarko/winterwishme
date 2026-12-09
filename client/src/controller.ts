@@ -28,7 +28,7 @@ export function createController(deps: ControllerDeps) {
       // Otherwise they are cancelled and their optimistic effects roll back (director.sync).
       const v = store.get().view;
       const keep = v?.phase === 'AWAIT_PLAYER' && v.turn === 'player' ? queued.filter((i) => v.playerItems[i]) : [];
-      store.set({ queue: keep, sent: [], status: 'The elves dropped the snowball. Try again.' });
+      store.set({ queue: keep, sent: [], status: "That move didn't go through. Try again." });
       director.sync();
       console.warn('action failed', e);
     } finally {

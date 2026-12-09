@@ -54,6 +54,27 @@ describe('ChainBackend', () => {
     expect(events[2]).toMatchObject({ round: 1, n: 2, r: 1, txHash: '0xresolve' });
   });
 
+  it('start finishes a SETUP that is still pending instead of restarting (contract blocks the re-roll)', async () => {
+    const f = fake({ round: 0, remaining: 0 });
+    f.pending({ pendingKind: 1 }, [H(5)], [42n]);
+    f.onWait['0xresolve'] = () => { Object.assign(f.raw, { phase: 1, round: 1, nonce: 6n }); return []; };
+    const { b, events } = backend(f);
+    await b.start();
+    expect(f.sent.map(([fn]) => fn)).toEqual(['resolve']);
+    expect(events.at(-1)).toMatchObject({ type: 'state', view: { phase: 'AWAIT_PLAYER', round: 1 } });
+  });
+
+  it('starting over a match in play does not show the old match forfeit as a loss', async () => {
+    const f = fake();
+    f.onWait['0xstartGame'] = () => { f.pending({ pendingKind: 1, round: 0, remaining: 0 }, [H(5)], [42n]); return [
+      { eventName: 'GameOver', args: { playerWon: false } }, { eventName: 'GameStarted', args: {} }, { eventName: 'RevealPending', args: {} }]; };
+    f.onWait['0xresolve'] = () => { Object.assign(f.raw, { phase: 1, round: 1, nonce: 7n }); return []; };
+    const { b, events } = backend(f);
+    await b.start();
+    expect(events.some((e) => e.type === 'gameOver')).toBe(false);
+    expect(events.at(-1)).toMatchObject({ type: 'state', view: { phase: 'AWAIT_PLAYER' } });
+  });
+
   it("santa's turn: item use from logs, public aim, then his reveal", async () => {
     const f = fake();
     f.pending({ pendingKind: 2, pendingActor: 0, pendingAtSanta: true }, [H(0)], [false]);
@@ -122,6 +143,18 @@ describe('ChainBackend', () => {
     const later = backend(f, first.storage);
     await later.b.resume();
     expect(later.events.some((e) => e.type === 'peek')).toBe(false);
+  });
+
+  it('a goggles decrypt that failed is retried by Resume (owner: goggles wasted)', async () => {
+    const f = fake();
+    const { b, events } = backend(f);
+    await b.resume();
+    f.fhe.decryptUser = async () => { throw Object.assign(new Error('relayer down'), { code: 'RELAYER_REQUEST_FAILED' }); };
+    await expect(b.useGoggles([], 0)).rejects.toThrow('relayer down');
+    expect(events.some((e) => e.type === 'peek')).toBe(false);
+    f.fhe.decryptUser = async () => false;
+    await b.resume();
+    expect(events).toContainEqual({ type: 'peek', isRock: false, id: 'a5:peek:0' });
   });
 
   it('re-reads the nonce right before resolving and re-decrypts if it moved', async () => {

@@ -34,6 +34,12 @@ export interface SceneAPI {
    * when a loop starts/stops. Cue names are owned by the scene (exported list in scene/cues.ts).
    */
   onCue?(cb: (cue: string, opts?: ClipOpts) => void): void;
+  /** Optional (added Rev 4): Santa's head in CSS px (gingerbread health sits beside it), or null before mount. */
+  santaHeadScreen?(): { x: number; y: number } | null;
+  /** Optional (added Rev 4): a PNG data URL of the item's 3D model (UI icons), or null before mount. Cached. */
+  itemIcon?(item: ItemId): string | null;
+  /** Optional (added Rev 4): main menu framing. Santa slides to the right half, the player's mittens hide. */
+  setMenuView?(on: boolean): void;
   setReducedMotion(on: boolean): void;
   dispose(): void;
 }

@@ -25,18 +25,28 @@ export function createClients(account: Account, rpcUrl = DEFAULT_RPC) {
 
 export function createViemPort({ account, contract, publicClient, walletClient, queue, fees }: ReturnType<typeof createClients> & { account: Account; contract: Hex }): ChainPort {
   const player = account.address;
+  // Public RPCs are load-balanced: a read right after a receipt can hit a node a block behind and miss what the tx did
+  // (owner log: Hair Dryer receipt had RevealPending, getGame still said AWAIT_PLAYER, the next fire reverted).
+  // Only our own txs change our game, so read at the newest block a receipt came from; retry while that node catches up.
+  let seen: bigint | undefined;
+  async function at<T>(f: (blockNumber?: bigint) => Promise<T>): Promise<T> {
+    for (let i = 0; ; i++) {
+      try { return await f(seen); } catch (e) { if (seen === undefined || i >= 10) throw e; await new Promise((r) => setTimeout(r, 300)); }
+    }
+  }
   const read = (functionName: 'getGame' | 'getPendingHandles' | 'getNextHandle') =>
-    publicClient.readContract({ address: contract, abi, functionName, args: [player] });
+    at((blockNumber) => publicClient.readContract({ address: contract, abi, functionName, args: [player], blockNumber }));
   return {
     getGame: () => read('getGame') as Promise<RawGame>,
     getPendingHandles: () => read('getPendingHandles') as Promise<readonly Hex[]>,
     getNextHandle: () => read('getNextHandle') as Promise<Hex>,
-    planReply: (rock) => publicClient.readContract({ address: contract, abi, functionName: 'planReply', args: [player, rock] }),
+    planReply: (rock) => at((blockNumber) => publicClient.readContract({ address: contract, abi, functionName: 'planReply', args: [player, rock], blockNumber })),
     send: (functionName, args) => queue.enqueue(async (nonce, gas) =>
       walletClient.writeContract({ address: contract, abi, functionName, args, nonce, gas: gas ?? GAS[functionName], ...(await fees()) } as Parameters<typeof walletClient.writeContract>[0]),
     GAS[functionName]),
     async wait(hash) {
       const r = await publicClient.waitForTransactionReceipt({ hash, pollingInterval: POLL_MS });
+      if (seen === undefined || r.blockNumber > seen) seen = r.blockNumber;
       const mine = r.logs.filter((l) => l.address.toLowerCase() === contract.toLowerCase());
       const events = parseEventLogs({ abi, logs: mine }).filter((l) => (l.args as { player?: string }).player?.toLowerCase() === player.toLowerCase());
       return { status: r.status, events: events.map((l) => ({ eventName: l.eventName, args: l.args as Record<string, unknown> })) };

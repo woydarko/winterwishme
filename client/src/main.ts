@@ -1,3 +1,6 @@
+import '@fontsource/lilita-one';
+import '@fontsource/nunito/600.css';
+import '@fontsource/nunito/700.css';
 import './ui/styles.css';
 import { createScene } from './scene';
 import type { GameBackend } from './game/types';
@@ -6,14 +9,14 @@ import { createStore } from './store';
 import { createDirector } from './director';
 import { connect, createController } from './controller';
 import { mountHud, mountSceneTip } from './ui/hud';
+import { mountHealth } from './ui/health';
+import { setItemIcons } from './ui/items';
 import { showGameOver, showHowTo, showMenu, showTitle } from './ui/screens';
 import { createLedger } from './ui/ledger';
 import { createToasts, toastForError } from './ui/toast';
 import { createBanner } from './ui/banner';
-import { formatEther } from 'viem';
-import { cashOut, leftover, showWallet } from './ui/wallet';
-import { chainReady, CONTRACT, createSepoliaBackend, EXPLORER } from './chain/sepolia';
-import { winterWishMeAbi } from './chain/abi';
+import { cashOut, showWallet } from './ui/wallet';
+import { chainReady, createSepoliaBackend, EXPLORER } from './chain/sepolia';
 import { createAudio } from './audio';
 import { withLatencyLog } from './latency';
 import { createRecorder, exportLog, traceScene } from './debugLog';
@@ -81,6 +84,8 @@ const ctl = createController(deps);
 let unlocked = false;
 store.subscribe(() => { if (ctl.canAct() !== unlocked) { unlocked = !unlocked; rec('input', unlocked ? 'unlocked' : 'locked'); } });
 mountHud(root, store, ctl, { onLedger: () => ledger.toggle(), onMenu: () => openMenu() });
+mountHealth(root, store, scene);
+setItemIcons((id) => scene.itemIcon?.(id) ?? null);
 const ledger = createLedger(root, store, () => (mode === 'chain' ? EXPLORER : null));
 const toasts = createToasts(root);
 // Pre-warm the burner, viem clients and Zama SDK on the title screen (GDD §10.2.7).
@@ -105,7 +110,7 @@ store.subscribe((s) => {
     showGameOver(root, {
       playerWon: s.over!.playerWon, rounds: s.view?.round ?? 0,
       shots: store.get().ledger.filter((r) => r.kind !== 'load').length,
-      onLedger: () => ledger.toggle(), onAgain: () => void (chain ? playChain() : runMatch(deps.backend, true)),
+      onLedger: () => ledger.toggle(), onAgain: () => void (chain ? playChain() : runMatch(deps.backend)),
     });
   });
 });
@@ -116,6 +121,7 @@ function attach(backend: GameBackend) {
   unsubscribe?.();
   if (LATENCY) backend = withLatencyLog(backend);
   deps.backend = backend;
+  scene.setMenuView?.(false);
   overShown = false;
   director.reset();
   audio.stopLoops();
@@ -135,17 +141,10 @@ async function busy(f: () => Promise<void>) {
 }
 const resumeNow = () => void busy(() => deps.backend.resume());
 
-/** A match in progress resumes (refresh mid-reveal included; on-chain or saved practice); otherwise start one. */
-function runMatch(backend: GameBackend, fresh = false) {
+/** Always a fresh match (owner): a reload or quit drops the old one; startGame forfeits it on chain. */
+function runMatch(backend: GameBackend) {
   attach(backend);
-  return busy(async () => {
-    if (!fresh) {
-      await backend.resume();
-      const v = store.get().view;
-      if (v && (v.phase === 'AWAIT_PLAYER' || v.phase === 'PENDING_REVEAL')) return;
-    }
-    await backend.start();
-  });
+  return busy(() => backend.start());
 }
 
 function withHowTo(go: () => void) {
@@ -169,44 +168,40 @@ function openMenu() {
 }
 
 /** Sends the sled's leftover test ETH back to the wallet that funded it. Burner-signed, no popup. */
-async function returnLeftover() {
+let returning: Promise<void> = Promise.resolve(); // a new chain match waits for it: a cash-out must not drain a match
+function returnLeftover() { return (returning = returning.then(sendLeftover)); }
+async function sendLeftover() {
   const s = await sled;
   if (!s) return;
   try {
     await s.backend.settled(); // a resolve still confirming pays its gas from this balance
     const h = await cashOut(s);
-    if (h) toasts.show('Leftover test ETH sent back to your wallet.', [], { label: 'View tx', href: `${EXPLORER}/tx/${h}` }, 8000);
+    if (h) await s.publicClient.waitForTransactionReceipt({ hash: h }); // the wallet panel then reads the real balance
+    if (h) toasts.show('Your leftover test ETH was sent back.', [], { label: 'View tx', href: `${EXPLORER}/tx/${h}` }, 8000);
   } catch (e) {
     console.warn('cash out', e);
-    toasts.show('Could not send the leftover test ETH back yet.', [{ label: 'Return leftover ETH', run: () => void returnLeftover() }]);
+    toasts.show("Couldn't send your leftover ETH back.", [{ label: 'Try again', run: () => void returnLeftover() }]);
   }
 }
 
-/** Page load: leftover from an earlier session goes back automatically, unless a match on chain still needs it. */
-async function leftoverOnLoad() {
-  const s = await sled;
-  const value = s ? await leftover(s).catch(() => 0n) : 0n;
-  if (!s || !value) return;
-  const g = await s.publicClient.readContract({ address: CONTRACT, abi: winterWishMeAbi, functionName: 'getGame', args: [s.account.address] }).catch(() => null);
-  if (g && g.phase !== 1 && g.phase !== 2) return void returnLeftover(); // IDLE or OVER
-  toasts.show(`Your sled still holds ${Number(formatEther(value)).toFixed(4)} test ETH from an earlier game.`,
-    [{ label: 'Return leftover ETH', run: () => void returnLeftover() }]);
-}
-if (chainReady) void leftoverOnLoad();
+// Page load: leftover from an earlier session always goes back (old matches are never resumed); cashOut skips dust.
+if (chainReady) void returnLeftover();
 
 async function playChain() {
   const s = await sled;
-  if (!s) { toasts.show('Could not reach Sepolia right now. Practice works offline.'); return title(); }
+  await returning;
+  if (!s) { toasts.show("Couldn't reach Sepolia. Practice still works."); return title(); }
   mode = 'chain';
   showWallet(root, s, () => { audio.play('funded_chime'); withHowTo(() => void runMatch(s.backend)); });
 }
 
 function title() {
   audio.music('menu_theme');
+  scene.setMenuView?.(true);
   showTitle(root, {
     chainReady,
     onChain: () => void playChain(),
-    onPractice: () => { mode = 'practice'; withHowTo(() => void runMatch(createMockBackend({ delayMs: 2000, storage: localStorage }))); },
+    onPractice: () => { mode = 'practice'; withHowTo(() => void runMatch(createMockBackend({ delayMs: 2000 }))); },
     onHowTo: () => showHowTo(root, () => {}),
   });
 }

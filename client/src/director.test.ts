@@ -100,7 +100,7 @@ describe('director: turn banners (owner playtest)', () => {
     d.handle({ type: 'roundLoaded', round: 2, n: 4, r: 1, playerItems: [0, 0, 0, 0], santaItems: [0, 0, 0, 0] });
     d.handle({ type: 'state', view: view() });
     await d.idle();
-    expect(banners(log)).toEqual(['banner:Round 2 — 1 rock, 3 plain', 'banner:Your turn']);
+    expect(banners(log)).toEqual(['banner:Round 2: 1 rock, 3 snow', 'banner:Your turn']);
     expect(log.indexOf('banner:Your turn')).toBeGreaterThan(log.indexOf('play:B05_reload'));
   });
 
@@ -138,14 +138,14 @@ describe('director: turn banners (owner playtest)', () => {
     expect(banners(log)).toEqual(["banner:Santa's turn", 'banner:Your turn']);
   });
 
-  it('asleep Santa skips: "Santa is snoozing — your turn again"', async () => {
+  it('asleep Santa skips: "Santa is asleep. Your turn again"', async () => {
     const { d, log } = setup();
     d.handle({ type: 'state', view: view() });
     d.handle({ type: 'state', view: view({ santaAsleep: true, phase: 'PENDING_REVEAL' }) });
     d.handle({ type: 'reveal', kind: 'fire', shooter: 'player', target: 'santa', isRock: false, damage: 0 });
     d.handle({ type: 'state', view: view() });
     await d.idle();
-    expect(banners(log)).toEqual(['banner:Your turn', 'banner:Santa is snoozing — your turn again']);
+    expect(banners(log)).toEqual(['banner:Your turn', 'banner:Santa is asleep. Your turn again']);
   });
 
   it("holds Santa's move 1.5 s after his banner and the player's input 1 s after hers", async () => {
@@ -247,7 +247,7 @@ describe('director: v2 exchange plays as one continuous sequence', () => {
 });
 
 describe('director: HUD and status follow the animation (owner: "terlambat dan gak on point")', () => {
-  it('bumps reach the HUD on the impact frame, the slate after the hit, status and ledger at impact', async () => {
+  it('bumps and the slate reach the HUD on the impact frame, status and ledger at impact', async () => {
     const { scene, log } = fakeScene();
     const shownAt: string[] = [];
     const d = createDirector(scene, {
@@ -261,7 +261,20 @@ describe('director: HUD and status follow the animation (owner: "terlambat dan g
     await d.idle();
     expect(log).toEqual(['setTable', 'land:state', 'play:B03_fire:santa', 'play:B04_flight:santa', 'setTable', 'land:reveal',
       'play:A04_santaHitRock', 'setTable', 'land:state']);
-    expect(shownAt).toEqual(['0:0/3', '4:1/3', '7:1/2']); // bump at impact (still 3 left), slate after the hit clip
+    expect(shownAt).toEqual(['0:0/3', '4:1/2', '7:1/2']); // bump and slate at impact; the confirmed state agrees
+  });
+
+  it('the slate counts each shot at its impact, not after Santa\'s whole reply (owner: "slate not realtime")', async () => {
+    const { scene } = fakeScene();
+    const slate: string[] = [];
+    const d = createDirector(scene, { minSuspenseMs: 0, onShow: (v) => slate.push(`${v.remaining}/${v.remainingRocks}`) });
+    d.handle({ type: 'state', view: view({ remaining: 4, remainingRocks: 2 }) });
+    d.handle({ type: 'reveal', kind: 'fire', shooter: 'player', target: 'santa', isRock: false, damage: 0 });
+    d.handle({ type: 'reveal', kind: 'eject', shooter: 'santa', target: null, isRock: true, damage: 0 });
+    d.handle({ type: 'reveal', kind: 'fire', shooter: 'santa', target: 'player', isRock: true, damage: 1 });
+    d.handle({ type: 'state', view: view({ remaining: 1, remainingRocks: 0, playerBumps: 1 }) });
+    await d.idle();
+    expect(slate).toEqual(['4/2', '3/2', '2/1', '1/0', '1/0']);
   });
 });
 

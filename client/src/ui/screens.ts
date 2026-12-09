@@ -1,4 +1,7 @@
 // Full-screen panels: title, how to play, pause menu, game over.
+import type { ItemId } from '../game/types';
+import { ITEMS, itemIcon } from './items';
+import { cookie } from './health';
 export interface Panel { el: HTMLElement; close(): void }
 
 export function panel(root: HTMLElement, cls: string, html: string): Panel {
@@ -16,29 +19,68 @@ const on = (p: Panel, sel: string, fn: () => void) =>
   p.el.querySelector(sel)?.addEventListener('click', fn);
 
 export function showTitle(root: HTMLElement, o: { chainReady: boolean; onChain(): void; onPractice(): void; onHowTo(): void }) {
+  // Main menu: buttons on the left, the live scene (Santa idling at the table) on the right (scene.setMenuView).
   const p = panel(root, 'title', `
+    <span class="rope l" aria-hidden="true"></span><span class="rope r" aria-hidden="true"></span>
+    <p class="kicker">A snowball duel with Santa</p>
     <h1>Winter Wish Me</h1>
-    <p class="lede">Santa lost his job to a delivery drone. Now he sits at a picnic table in the woods with a snowball cannon.
-      Some snowballs have rocks inside. Nobody knows which: not you, not Santa, not the blockchain.</p>
-    <div class="row">
+    <nav class="menu-buttons">
       <button class="primary" data-chain ${o.chainReady ? '' : 'disabled'}>Play on Sepolia</button>
-      <button data-practice>Practice off-chain</button>
-      <button class="link" data-howto>How to play</button>
-    </div>
-    <p class="fine">${o.chainReady ? 'Sepolia play needs a wallet with a little test ETH. One popup to fund your sled, then none.'
-      : 'The Sepolia contract is not deployed yet. Practice works now.'}
-      Practice runs in your browser and is not checked on-chain.</p>`);
+      <button data-practice>Practice</button>
+      <button data-howto>How to play</button>
+    </nav>
+    <p class="fine">${o.chainReady ? 'Sepolia needs a wallet with a little test ETH.' : "Sepolia isn't ready yet. Try Practice."}
+      Practice runs in your browser only.</p>`);
+  p.el.insertAdjacentHTML('beforeend', '<div class="baubles" aria-hidden="true"><i></i><i></i><i></i></div>');
   on(p, '[data-chain]', () => { p.close(); o.onChain(); });
   on(p, '[data-practice]', () => { p.close(); o.onPractice(); });
   on(p, '[data-howto]', o.onHowTo);
   return p;
 }
 
-const CARDS = [
-  ['The goal', 'Give Santa four bumps on the head before he gives you four. Each rock is one bump.'],
-  ['Shooting', 'The slate shows how many rocks and plain snowballs are in the cannon, never the order. Blast Santa or blast yourself. Plain snow on yourself means you go again.'],
-  ['Items', 'Use items before you shoot. Goggles and the Hair Dryer act right away. The others are packed with your shot. Keys 1 to 4 use your tray, S and M fire.'],
-  ['Why encrypted?', 'The next snowball lives encrypted on Sepolia with Zama FHE. No explorer can read it, so nobody can peek. Not even Santa, who does his math on the ciphertext.'],
+const ROCK = '<i class="ico rock" aria-label="rock"></i>';
+const SNOW = '<i class="ico snow" aria-label="snow"></i>';
+const LOCK = `<svg class="lock" viewBox="0 0 64 72" aria-hidden="true"><path d="M16 30V20a16 16 0 0 1 32 0v10" fill="none" stroke="#3b1a08" stroke-width="9"/>
+  <path d="M16 30V20a16 16 0 0 1 32 0v10" fill="none" stroke="#c9ced6" stroke-width="5"/>
+  <rect x="6" y="28" width="52" height="40" rx="9" fill="#f6c93e" stroke="#3b1a08" stroke-width="4"/>
+  <circle cx="32" cy="45" r="5" fill="#3b1a08"/><rect x="29.5" y="46" width="5" height="12" rx="2" fill="#3b1a08"/></svg>`;
+const outcome = (ico: string, text: string) => `<li>${ico}<span>${text}</span></li>`;
+
+// How to play (owner: clear, simple words, a picture on every card, every item explained with its 3D model).
+const CARDS: [string, () => string][] = [
+  ['The goal', () => `
+    <div class="hero versus">
+      <div class="side"><span class="tag">You</span><div class="cookies">${cookie().repeat(4)}</div></div>
+      <span class="vs">VS</span>
+      <div class="side"><span class="tag">Santa</span><div class="cookies">${cookie().repeat(3)}${cookie(true)}</div></div>
+    </div>
+    <p>You and Santa each have <strong>4 gingerbread</strong>.</p>
+    <p>Get hit by a rock and one gingerbread turns gray. Turn all of Santa's gray to win!</p>`],
+  ['The cannon', () => `
+    <div class="hero balls">${'<i class="ico mystery">?</i>'.repeat(7)}</div>
+    <div class="hero slate-demo">${ROCK} 3 rocks <span class="dot"></span> ${SNOW} 4 snow</div>
+    <p>The cannon is loaded with <strong>rocks</strong> and <strong>snowballs</strong> in a secret order.</p>
+    <p>The board on the table shows how many of each are left, but never which one is next. Empty cannon? It reloads.</p>`],
+  ['Your turn', () => `
+    <p>Pick who to shoot:</p>
+    <div class="choices">
+      <div class="choice"><h3>Shoot Santa <kbd>S</kbd></h3><ul>
+        ${outcome(ROCK, 'Santa loses 1 gingerbread')}${outcome(SNOW, 'Nothing happens')}</ul>
+        <p class="after">Then it's Santa's turn.</p></div>
+      <div class="choice"><h3>Shoot yourself <kbd>M</kbd></h3><ul>
+        ${outcome(ROCK, 'You lose 1 gingerbread, turn over')}${outcome(SNOW, 'Safe! Shoot again')}</ul>
+        <p class="after">Good when most are snow.</p></div>
+    </div>`],
+  ['Items', () => `
+    <p>Use items <strong>before</strong> you shoot. Click one on the table or press <kbd>1</kbd>-<kbd>4</kbd>. Santa has items too!</p>
+    <div class="item-grid">${Object.entries(ITEMS).map(([id, it]) => `
+      <div class="item-card"><div class="icon-well">${itemIcon(Number(id) as Exclude<ItemId, 0>)}</div>
+        <div><h3>${it.name}</h3><p>${it.effect}</p></div></div>`).join('')}
+    </div>`],
+  ['Fair play', () => `
+    <div class="hero">${LOCK}</div>
+    <p>The snowball order is <strong>locked</strong> (encrypted) on the blockchain with Zama. Nobody can peek, not you and not Santa.</p>
+    <p>After every shot, open the <strong>Ledger</strong> <kbd>L</kbd> to see the proof.</p>`],
 ];
 
 export function showHowTo(root: HTMLElement, onDone: () => void) {
@@ -46,15 +88,20 @@ export function showHowTo(root: HTMLElement, onDone: () => void) {
   const p = panel(root, 'howto', '<div class="howto-body"></div>');
   const body = p.el.querySelector<HTMLElement>('.howto-body')!;
   const draw = () => {
-    const [h, t] = CARDS[i];
-    body.innerHTML = `<p class="step">${i + 1} / ${CARDS.length}</p><h2>${h}</h2><p>${t}</p>
-      <div class="row"><button class="primary" data-next>${i === CARDS.length - 1 ? 'Sit down at the table' : 'Next'}</button>
-      <button class="link" data-skip>Skip</button></div>`;
+    const [h, card] = CARDS[i];
+    const last = i === CARDS.length - 1;
+    body.innerHTML = `<h2>${h}</h2><div class="howto-text">${card()}</div>
+      <div class="howto-nav">
+        <button data-back ${i ? '' : 'disabled'}>Back</button>
+        <span class="page-dots" aria-label="Page ${i + 1} of ${CARDS.length}">${CARDS.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</span>
+        <button class="primary" data-next>${last ? "Let's play!" : 'Next'}</button>
+      </div>`;
     body.querySelector<HTMLElement>('[data-next]')!.focus();
   };
   body.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('button');
     if (!b) return;
+    if ('back' in b.dataset) { i = Math.max(0, i - 1); return draw(); }
     if ('next' in b.dataset && i < CARDS.length - 1) { i++; return draw(); }
     p.close();
     onDone();
@@ -66,26 +113,27 @@ export function showHowTo(root: HTMLElement, onDone: () => void) {
 export function showMenu(root: HTMLElement, o: { reducedMotion: boolean; muted: boolean; onMotion(on: boolean): void; onMute(on: boolean): void; onHowTo(): void; onQuit(): void; onDebugLog?(): void }) {
   const p = panel(root, 'menu', `
     <h2>Paused</h2>
-    <label><input type="checkbox" data-motion ${o.reducedMotion ? 'checked' : ''}> Reduce motion (no shakes or wobble)</label>
-    <label><input type="checkbox" data-mute ${o.muted ? 'checked' : ''}> Mute sound</label>
-    <div class="row"><button class="primary" data-resume>Back to the table</button>
-    <button data-howto>How to play</button><button class="link" data-quit>Leave the table</button></div>
+    <label><input type="checkbox" data-motion ${o.reducedMotion ? 'checked' : ''}> Less screen shake</label>
+    <label><input type="checkbox" data-mute ${o.muted ? 'checked' : ''}> Mute</label>
+    <div class="row"><button class="primary" data-resume>Resume</button>
+    <button data-howto>How to play</button><button class="link" data-quit>Quit to menu</button></div>
     ${o.onDebugLog ? '<p class="fine"><button class="link" data-debuglog>Copy debug log</button> <span data-debugmsg role="status"></span></p>' : ''}`);
   p.el.querySelector<HTMLInputElement>('[data-motion]')!.addEventListener('change', (e) => o.onMotion((e.target as HTMLInputElement).checked));
   p.el.querySelector<HTMLInputElement>('[data-mute]')!.addEventListener('change', (e) => o.onMute((e.target as HTMLInputElement).checked));
   on(p, '[data-resume]', p.close);
   on(p, '[data-howto]', () => { p.close(); o.onHowTo(); });
   on(p, '[data-quit]', () => { p.close(); o.onQuit(); });
-  if (o.onDebugLog) on(p, '[data-debuglog]', () => { o.onDebugLog!(); p.el.querySelector('[data-debugmsg]')!.textContent = 'Copied and downloaded.'; });
+  if (o.onDebugLog) on(p, '[data-debuglog]', () => { o.onDebugLog!(); p.el.querySelector('[data-debugmsg]')!.textContent = 'Copied.'; });
   return p;
 }
 
 export function showGameOver(root: HTMLElement, o: { playerWon: boolean; rounds: number; shots: number; onLedger(): void; onAgain(): void; cashOut?: () => void }) {
   const p = panel(root, 'over', `
-    <h2>${o.playerWon ? 'Santa is taking a nap. A long one. Merry Christmas.' : 'You see four Santas. All of them are laughing.'}</h2>
-    <p>${o.rounds} round${o.rounds === 1 ? '' : 's'}, ${o.shots} snowballs revealed and checked.</p>
+    <h2>${o.playerWon ? 'You win!' : 'Santa wins.'}</h2>
+    <p>${o.playerWon ? 'Santa is out cold. Merry Christmas.' : 'All your gingerbread is gone.'}
+      ${o.rounds} round${o.rounds === 1 ? '' : 's'}, ${o.shots} snowball${o.shots === 1 ? '' : 's'}.</p>
     <div class="row"><button class="primary" data-again>Play again</button>
-    <button data-ledger>Verify this match</button>${o.cashOut ? '<button class="link" data-cash>Cash out</button>' : ''}</div>`);
+    <button data-ledger>See the ledger</button>${o.cashOut ? '<button class="link" data-cash>Cash out</button>' : ''}</div>`);
   on(p, '[data-again]', () => { p.close(); o.onAgain(); });
   on(p, '[data-ledger]', o.onLedger);
   if (o.cashOut) on(p, '[data-cash]', o.cashOut);

@@ -133,7 +133,7 @@ describe('controller: instant items show their effect at once (owner playtest)',
     expect(store.shown()!.santaAsleep).toBe(true); // HUD badge at click
     await director.idle();
     expect(log.indexOf('loop:A06_santaAsleep')).toBeGreaterThan(log.indexOf('play:C_playerUseItem'));
-    expect(store.get().status).toMatch(/dozes off/);
+    expect(store.get().status).toMatch(/fell asleep/);
     expect(store.get().view!.santaAsleep).toBe(false); // nothing confirmed yet
   });
 

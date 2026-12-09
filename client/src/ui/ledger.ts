@@ -11,20 +11,19 @@ export function createLedger(root: HTMLElement, store: Store, explorerOf: () => 
     return `<a href="${explorer}/tx/${encodeURIComponent(hash)}" target="_blank" rel="noopener">${label}</a> `;
   };
   const row = (r: LedgerRow) => r.kind === 'load'
-    ? `<tr><td>${r.round}</td><td colspan="3">Cannon loaded: ${r.r} rock${r.r === 1 ? '' : 's'}, ${r.n - r.r} plain${explorer ? " (from the revealed FHE seed)" : ""}</td><td>${link('seed', r.resolveTx)}</td></tr>`
+    ? `<tr><td>${r.round}</td><td colspan="3">Loaded: ${r.r} rock${r.r === 1 ? '' : 's'}, ${r.n - r.r} snow</td><td>${link('seed', r.resolveTx)}</td></tr>`
     : `<tr><td>${r.round}</td><td>${who(r.shooter)}</td><td>${r.kind === 'eject' ? 'Hair Dryer' : who(r.target)}</td>
-       <td>${r.isRock ? 'Rock' : 'Plain'}${r.damage ? ` (+${r.damage})` : ''}</td><td>${link('action', r.actionTx)}${link('reveal', r.resolveTx)}</td></tr>`;
+       <td>${r.isRock ? 'Rock' : 'Snow'}${r.damage ? ` (-${r.damage})` : ''}</td><td>${link('action', r.actionTx)}${link('reveal', r.resolveTx)}</td></tr>`;
 
   function render() {
     if (!drawer) return;
     explorer = explorerOf();
     const rows = store.get().ledger;
     drawer.innerHTML = `<h2>Fairness Ledger</h2>
-      <p>Every snowball, checked by math. Not by elves.</p>
-      <p class="empty">${explorer ? 'Each reveal carries a Zama KMS proof that the contract checks on-chain. Follow the links to see it on Sepolia.'
-        : 'Practice game: these rows were computed in your browser, not on-chain.'}</p>
+      <p class="empty">${explorer ? 'Every reveal comes with a Zama proof that the contract checks. The links open Sepolia.'
+        : 'Practice game: worked out in your browser, not on-chain.'}</p>
       <table><thead><tr><th>Round</th><th>Shooter</th><th>Target</th><th>Result</th><th>Sepolia</th></tr></thead>
-      <tbody>${rows.length ? rows.map(row).join('') : '<tr><td colspan="5" class="empty">No snowballs revealed yet. Fire one.</td></tr>'}</tbody></table>
+      <tbody>${rows.length ? rows.map(row).join('') : '<tr><td colspan="5" class="empty">Nothing yet.</td></tr>'}</tbody></table>
       <p><button data-close>Close <kbd>L</kbd></button></p>`;
     drawer.querySelector('[data-close]')!.addEventListener('click', toggle);
   }

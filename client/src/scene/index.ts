@@ -10,7 +10,8 @@ import { AssetLoader } from './loaders';
 import { loadAssetCatalog, TABLE_LAYOUT } from './assetCatalog';
 import { ScreenFxVignetteShader } from './shaders';
 import { buildEnvironment, type EnvironmentRig } from './environment';
-import { buildProps, type PropsRig } from './props';
+import { buildProps, createItemMesh, type PropsRig } from './props';
+import type { ItemId } from '../game/types';
 import { buildPlayerHands, buildSanta, type PlayerHandsRig, type SantaRig } from './characters';
 import { SceneAnimator } from './animation';
 import { SceneInteraction } from './interaction';
@@ -38,6 +39,8 @@ export const createScene: CreateScene = (): SceneAPI => {
   let fxPass: ShaderPass | null = null;
   let mats: MaterialLibrary | null = null;
   let loader: AssetLoader | null = null;
+  let catalog: Awaited<ReturnType<typeof loadAssetCatalog>> | null = null;
+  const icons = new Map<ItemId, string>();
   let env: EnvironmentRig | null = null;
   let props: PropsRig | null = null;
   let santa: SantaRig | null = null;
@@ -60,12 +63,48 @@ export const createScene: CreateScene = (): SceneAPI => {
   const lookEuler = new THREE.Euler(0, 0, 0, 'YXZ');
   const lookQuat = new THREE.Quaternion();
 
+  let menuOn = false;
+  let menuK = 0; // 0 = table view, 1 = menu view (eased)
+  const headPos = new THREE.Vector3();
   const baseCamPos = TABLE_LAYOUT.camPos.clone();
   const baseLookTarget = TABLE_LAYOUT.camLookTarget.clone();
 
   function computeBaseFov(aspect: number): number {
     // Keep Santa, both trays, cannon, and slate readable at both 16:9 and 4:3
     return aspect < 1.55 ? THREE.MathUtils.clamp(52 * (1.55 / aspect), 52, 62) : 52;
+  }
+
+  /** One-off: each item model rendered on a transparent square in a throwaway renderer, kept as data URLs. */
+  function renderIcons(m: MaterialLibrary, cat: NonNullable<typeof catalog>) {
+    const size = 160;
+    const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    r.setSize(size, size, false);
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.0;
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    const s = new THREE.Scene();
+    s.add(new THREE.HemisphereLight(0xffffff, 0x6f86b8, 1.1));
+    const sun = new THREE.DirectionalLight(0xfff1dd, 1.9);
+    sun.position.set(2, 4, 3);
+    s.add(sun);
+    const cam = new THREE.PerspectiveCamera(28, 1, 0.01, 50);
+    const box = new THREE.Box3(), center = new THREE.Vector3(), dim = new THREE.Vector3();
+    for (const id of [1, 2, 3, 4, 5, 6] as ItemId[]) {
+      const mesh = createItemMesh(id, m, (g) => g, (x) => x, cat);
+      s.add(mesh);
+      box.setFromObject(mesh).getCenter(center);
+      box.getSize(dim);
+      const d = (Math.max(dim.x, dim.y, dim.z) / (2 * Math.tan(THREE.MathUtils.degToRad(14)))) * 1.15;
+      cam.position.set(center.x + d * 0.35, center.y + d * 0.45, center.z + d * 0.82);
+      cam.lookAt(center);
+      r.render(s, cam);
+      // A short blob: URL, not a ~10 KB data: URL, so HUD markup stays small (it is rebuilt on store changes).
+      const bin = atob(r.domElement.toDataURL('image/png').split(',')[1]);
+      icons.set(id, URL.createObjectURL(new Blob([Uint8Array.from(bin, (c) => c.charCodeAt(0))], { type: 'image/png' })));
+      s.remove(mesh);
+    }
+    r.dispose();
+    r.forceContextLoss();
   }
 
   const api: SceneAPI = {
@@ -102,7 +141,7 @@ export const createScene: CreateScene = (): SceneAPI => {
       mats = new MaterialLibrary();
       loader = new AssetLoader();
       loader.setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
-      const catalog = await loadAssetCatalog(loader);
+      catalog = await loadAssetCatalog(loader);
       if (disposed) return;
 
       env = buildEnvironment(mats, catalog);
@@ -223,6 +262,15 @@ export const createScene: CreateScene = (): SceneAPI => {
         hands.root.position.copy(camera.position);
         hands.root.quaternion.copy(camera.quaternion);
 
+        // Menu view: shift the frame so Santa sits in the right half; the menu buttons take the left.
+        const menuTarget = menuOn ? 1 : 0;
+        menuK = reducedMotion ? menuTarget : menuK + (menuTarget - menuK) * Math.min(1, dt * 4);
+        if (Math.abs(menuK - menuTarget) < 0.001) menuK = menuTarget;
+        const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
+        if (menuK > 0) camera.setViewOffset(w, h, -w * 0.24 * menuK, 0, w, h);
+        else if (camera.view?.enabled) camera.clearViewOffset();
+        hands.root.visible = menuK < 0.5;
+
         env.update(elapsed, reducedMotion, pr);
         props.update(dt, elapsed, reducedMotion);
         santa.updateIdleBumps(dt, elapsed, reducedMotion);
@@ -243,8 +291,9 @@ export const createScene: CreateScene = (): SceneAPI => {
       }
       props.syncItems(state.playerItems, state.santaItems);
       props.updateSlate(state.remaining, state.remainingRocks);
-      santa.queueBumps(state.santaBumps);
-      hands.queueBumps(state.playerBumps);
+      // Health is gingerbread in the UI now (owner): no 3D bumps or dizzy stars on the heads.
+      santa.queueBumps(0);
+      hands.queueBumps(0);
       interaction?.syncOccupancy(state.playerItems, state.santaItems);
       animator?.clearKoStates(state.santaBumps < 4, state.playerBumps < 4);
     },
@@ -276,6 +325,23 @@ export const createScene: CreateScene = (): SceneAPI => {
 
     onCue(cb): void {
       cueCbs.push(cb);
+    },
+
+    santaHeadScreen() {
+      if (!santa || !camera || !renderer) return null;
+      santa.head.getWorldPosition(headPos).project(camera);
+      const el = renderer.domElement;
+      return { x: (headPos.x + 1) / 2 * el.clientWidth, y: (1 - headPos.y) / 2 * el.clientHeight };
+    },
+
+    itemIcon(item: ItemId): string | null {
+      if (!mats || !catalog || !item) return null;
+      if (!icons.size) renderIcons(mats, catalog);
+      return icons.get(item) ?? null;
+    },
+
+    setMenuView(on: boolean): void {
+      menuOn = on;
     },
 
     setReducedMotion(on: boolean): void {

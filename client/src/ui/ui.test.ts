@@ -22,7 +22,7 @@ describe('error toasts', () => {
     const resume = vi.fn();
     toastForError(createToasts(root), { type: 'error', code: 'relayer', message: 'fetch failed' }, { topUp: vi.fn(), resume });
     expect(root.querySelector('a')!.getAttribute('href')).toBe('https://status.zama.org');
-    [...root.querySelectorAll('button')].find((b) => /resume/i.test(b.textContent!))!.click();
+    [...root.querySelectorAll('button')].find((b) => /try again/i.test(b.textContent!))!.click();
     expect(resume).toHaveBeenCalled();
   });
 });

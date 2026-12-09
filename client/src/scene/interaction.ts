@@ -123,10 +123,6 @@ export class SceneInteraction {
       kind: 'cannon',
     });
 
-    // Dedicated "MYSELF" plaque hitbox (always triggers 'player')
-    makeHitBox(0.28, 0.14, 0.16, TABLE_LAYOUT.myselfPos.x, TABLE_LAYOUT.myselfPos.y + 0.025, TABLE_LAYOUT.myselfPos.z, {
-      kind: 'myself',
-    });
 
     this.onPointerMoveBound = (e) => this.handlePointerMove(e);
     this.onPointerDownBound = (e) => this.handlePointerDown(e);

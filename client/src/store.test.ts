@@ -28,17 +28,25 @@ describe('store', () => {
     s.apply({ type: 'gameOver', playerWon: true });
     expect(s.get().over).toEqual({ playerWon: true });
   });
+  it("a new round's items stay hidden until the scene shows the reload (owner bug)", () => {
+    const s = createStore();
+    s.show(view({ playerItems: [0, 0, 0, 0] })); // the table as the director shows it: round 1 used up
+    s.apply({ type: 'state', view: view({ playerItems: [4, 5, 0, 0] }) }); // round 2 state, reload not played yet
+    expect(s.tray()).toEqual([0, 0, 0, 0]);
+    s.show(view({ playerItems: [4, 5, 0, 0] })); // reload landed
+    expect(s.tray()).toEqual([4, 5, 0, 0]);
+  });
 });
 
 describe('store: waits show only the in-world status line (owner: no elves hint, no slow-chain note)', () => {
-  it('a long wait keeps "Lighting the fuse…" with no timed text', () => {
+  it('a long wait keeps "The fuse is burning." with no timed text', () => {
     vi.useFakeTimers();
     try {
       const s = createStore();
       s.land({ type: 'waiting', kind: 'fire', secretAim: false });
       s.apply({ type: 'state', view: view({ phase: 'PENDING_REVEAL' }) });
       vi.advanceTimersByTime(120_000);
-      expect(s.get().status).toBe('Lighting the fuse…');
+      expect(s.get().status).toBe('The fuse is burning.');
     } finally {
       vi.useRealTimers();
     }
@@ -51,7 +59,7 @@ describe('store: waits show only the in-world status line (owner: no elves hint,
     expect(s.get()).toMatchObject({ view: { playerBumps: 1 }, ledger: [], status: '', display: null });
     s.show(view({ playerBumps: 2 }));
     s.land({ type: 'reveal', kind: 'fire', shooter: 'santa', target: 'player', isRock: true, damage: 1 });
-    expect(s.get()).toMatchObject({ display: { playerBumps: 2 }, status: 'BONK! You take a bump.' });
+    expect(s.get()).toMatchObject({ display: { playerBumps: 2 }, status: 'Rock! You lose a gingerbread.' });
     expect(s.get().ledger).toHaveLength(1);
   });
 });

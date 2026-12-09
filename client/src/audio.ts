@@ -42,7 +42,7 @@ export const CUE_SFX: Record<Cue, Spec | null> = {
   'santa.oof': { n: 'santa_oof' },
   'santa.laugh': { n: 'santa_laugh' },
   'santa.chuckle': { n: 'santa_chuckle' },
-  'santa.hiccup': { n: 'santa_hiccup', gain: 0.7 },
+  'santa.hiccup': null, // owner: hiccup sound removed (annoying)
   'santa.ko': null, // ends loops + music
   'ko.thud': { n: 'ko_thud' },
   'round.bell': { n: 'round_bell' },

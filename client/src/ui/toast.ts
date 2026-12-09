@@ -25,7 +25,7 @@ export function createToasts(root: HTMLElement) {
       t.append(b);
     }
     const close = document.createElement('button');
-    close.textContent = 'Dismiss';
+    close.textContent = 'Close';
     close.addEventListener('click', () => t.remove());
     t.append(close);
     box.append(t);
@@ -39,9 +39,9 @@ export type Toasts = ReturnType<typeof createToasts>;
 export function toastForError(toasts: Toasts, e: Extract<GameEvent, { type: 'error' }>, act: { topUp(): void; resume(): void }) {
   toasts.clear();
   if (e.code === 'insufficientFunds')
-    return toasts.show('Your sled is out of ETH. Top it up and the game picks up where it stopped.', [{ label: 'Top up', run: act.topUp }]);
+    return toasts.show('Your sled ran out of ETH.', [{ label: 'Top up', run: act.topUp }]);
   if (e.code === 'relayer')
-    return toasts.show("The elves' decoder is not answering. Your game is safe on-chain.", [{ label: 'Resume', run: act.resume }],
+    return toasts.show("Zama's decoder isn't answering. Your game is saved.", [{ label: 'Try again', run: act.resume }],
       { label: 'Zama status', href: 'https://status.zama.org' });
-  return toasts.show('The elves dropped the snowball. Your game is safe on-chain.', [{ label: 'Resume', run: act.resume }]);
+  return toasts.show("That move didn't go through. Your game is saved.", [{ label: 'Try again', run: act.resume }]);
 }

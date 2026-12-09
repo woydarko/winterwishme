@@ -34,8 +34,9 @@ export async function createFhe({ publicClient, walletClient, contract, relayer 
 export async function retryAcl<T>(f: () => Promise<T>, tries = 6, delayMs = 1500): Promise<T> {
   for (let i = 1; ; i++) {
     try { return await f(); } catch (e) {
-      const code = (e as { code?: string }).code;
-      if (i >= tries || (code !== 'DECRYPTION_FAILED' && code !== 'NOT_ENTITLED')) throw e; // SDK 3.9 reports the lag as NOT_ENTITLED
+      const { code, retryable } = e as { code?: string; retryable?: boolean };
+      // SDK 3.9 reports the ACL lag as NOT_ENTITLED; NO_CIPHERTEXT = coprocessor not done yet; `retryable` = relayer busy/rate-limited
+      if (i >= tries || !(retryable || code === 'DECRYPTION_FAILED' || code === 'NOT_ENTITLED' || code === 'NO_CIPHERTEXT')) throw e;
       await new Promise((r) => setTimeout(r, delayMs));
     }
   }

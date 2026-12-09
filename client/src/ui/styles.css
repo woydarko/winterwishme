@@ -1,19 +1,34 @@
-/* Winter Wish Me overlay. Direction: GDD §12 — dusk clearing, warm string-light amber against cold snow.
-   Cards read like a cream menu card at a picnic table; HUD panels are dark ink so the 3D scene stays the focus.
-   One accent (amber) marks the primary action only. */
+/* Winter Wish Me overlay. Owner reference: cartoon wooden panels with thick dark outlines, fat snow caps,
+   small title plaques on top, snowy wooden buttons and Christmas ornaments (holly, Santa hat, pines, snowman).
+   All art here is our own CSS/SVG. */
 :root {
-  --ink: #16202b;
-  --ink-2: #223142;
-  --cream: #f7f1e6;
-  --cream-ink: #2a2420;
-  --snow: #fdfdfb;
+  --wood-1: #d5884a;
+  --wood-2: #b4642d;
+  --wood-3: #93491d;
+  --wood-dark: #3b1a08;
+  --wood-deep: #6a3213;
+  --cream: #fff1cf;
+  --cream-ink: #2b1a10;
+  --leaf: #8ed43c;
+  --leaf-2: #5a9e1c;
+  --leaf-dark: #234a0b;
+  --gold: #f6c93e;
+  --berry: #d8262b;
+  --snow: #ffffff;
   --rock: #7c8088;
-  --amber: #e9a23b;
-  --amber-ink: #2a1a05;
-  --bump: #f29bb0;
-  --muted: #b9c3cf;
-  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
-  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --display: 'Lilita One', 'Luckiest Guy', 'Arial Rounded MT Bold', 'Segoe UI Black', 'Arial Black', sans-serif;
+  --sans: 'Nunito', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  --planks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='72'%3E%0A%3Cg fill='none' stroke='%236e3412' stroke-linecap='round' opacity='.5' stroke-width='1.6'%3E%0A%3Cpath d='M8 9q30-5 62 0t60 0'/%3E%3Cpath d='M124 21q26 4 52 0t44 2'/%3E%3Cpath d='M26 47q40-6 82 0'/%3E%3Cpath d='M148 58q30 5 62 0t26-1'/%3E%0A%3Cellipse cx='204' cy='12' rx='6' ry='2.6'/%3E%3Cpath d='M14 26q20 3 40 0'/%3E%3C/g%3E%0A%3Cg fill='%234f230b' opacity='.75'%3E%3Crect y='33' width='240' height='3'/%3E%3Crect y='69' width='240' height='3'/%3E%0A%3Crect x='178' y='0' width='3' height='33'/%3E%3Crect x='66' y='36' width='3' height='33'/%3E%3C/g%3E%0A%3Cg fill='%23f2b273' opacity='.35'%3E%3Crect y='36' width='240' height='1.5'/%3E%3Crect y='0' width='240' height='1.5'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 240px 72px;
+  --wood: var(--planks), linear-gradient(180deg, var(--wood-1), var(--wood-2) 55%, var(--wood-3));
+  --snow-mid: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 72 36'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='.35' stop-color='%23fff'/%3E%3Cstop offset='.72' stop-color='%23e9f2fb'/%3E%3Cstop offset='1' stop-color='%23bcd4ec'/%3E%3C/linearGradient%3E%3C/defs%3E %3Cpath fill='%238fb0d3' opacity='.55' d='M0 16C10 8 26 8 36 14C46 8 62 8 72 16V28C66 28 62 29 58 29C56 36 50 36 48 30C40 28 20 29 0 28Z'/%3E %3Cpath fill='url(%23s)' d='M0 14C10 6 26 6 36 12C46 6 62 6 72 14V26C66 26 62 27 58 27C56 34 50 34 48 28C40 26 20 27 0 26Z'/%3E %3Cpath fill='none' stroke='%23fff' stroke-width='1.6' stroke-linecap='round' opacity='.9' d='M6 11C12 8 20 8 26 9M44 9C50 7 58 7 64 9'/%3E %3Cg fill='%23fff'%3E%3Ccircle cx='20' cy='16' r='.9'/%3E%3Ccircle cx='55' cy='18' r='.8'/%3E%3Ccircle cx='33' cy='21' r='.6'/%3E%3C/g%3E %3Cg fill='%23a9c4e0' opacity='.6'%3E%3Ccircle cx='14' cy='22' r='1'/%3E%3Ccircle cx='42' cy='20' r='.8'/%3E%3C/g%3E%3C/svg%3E");
+  --snow-l: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 36'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='.35' stop-color='%23fff'/%3E%3Cstop offset='.72' stop-color='%23e9f2fb'/%3E%3Cstop offset='1' stop-color='%23bcd4ec'/%3E%3C/linearGradient%3E%3C/defs%3E %3Cpath fill='%238fb0d3' opacity='.55' d='M30 16C22 12 10 11 5 16C1 20 0 24 1 29C1 34 3 36 6 36C9 36 8 32 10 30C16 29 24 28 30 28Z'/%3E %3Cpath fill='url(%23s)' d='M30 14C22 10 10 9 5 14C1 18 0 22 1 27C1 32 3 35 6 34C9 33 8 30 10 28C16 27 24 26 30 26Z'/%3E %3Cpath fill='none' stroke='%23fff' stroke-width='1.6' stroke-linecap='round' opacity='.9' d='M8 13C12 11 18 11 24 12'/%3E %3Ccircle cx='16' cy='19' r='.8' fill='%23fff'/%3E%3C/svg%3E");
+  --snow-r: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 36'%3E%3Cg transform='translate(30 0) scale(-1 1)'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='.35' stop-color='%23fff'/%3E%3Cstop offset='.72' stop-color='%23e9f2fb'/%3E%3Cstop offset='1' stop-color='%23bcd4ec'/%3E%3C/linearGradient%3E%3C/defs%3E %3Cpath fill='%238fb0d3' opacity='.55' d='M30 16C22 12 10 11 5 16C1 20 0 24 1 29C1 34 3 36 6 36C9 36 8 32 10 30C16 29 24 28 30 28Z'/%3E %3Cpath fill='url(%23s)' d='M30 14C22 10 10 9 5 14C1 18 0 22 1 27C1 32 3 35 6 34C9 33 8 30 10 28C16 27 24 26 30 26Z'/%3E %3Cpath fill='none' stroke='%23fff' stroke-width='1.6' stroke-linecap='round' opacity='.9' d='M8 13C12 11 18 11 24 12'/%3E %3Ccircle cx='16' cy='19' r='.8' fill='%23fff'/%3E%3C/g%3E%3C/svg%3E");
+  --holly: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 44'%3E%3Cdefs%3E %3ClinearGradient id='l' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%236fd07a'/%3E%3Cstop offset='.55' stop-color='%232f8f40'/%3E%3Cstop offset='1' stop-color='%23185c27'/%3E%3C/linearGradient%3E %3CradialGradient id='b' cx='.35' cy='.3' r='.75'%3E%3Cstop offset='0' stop-color='%23ff8a8a'/%3E%3Cstop offset='.45' stop-color='%23e0262f'/%3E%3Cstop offset='1' stop-color='%238e0f18'/%3E%3C/radialGradient%3E%3C/defs%3E %3Cg stroke='%230f3a1a' stroke-width='1.8' stroke-linejoin='round' fill='url(%23l)'%3E %3Cpath d='M30 24C24 20 20 22 15 19c1 3-2 4 0 7-4 0-5 3-8 3 4 3 9 3 13 1 0 2 3 3 5 2-1-3 2-5 5-8z'/%3E %3Cpath d='M32 22c3-6 1-10 4-15-3 1-4-2-7 0 0-4-3-5-3-8-3 4-3 9-1 13-2 0-3 3-2 5 3-1 5 2 9 5z' transform='rotate(70 32 22)'/%3E%3C/g%3E %3Cg fill='none' stroke='%23b9f0a8' stroke-width='1.1' stroke-linecap='round' opacity='.8'%3E%3Cpath d='M28 24Q20 24 11 27'/%3E%3Cpath d='M33 21Q39 16 45 11'/%3E%3C/g%3E %3Cg stroke='%235a0b12' stroke-width='1.2' fill='url(%23b)'%3E%3Ccircle cx='31' cy='25' r='5'/%3E%3Ccircle cx='38' cy='28' r='4.5'/%3E%3Ccircle cx='33' cy='32' r='4.5'/%3E%3C/g%3E %3Cg fill='%23fff' opacity='.85'%3E%3Cellipse cx='29.4' cy='23.2' rx='1.6' ry='1.1'/%3E%3Cellipse cx='36.6' cy='26.4' rx='1.3' ry='.9'/%3E%3Cellipse cx='31.6' cy='30.4' rx='1.3' ry='.9'/%3E%3C/g%3E%3C/svg%3E");
+  --hat: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 52'%3E%3Cdefs%3E %3ClinearGradient id='r' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ff5a55'/%3E%3Cstop offset='.5' stop-color='%23d8262b'/%3E%3Cstop offset='1' stop-color='%238e1116'/%3E%3C/linearGradient%3E %3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='1' stop-color='%23cfe0f1'/%3E%3C/linearGradient%3E %3CradialGradient id='p' cx='.35' cy='.3' r='.8'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='1' stop-color='%23bcd2e8'/%3E%3C/radialGradient%3E%3C/defs%3E %3Cpath d='M8 38Q12 10 40 6Q54 5 56 20Q47 14 38 19Q30 26 30 38Z' fill='url(%23r)' stroke='%234a0a0c' stroke-width='2.2' stroke-linejoin='round'/%3E %3Cpath d='M15 30Q20 15 36 10' fill='none' stroke='%23ff9b95' stroke-width='2.4' stroke-linecap='round' opacity='.75'/%3E %3Cpath d='M3 37Q20 30 38 36Q41 44 36 48Q20 44 5 48Q0 44 3 37Z' fill='url(%23f)' stroke='%237f9fc2' stroke-width='1.8' stroke-linejoin='round'/%3E %3Cg fill='%23a9c4e0' opacity='.7'%3E%3Ccircle cx='10' cy='42' r='1.3'/%3E%3Ccircle cx='17' cy='40' r='1.1'/%3E%3Ccircle cx='24' cy='41' r='1.3'/%3E%3Ccircle cx='31' cy='40' r='1.1'/%3E%3Ccircle cx='14' cy='45' r='1'/%3E%3Ccircle cx='28' cy='44.5' r='1'/%3E%3C/g%3E %3Ccircle cx='55' cy='22' r='7' fill='url(%23p)' stroke='%237f9fc2' stroke-width='1.8'/%3E%3Ccircle cx='53' cy='20' r='2' fill='%23fff'/%3E%3C/svg%3E");
+  --deco: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 56'%3E%3Cdefs%3E %3ClinearGradient id='t' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%235fc46c'/%3E%3Cstop offset='.6' stop-color='%232a8238'/%3E%3Cstop offset='1' stop-color='%23175426'/%3E%3C/linearGradient%3E %3CradialGradient id='w' cx='.35' cy='.3' r='.8'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='.7' stop-color='%23eef5fc'/%3E%3Cstop offset='1' stop-color='%23b6cfe8'/%3E%3C/radialGradient%3E %3ClinearGradient id='k' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%238a4a1e'/%3E%3Cstop offset='1' stop-color='%235a2c10'/%3E%3C/linearGradient%3E%3C/defs%3E %3Cg stroke='%230f3a1a' stroke-width='1.8' stroke-linejoin='round'%3E %3Crect x='12' y='44' width='6' height='8' rx='1' fill='url(%23k)' stroke='%233b1a08'/%3E %3Cpath d='M15 4L27 22H22L30 34H24L32 46H-2L6 34H0L8 22H3Z' fill='url(%23t)'/%3E %3Crect x='97' y='46' width='5' height='7' rx='1' fill='url(%23k)' stroke='%233b1a08'/%3E %3Cpath d='M99.5 18L109 31H105L112 42H107L114 50H85L92 42H87L94 31H90Z' fill='url(%23t)'/%3E%3C/g%3E %3Cg fill='%23fff'%3E%3Cpath d='M15 4L20 11Q15 13 10 11Z'/%3E%3Cpath d='M8 22H22Q18 26 15 24Q12 26 8 22Z'/%3E%3Cpath d='M5 34H25Q20 38 15 36Q10 38 5 34Z'/%3E%3Cpath d='M99.5 18L103 23Q99.5 25 96 23Z'/%3E%3Cpath d='M90 31H109Q104 34 99.5 33Q95 34 90 31Z'/%3E%3C/g%3E %3Cg fill='%23f6c93e' stroke='%237a5410' stroke-width='.6'%3E%3Ccircle cx='12' cy='28' r='1.7'/%3E%3Ccircle cx='21' cy='40' r='1.7'/%3E%3Ccircle cx='103' cy='38' r='1.5'/%3E%3C/g%3E %3Cg fill='%23e0262f' stroke='%235a0b12' stroke-width='.6'%3E%3Ccircle cx='19' cy='17' r='1.6'/%3E%3Ccircle cx='9' cy='41' r='1.6'/%3E%3Ccircle cx='95' cy='45' r='1.5'/%3E%3C/g%3E %3Cg stroke='%237f9fc2' stroke-width='1.6'%3E%3Ccircle cx='60' cy='42' r='11' fill='url(%23w)'/%3E%3Ccircle cx='60' cy='23' r='8' fill='url(%23w)'/%3E%3C/g%3E %3Cpath d='M51 29Q60 33 69 29L69 33Q60 37 51 33Z' fill='%23d8262b' stroke='%234a0a0c' stroke-width='1.2'/%3E %3Cpath d='M64 32L67 40L63 40Z' fill='%23d8262b' stroke='%234a0a0c' stroke-width='1'/%3E %3Cg fill='%232b1a10'%3E%3Ccircle cx='57' cy='21' r='1.3'/%3E%3Ccircle cx='63' cy='21' r='1.3'/%3E%3Ccircle cx='60' cy='39' r='1.3'/%3E%3Ccircle cx='60' cy='44' r='1.3'/%3E%3C/g%3E %3Cpath d='M60 24L67 25.6Q63 27.4 60 26.6Z' fill='%23f08a24' stroke='%238a4210' stroke-width='.6'/%3E %3Cpath d='M51 16H69L67 13H64V6Q60 4 56 6V13H53Z' fill='%232b1a10'/%3E%3Crect x='56' y='11' width='8' height='2' fill='%23d8262b'/%3E %3Cg fill='%23fff' opacity='.9'%3E%3Ccircle cx='56.5' cy='19.5' r='.5'/%3E%3Ccircle cx='62.5' cy='19.5' r='.5'/%3E%3C/g%3E%3C/svg%3E");
+  /* Cartoon text: cream fill, dark outline, a hard drop. */
+  --outline: -1.5px -1.5px 0 var(--wood-dark), 1.5px -1.5px 0 var(--wood-dark), -1.5px 1.5px 0 var(--wood-dark), 1.5px 1.5px 0 var(--wood-dark), 0 3px 0 var(--wood-dark);
+  --rim: inset 0 0 0 3px rgb(255 196 130 / 0.55), inset 0 0 0 6px rgb(80 34 8 / 0.35), inset 0 -10px 18px rgb(60 20 4 / 0.35);
   font-family: var(--sans);
   color: var(--snow);
   background: #0f1820;
@@ -24,96 +39,242 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
 #ui button, #ui a, #ui input, #ui .panel, #ui .hud section, #ui .drawer, #ui .toast { pointer-events: auto; }
 
-button {
-  font: 600 0.95rem var(--sans);
-  padding: 0.6rem 1rem;
-  border-radius: 6px;
-  border: 1px solid #3c4d60;
-  background: var(--ink-2);
-  color: var(--snow);
-  cursor: pointer;
+/* ---- Wooden boards: every card, HUD box, toast, plaque. Snow sits on top (::before). ---- */
+.panel .card, .hud section, .toast, .drawer, .ticker, .banner, .health.player, .health.santa, .panel h2 {
+  background: var(--wood); color: var(--cream); border: 4px solid var(--wood-dark); border-radius: 18px;
+  box-shadow: var(--rim), 0 6px 0 #230f03, 0 14px 26px rgb(0 0 0 / 0.45);
 }
-button:hover:not(:disabled) { background: #2d4055; }
-button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
-button:disabled, button[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }
-button.primary { background: var(--amber); color: var(--amber-ink); border-color: var(--amber); }
-button.primary:hover:not(:disabled) { background: #f3b558; }
-button.link { background: none; border-color: transparent; text-decoration: underline; color: inherit; }
-kbd { font: 600 0.7rem var(--sans); border: 1px solid currentColor; border-radius: 3px; padding: 0 0.3em; opacity: 0.8; margin-left: 0.35em; }
+.card, .hud section, .toast { position: relative; } /* .banner, .drawer, .health, .ticker are fixed: already positioned */
+.panel .card::before, .hud section::before, .toast::before, .banner::before, .ticker::before, .health.player::before, .panel h2::before {
+  --h: 42px; --bw: 4px; z-index: 1;
+}
+/* Snow in three slices: rounded ends + a repeating middle, so the drifts keep one size on any width and the cap
+   spans exactly the element's outer edge (left/right = -border width). */
+.panel .card::before, .hud section::before, .toast::before, .banner::before, .ticker::before, .health.player::before, .panel h2::before,
+button:not(.link):not(.slot)::before {
+  content: ''; position: absolute; left: calc(-1 * var(--bw, 4px)); right: calc(-1 * var(--bw, 4px));
+  top: calc(-0.56 * var(--h, 30px) - var(--bw, 4px) + 4px); height: var(--h, 30px); padding: 0 calc(var(--h, 30px) * 0.8);
+  background: var(--snow-l) left top / auto 100% no-repeat border-box, var(--snow-r) right top / auto 100% no-repeat border-box,
+    var(--snow-mid) left top / auto 100% repeat-x content-box;
+  filter: drop-shadow(0 2px 1.5px rgb(20 40 70 / 0.3)); pointer-events: none;
+}
+.hud section::before, .toast::before, .ticker::before, .health.player::before { --h: 32px; }
+/* Ornaments: holly on the top-right corner, a Santa hat on the pause board, pines and a snowman on the menu sign. */
+.panel .card::after, .hud section.slate::after {
+  content: ''; position: absolute; right: -18px; top: -24px; width: 66px; height: 46px; z-index: 2; transform: scaleX(-1);
+  background: var(--holly) center / contain no-repeat; filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.4)); pointer-events: none;
+}
+.panel.menu .card::after { background-image: var(--hat); right: auto; left: -22px; top: -34px; width: 70px; height: 58px; transform: rotate(-18deg); }
 
-/* Panels (title, how to, menu, game over) */
-.panel { position: fixed; inset: 0; display: grid; place-items: center; background: rgb(10 16 22 / 0.55); padding: 1rem; }
-.panel .card { background: var(--cream); color: var(--cream-ink); max-width: 34rem; width: 100%; padding: 2rem; border-radius: 10px; box-shadow: 0 18px 40px rgb(0 0 0 / 0.35); }
-.panel h1 { font: 700 clamp(2.2rem, 6vw, 3.4rem)/1.05 var(--serif); margin: 0 0 0.75rem; color: #7a1f1f; }
-.panel h2 { font: 700 1.6rem/1.2 var(--serif); margin: 0 0 0.6rem; }
+/* Cartoon text */
+h1, h2, .kicker, button, .ticker, .banner, .health .who, .drawer th { font-family: var(--display); letter-spacing: 0.02em; }
+h1, h2, button:not(.link), .ticker, .banner, .health .who { text-shadow: var(--outline); }
+
+/* ---- Buttons: wooden, snow on top. Primary is leaf green. ---- */
+button {
+  position: relative; font-size: 1rem; text-transform: uppercase; padding: 0.6rem 1.1rem 0.55rem; border-radius: 14px;
+  border: 3px solid var(--wood-dark); background: var(--planks), linear-gradient(180deg, #e19757, var(--wood-2));
+  color: var(--cream); cursor: pointer; box-shadow: inset 0 0 0 2px rgb(255 205 150 / 0.6), 0 4px 0 #230f03;
+}
+button:not(.link):not(.slot)::before { --h: 24px; --bw: 3px; }
+button:hover:not(:disabled) { filter: brightness(1.08); }
+button:active:not(:disabled) { transform: translateY(2px); box-shadow: inset 0 0 0 2px rgb(255 205 150 / 0.6), 0 2px 0 #230f03; }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+button:disabled, button[aria-disabled='true'] { filter: grayscale(0.7) brightness(0.8); cursor: not-allowed; }
+button.primary, .fire.santa {
+  background: linear-gradient(180deg, #b7ec5c, var(--leaf) 45%, var(--leaf-2)); border-color: var(--leaf-dark);
+  box-shadow: inset 0 0 0 2px rgb(235 255 190 / 0.7), inset 0 -6px 0 rgb(35 74 11 / 0.25), 0 4px 0 #17330a;
+  --o: var(--leaf-dark);
+  text-shadow: -1.5px -1.5px 0 var(--o), 1.5px -1.5px 0 var(--o), -1.5px 1.5px 0 var(--o), 1.5px 1.5px 0 var(--o), 0 3px 0 var(--o);
+}
+button.link { background: none; border: 0; box-shadow: none; text-transform: none; font: 700 0.9rem var(--sans); text-decoration: underline; color: var(--cream); padding: 0.4rem; }
+kbd { font: 700 0.7rem var(--sans); background: rgb(59 26 8 / 0.55); border-radius: 5px; padding: 0.05em 0.4em; margin-left: 0.4em; text-shadow: none; }
+
+/* Recessed wells: content sits in darker grooves carved into the board. */
+.panel .lede, .howto-text, .over .card > p, .wallet dl, .panel.menu label, .slot, .counts {
+  background: rgb(70 28 6 / 0.5); border-radius: 12px; box-shadow: inset 0 3px 5px rgb(0 0 0 / 0.45), 0 1px 0 rgb(255 205 150 / 0.35);
+}
+
+/* ---- Panels (how to, menu, game over, wallet) ---- */
+.panel { position: fixed; inset: 0; display: grid; place-items: center; background: rgb(8 16 40 / 0.55); padding: 1rem; }
+.panel .card { max-width: 30rem; width: 100%; padding: 2.9rem 1.9rem 1.6rem; font-weight: 700; }
+.panel h1 { text-wrap: balance; font-size: clamp(2.4rem, 6vw, 3.6rem); line-height: 1.02; margin: 0 0 0.75rem; color: var(--cream); font-weight: 400; }
+/* Title plaque: a small board centred on the top edge of the panel, with its own snow. */
+.panel h2 { position: absolute; left: 50%; top: -1.6rem; transform: translateX(-50%); z-index: 3; margin: 0; white-space: nowrap;
+  font-size: 1.35rem; font-weight: 400; text-transform: uppercase; padding: 0.5rem 1.5rem 0.4rem; border-radius: 14px; color: var(--cream); }
+.panel h2::before { --h: 28px; }
 .panel p { line-height: 1.5; margin: 0 0 1rem; }
-.panel .lede { font-size: 1.08rem; }
-.panel .fine, .panel .step { font-size: 0.85rem; color: #5b524a; }
-.panel .row { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin: 1.2rem 0 0.8rem; }
-.panel button:not(.primary):not(.link) { background: #fff; color: var(--cream-ink); border-color: #cdbfa8; }
-.panel button:not(.primary):not(.link):hover:not(:disabled) { background: #efe5d3; }
-.panel label { display: block; margin: 0.6rem 0; }
-.panel.title { background: linear-gradient(180deg, rgb(10 16 22 / 0.2), rgb(10 16 22 / 0.65)); }
+.panel .lede, .howto-text, .over .card > p { padding: 0.8rem 1rem; }
+.howto-text p { margin: 0 0 0.6rem; }
+.howto-text p:last-child { margin-bottom: 0; }
+.howto-text strong { color: var(--gold); }
+/* How to play: a picture on every card, an icon grid for the items, dots + Back/Next. */
+.panel.howto .card { max-width: 38rem; padding-bottom: 1.1rem; }
+.howto-text { font-size: 1rem; line-height: 1.45; }
+.howto-text h3 { font: 400 1rem var(--display); color: var(--gold); margin: 0 0 0.25rem; text-shadow: 0 2px 0 var(--wood-dark); letter-spacing: 0.02em; }
+.hero { display: flex; align-items: center; justify-content: center; gap: 0.6rem; margin: 0.2rem 0 0.9rem; }
+.versus .side { display: grid; justify-items: center; gap: 0.3rem; }
+.versus .tag { font: 400 0.95rem var(--display); color: var(--cream); text-transform: uppercase; text-shadow: var(--outline); }
+.versus .vs { font: 400 1.6rem var(--display); color: var(--gold); text-shadow: var(--outline); margin: 0 0.6rem; }
+.versus .gb { width: 32px; height: 39px; }
+.ico { display: inline-block; flex: none; vertical-align: -3px; width: 18px; height: 18px; border: 2px solid var(--wood-dark); border-radius: 50%; }
+.ico.rock { background: radial-gradient(circle at 35% 30%, #b9bec6, #6f747c 60%, #4d5157); border-radius: 45% 55% 42% 58%; }
+.ico.snow { background: radial-gradient(circle at 35% 30%, #fff, #e3eef9 60%, #b9d3ec); border-color: #6f8fb0; }
+.balls { gap: 0.35rem; }
+.ico.mystery { width: 34px; height: 34px; display: grid; place-items: center; font: 400 1.1rem var(--display); font-style: normal; color: var(--wood-dark);
+  background: radial-gradient(circle at 35% 30%, #fff, #dfe9f3 60%, #9fb6cc); border-color: var(--wood-dark); box-shadow: 0 3px 0 rgb(0 0 0 / 0.35); }
+.slate-demo { display: flex; width: max-content; margin: 0 auto 0.9rem; padding: 0.4rem 0.9rem; gap: 0.45rem; border-radius: 10px;
+  background: #23272b; border: 3px solid #6b4a2b; font: 400 1rem var(--display); color: #f2f2ec; text-shadow: none; }
+.slate-demo .dot { width: 5px; height: 5px; border-radius: 50%; background: #9aa1a8; }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; margin-top: 0.4rem; }
+.choice { background: rgb(255 210 160 / 0.12); border: 2px solid rgb(59 26 8 / 0.6); border-radius: 12px; padding: 0.7rem 0.75rem 0.6rem; }
+.choice ul { list-style: none; margin: 0.35rem 0; padding: 0; display: grid; gap: 0.45rem; }
+.choice li { display: flex; align-items: center; gap: 0.5rem; font-size: 0.92rem; line-height: 1.3; }
+.choice .after { margin: 0.4rem 0 0; font-size: 0.85rem; color: #ffe0b0; }
+.item-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin-top: 0.5rem; }
+.item-card { display: grid; grid-template-columns: 64px 1fr; gap: 0.65rem; align-items: center; padding: 0.5rem 0.6rem;
+  background: rgb(255 210 160 / 0.12); border: 2px solid rgb(59 26 8 / 0.6); border-radius: 12px; }
+.item-card p { margin: 0; font-size: 0.85rem; line-height: 1.35; }
+.icon-well { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 50% 40%, #f7e6c8, #d6b98f); border: 3px solid var(--wood-dark); box-shadow: inset 0 -4px 0 rgb(0 0 0 / 0.18), 0 3px 0 rgb(0 0 0 / 0.35); }
+.item-icon { width: 58px; height: 58px; object-fit: contain; filter: drop-shadow(0 2px 1px rgb(0 0 0 / 0.35)); }
+.lock { width: 64px; height: 72px; filter: drop-shadow(0 4px 0 rgb(0 0 0 / 0.3)); }
+.howto-nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 0.8rem; margin-top: 1.3rem; }
+.howto-nav [data-back] { justify-self: start; }
+.howto-nav [data-next] { justify-self: end; }
+.howto-nav [data-back]:disabled { visibility: hidden; }
+.page-dots { display: flex; gap: 0.4rem; }
+.page-dots i { width: 11px; height: 11px; border-radius: 50%; background: rgb(59 26 8 / 0.55); box-shadow: inset 0 2px 2px rgb(0 0 0 / 0.4); }
+.page-dots i.on { background: var(--leaf); box-shadow: 0 0 0 2px var(--wood-dark); }
+/* Item icons in the HUD tray and the scene tooltip. */
+.slot-icon { width: 26px; height: 26px; object-fit: contain; margin: -4px 0; filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.4)); }
+.tip-icon { float: left; width: 44px; height: 44px; object-fit: contain; margin: 0 0.5rem 0.2rem 0; }
+.panel .lede { font-size: 1.05rem; }
+.panel .fine, .panel .step { font-size: 0.85rem; color: #ffe0b0; }
+.panel .row { display: flex; flex-wrap: wrap; gap: 0.9rem 0.7rem; align-items: center; justify-content: center; margin: 1.5rem 0 0.4rem; }
+.panel label { display: flex; align-items: center; gap: 0.6rem; margin: 0.5rem 0; padding: 0.55rem 0.8rem; }
+.panel input[type='checkbox'] { accent-color: var(--leaf-2); width: 1.15rem; height: 1.15rem; }
+.panel a { color: var(--gold); }
 
-/* HUD: two slim side columns so the table, trays, cannon, Santa and the player's mittens stay clear
-   at 16:9 and 4:3. The 3D trays are the primary item UI; the list here is a compact keyboard/tooltip mirror. */
-.hud .col { position: fixed; top: 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
-.hud .col.left { left: 1rem; width: 13rem; }
+/* ---- Main menu: a wooden sign on ropes at the left, Santa idling on the right (scene.setMenuView). ---- */
+.panel.title { place-items: center start; padding: 0 0 0 clamp(1.5rem, 7vw, 7rem);
+  background: linear-gradient(90deg, rgb(8 16 40 / 0.7) 0%, rgb(8 16 40 / 0.4) 32%, rgb(8 16 40 / 0) 55%); }
+.panel.title .card { max-width: 25rem; padding: 2.4rem 2rem 1.6rem; overflow: visible; }
+.panel.title .card::after { background-image: var(--deco); right: 1.2rem; top: -3.1rem; width: 120px; height: 56px; transform: none; z-index: 2; }
+.panel.title .rope { position: absolute; top: -100vh; height: 100vh; width: 5px; border-radius: 3px; z-index: -1;
+  background: repeating-linear-gradient(160deg, #e0bd7d 0 4px, #8e6b3c 4px 7px); box-shadow: 1px 0 1px rgb(0 0 0 / 0.4); }
+.panel.title .rope.l { left: 2.4rem; }
+.panel.title .rope.r { right: 2.4rem; }
+.panel.title h1 { text-shadow: -2.5px -2.5px 0 var(--wood-dark), 2.5px -2.5px 0 var(--wood-dark), -2.5px 2.5px 0 var(--wood-dark), 2.5px 2.5px 0 var(--wood-dark), 0 6px 0 var(--wood-dark); }
+.panel.title .kicker { font-size: 0.85rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold); margin: 0 0 0.5rem; text-shadow: 0 2px 0 var(--wood-dark); }
+.panel.title .lede { max-width: 22rem; }
+.panel.title .fine { max-width: 22rem; margin-bottom: 0; }
+.menu-buttons { display: grid; gap: 1.15rem; margin: 1.8rem 0 1.4rem; }
+.menu-buttons button { font-size: 1.2rem; padding: 0.8rem 1.2rem 0.7rem; }
+/* Baubles hanging beside the sign; they sway (not under reduced motion). */
+.baubles { position: fixed; top: 0; left: clamp(1.5rem, 7vw, 7rem); width: 25rem; height: 0; pointer-events: none; }
+.baubles i { position: absolute; top: 0; width: 2px; background: #e8d3a6; transform-origin: top center; animation: sway 4s ease-in-out infinite alternate; }
+.baubles i::after { content: ''; position: absolute; left: 50%; bottom: -32px; width: 32px; height: 32px; margin-left: -16px; border-radius: 50%;
+  border: 3px solid var(--wood-dark); background: radial-gradient(circle at 35% 30%, rgb(255 255 255 / 0.9) 0 3px, transparent 9px), var(--c, var(--berry));
+  box-shadow: inset -4px -6px 0 rgb(0 0 0 / 0.25), 0 4px 10px rgb(0 0 0 / 0.4); }
+.baubles i::before { content: ''; position: absolute; left: 50%; bottom: -5px; width: 12px; height: 8px; margin-left: -6px; z-index: 1;
+  background: linear-gradient(90deg, #a8842f, #f3d27a, #a8842f); border: 2px solid var(--wood-dark); border-radius: 3px; }
+.baubles i:nth-child(1) { left: 27rem; height: 9vh; --c: var(--berry); }
+.baubles i:nth-child(2) { left: 30rem; height: 15vh; --c: var(--leaf-2); animation-delay: -1.3s; }
+.baubles i:nth-child(3) { left: 33rem; height: 6vh; --c: var(--gold); animation-delay: -2.6s; }
+@keyframes sway { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+.reduced-motion .baubles i { animation: none; }
+@media (prefers-reduced-motion: reduce) { .baubles i { animation: none; } }
+
+/* ---- HUD: two slim side columns so the table, trays, cannon, Santa and the player's mittens stay clear
+   at 16:9 and 4:3. The 3D trays are the primary item UI; the list here is a compact keyboard/tooltip mirror. ---- */
+.hud .col { position: fixed; top: 1.4rem; display: flex; flex-direction: column; gap: 1.3rem; }
+.hud .col.left { left: 1rem; width: 13.5rem; }
 .hud .col.right { right: 1rem; }
-.hud section { background: rgb(18 27 37 / 0.82); border: 1px solid #2f4053; border-radius: 8px; padding: 0.6rem 0.75rem; }
-.hud h2 { font: 700 1.05rem var(--serif); margin: 0 0 0.35rem; }
+.hud section { border-radius: 14px; padding: 0.9rem 0.8rem 0.75rem; font-weight: 700; }
+.hud h2 { font-size: 1.15rem; font-weight: 400; margin: 0 0 0.45rem; color: var(--cream); text-transform: uppercase; }
 .hud p { margin: 0.25rem 0; }
-.counts { display: flex; align-items: center; gap: 0.35rem; font-weight: 600; }
-.counts .rock { width: 14px; height: 12px; background: var(--rock); border-radius: 45% 55% 40% 60%; margin-left: 0.2rem; }
-.counts .snow { width: 13px; height: 13px; background: var(--snow); border-radius: 50%; margin-left: 0.6rem; }
-.who { display: flex; align-items: center; gap: 0.5rem; }
-.bumps { display: inline-flex; gap: 4px; }
-.bump { width: 14px; height: 10px; border-radius: 10px 10px 2px 2px; border: 1.5px solid var(--bump); }
-.bump.on { background: var(--bump); }
-.zz { font-size: 0.8rem; color: var(--muted); font-style: italic; }
-.armed, .peek, .queued { font-size: 0.82rem; line-height: 1.35; color: #f4d9a8; }
+.counts { display: flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.55rem; white-space: nowrap; }
+.counts .rock { width: 15px; height: 13px; background: var(--rock); border: 2px solid var(--wood-dark); border-radius: 45% 55% 40% 60%; margin-left: 0.2rem; }
+.counts .snow { width: 14px; height: 14px; background: var(--snow); border: 2px solid #8fb3d4; border-radius: 50%; margin-left: 0.6rem; }
+.zz { font-size: 0.8rem; color: #ffe0b0; font-style: italic; }
+.armed, .peek, .queued { font-size: 0.82rem; line-height: 1.35; color: #ffe7a6; }
 .peek strong { color: var(--snow); }
-.tray { display: grid; gap: 0.3rem; margin-top: 0.4rem; }
-.slot { position: relative; display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.35rem 0.55rem; font-size: 0.85rem; text-align: left; }
+.tray { display: grid; gap: 0.35rem; margin-top: 0.4rem; }
+.slot { display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.4rem 0.55rem; font: 700 0.85rem var(--sans); text-transform: none;
+  text-align: left; border: 0; color: var(--cream); text-shadow: 0 1px 0 var(--wood-dark); }
+.slot:hover:not(:disabled):not([aria-disabled='true']) { background: rgb(255 200 140 / 0.22); filter: none; }
+.slot:active:not(:disabled) { transform: none; }
 .slot kbd { margin: 0; }
-.slot.empty { opacity: 0.4; font-weight: 400; }
-.slot .tip { display: none; position: absolute; top: 0; left: calc(100% + 0.6rem); width: 16rem; background: var(--cream); color: var(--cream-ink); padding: 0.6rem 0.7rem; border-radius: 6px; font-weight: 400; font-size: 0.85rem; line-height: 1.4; z-index: 2; }
-.slot .tip em { display: block; margin-top: 0.3rem; color: #6a5e52; }
+.slot.empty { opacity: 0.45; font-weight: 400; filter: none; }
+.slot .tip { display: none; position: absolute; top: 0; left: calc(100% + 0.8rem); width: 16rem; background: var(--cream); color: var(--cream-ink); text-shadow: none;
+  padding: 0.6rem 0.75rem; border-radius: 12px; border: 3px solid var(--wood-dark); font-weight: 600; font-size: 0.85rem; line-height: 1.4; z-index: 4; }
+.slot .tip em { display: block; margin-top: 0.3rem; color: #6a4a32; }
 .slot:hover .tip, .slot:focus-visible .tip { display: block; }
-.aim { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.5rem; }
-.fire { padding: 0.55rem 0.9rem; }
-.fire.santa:not(:disabled) { background: var(--amber); color: var(--amber-ink); border-color: var(--amber); }
+.aim { display: flex; flex-direction: column; gap: 1rem; padding: 1.2rem 0.75rem 0.8rem; }
+.fire { padding: 0.65rem 1rem 0.55rem; }
 /* Width leaves room for both side columns so the ticker never slides under them. */
-.ticker { position: fixed; top: 1rem; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(36rem, calc(100vw - 38rem)); text-align: center;
-  background: rgb(18 27 37 / 0.82); padding: 0.45rem 0.9rem; border-radius: 6px; font: italic 1rem var(--serif); pointer-events: none; }
+.ticker { position: fixed; top: 1.2rem; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(36rem, calc(100vw - 38rem)); text-align: center;
+  padding: 0.55rem 1.2rem 0.45rem; border-radius: 14px; font-size: 1.05rem; pointer-events: none; }
 .ticker:empty { display: none; }
-.corner { display: flex; gap: 0.5rem; }
-.corner button { white-space: nowrap; font-size: 0.85rem; padding: 0.45rem 0.7rem; }
+.corner { display: flex; gap: 0.6rem; }
+.corner button { white-space: nowrap; font-size: 0.85rem; padding: 0.45rem 0.75rem 0.4rem; }
+
+/* Gingerbread health (ui/health.ts): yours at the bottom centre, Santa's beside his head. */
+.health { position: fixed; display: flex; align-items: center; gap: 0.25rem; pointer-events: none; }
+.health[hidden] { display: none; }
+.health .who { font-size: 0.95rem; color: var(--cream); margin-right: 0.35rem; text-transform: uppercase; }
+.health .zz { margin-left: 0.3rem; }
+.health.player { left: 50%; bottom: 1.1rem; transform: translateX(-50%); border-radius: 16px; padding: 0.55rem 1.1rem 0.45rem; }
+.health.santa { left: 0; top: 0; border-width: 3px; border-radius: 12px; padding: 0.2rem 0.55rem; will-change: transform;
+  box-shadow: var(--rim), 0 4px 0 #230f03, 0 8px 14px rgb(0 0 0 / 0.4); }
+.health .gb svg { filter: drop-shadow(0 1px 1px rgb(30 12 2 / 0.6)); }
+.health.santa .who { font-size: 0.72rem; }
+.gb { position: relative; display: inline-block; width: 34px; height: 41px; }
+.health.santa .gb { width: 22px; height: 26px; }
+.gb svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.gb .dough { fill: #c27a3e; stroke: #7b4520; stroke-width: 1.2; }
+.gb .icing { fill: none; stroke: #fff; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.gb .eye { fill: #3b2414; }
+.gb .button { fill: var(--berry); }
+/* Lost (owner): the cookie just turns gray. */
+.gb svg { transition: filter 0.45s ease, opacity 0.45s ease; }
+.gb.lost svg { filter: grayscale(1) brightness(0.85); opacity: 0.45; }
+/* Healed: a whole cookie pops back in. */
+.gb.healed { animation: gb-heal 600ms cubic-bezier(.3, 1.6, .5, 1) both; }
+@keyframes gb-heal { 0% { transform: scale(0.2) rotate(-20deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.reduced-motion .gb *, .reduced-motion .gb { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .gb *, .gb { animation: none !important; } }
+
 
 /* Ledger drawer + toasts (C4) */
-.drawer { position: fixed; top: 0; right: 0; height: 100%; width: min(30rem, 100vw); background: var(--cream); color: var(--cream-ink); padding: 1.2rem; overflow: auto; box-shadow: -10px 0 30px rgb(0 0 0 / 0.3); }
-.drawer h2 { font: 700 1.3rem var(--serif); margin: 0 0 0.2rem; }
-.drawer table { width: 100%; border-collapse: collapse; font-size: 0.88rem; margin-top: 0.8rem; }
-.drawer th, .drawer td { text-align: left; padding: 0.35rem 0.3rem; border-bottom: 1px solid #e2d6c2; }
-.drawer a { color: #1d4f8a; }
-.drawer .empty { color: #5b524a; }
-.toasts { position: fixed; top: 4rem; left: 50%; transform: translateX(-50%); display: grid; gap: 0.5rem; width: min(28rem, 92vw); }
-.toast { background: var(--cream); color: var(--cream-ink); border-radius: 8px; padding: 0.7rem 0.9rem; display: flex; gap: 0.6rem; align-items: center; justify-content: space-between; box-shadow: 0 8px 20px rgb(0 0 0 / 0.3); }
-.toast button { background: #fff; color: var(--cream-ink); border-color: #cdbfa8; padding: 0.35rem 0.7rem; }
-.wallet dl { display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 0.8rem; font-size: 0.9rem; margin: 0 0 1rem; }
+.drawer { position: fixed; top: 0; right: 0; height: 100%; width: min(30rem, 100vw); padding: 1.4rem; overflow: auto; border-width: 0 0 0 5px; border-radius: 0; font-weight: 700; }
+.drawer h2 { font-size: 1.5rem; font-weight: 400; margin: 0 0 0.4rem; color: var(--cream); text-transform: uppercase; }
+.drawer table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.88rem; margin-top: 0.8rem;
+  background: rgb(70 28 6 / 0.5); border-radius: 12px; box-shadow: inset 0 3px 5px rgb(0 0 0 / 0.45); }
+.drawer th, .drawer td { text-align: left; padding: 0.45rem 0.5rem; border-bottom: 1px solid rgb(255 220 170 / 0.18); }
+.drawer th { font-weight: 400; color: var(--gold); }
+.drawer a { color: var(--gold); }
+.drawer .empty { color: #ffe0b0; }
+.toasts { position: fixed; top: 5rem; left: 50%; transform: translateX(-50%); display: grid; gap: 1.2rem; width: min(28rem, 92vw); }
+.toast { border-radius: 14px; padding: 0.9rem 0.9rem 0.8rem; display: flex; gap: 0.6rem; align-items: center; justify-content: space-between; font-weight: 700; }
+.toast p { margin: 0; }
+.toast button { font-size: 0.85rem; padding: 0.4rem 0.75rem 0.35rem; }
+.toast a { color: var(--gold); }
+.wallet dl { display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 0.8rem; font-size: 0.9rem; margin: 0 0 1rem; padding: 0.7rem 0.9rem; }
 .wallet dd { margin: 0; overflow-wrap: anywhere; }
-.wallet .warn { color: #8a3b12; font-size: 0.85rem; }
+.wallet .warn { color: #ffc2a8; font-size: 0.85rem; }
 
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; transition: none !important; } }
-.scene-tip { position: fixed; max-width: 17rem; background: var(--cream); color: var(--cream-ink); padding: 0.55rem 0.7rem; border-radius: 6px; font-size: 0.85rem; line-height: 1.4; pointer-events: none; }
+.scene-tip { position: fixed; max-width: 17rem; background: var(--cream); color: var(--cream-ink); padding: 0.55rem 0.75rem; border-radius: 12px;
+  border: 3px solid var(--wood-dark); font-size: 0.85rem; font-weight: 600; line-height: 1.4; pointer-events: none; }
 .scene-tip strong, .scene-tip span, .scene-tip em { display: block; }
-.scene-tip em { color: #6a5e52; margin-top: 0.25rem; }
+.scene-tip strong { font-family: var(--display); font-weight: 400; font-size: 1rem; }
+.scene-tip em { color: #6a4a32; margin-top: 0.25rem; }
 
-/* Turn banner: big and centered, upper third so Santa's face (top centre) and the table (bottom) stay clear. */
-.banner { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); max-width: 90vw; text-align: center;
-  font: 700 clamp(1.8rem, 4.6vw, 3.2rem)/1.15 var(--serif); color: var(--snow); background: rgb(18 27 37 / 0.86);
-  border: 2px solid var(--amber); border-radius: 12px; padding: 0.5rem 1.4rem; text-shadow: 0 2px 0 rgb(0 0 0 / 0.35);
-  box-shadow: 0 14px 34px rgb(0 0 0 / 0.35); pointer-events: none; }
+/* Turn banner: a big wooden plaque, upper third so Santa's face (top centre) and the table (bottom) stay clear. */
+.banner { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); max-width: 90vw; text-align: center; text-transform: uppercase;
+  font-size: clamp(1.8rem, 4.6vw, 3.1rem); line-height: 1.15; color: var(--cream); padding: 0.7rem 1.8rem 0.55rem; border-radius: 22px; pointer-events: none; }
 .banner.show { animation: banner-in-out var(--banner-ms, 1400ms) ease-out both; }
 @keyframes banner-in-out {
   0% { opacity: 0; transform: translate(-50%, -50%) scale(0.8); }

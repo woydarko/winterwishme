@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseEther, parseGwei, type Hex } from 'viem';
-import { cashOut, cashOutValue, DUST, leftover, type Sled } from './wallet';
+import { cashOut, cashOutValue, DUST, type Sled } from './wallet';
 
 const MAIN = '0x00000000000000000000000000000000000000bb' as Hex;
 const fee = parseGwei('2'); // maxFeePerGas after the 2x headroom
@@ -36,14 +36,12 @@ describe('cashOut', () => {
     localStorage.setItem('wwm.mainWallet', MAIN);
     const { s, sendTransaction } = sled(DUST);
     expect(await cashOut(s)).toBe(null);
-    expect(await leftover(s)).toBe(0n);
     expect(sendTransaction).not.toHaveBeenCalled();
   });
 
   it('never sends without the wallet that funded the sled', async () => {
     const { s, sendTransaction } = sled(parseEther('0.01'));
     expect(await cashOut(s)).toBe(null);
-    expect(await leftover(s)).toBe(0n);
     expect(sendTransaction).not.toHaveBeenCalled();
   });
 

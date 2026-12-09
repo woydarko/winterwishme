@@ -36,13 +36,13 @@ async function connectMain(): Promise<{ address: Hex; client: WalletClient }> {
 export function showWallet(root: HTMLElement, sled: Sled, onReady: () => void, title = 'Fund your sled') {
   const p = panel(root, 'wallet', `
     <h2>${title}</h2>
-    <p>Your sled is a throwaway wallet kept in this browser. It signs every move, so there are no popups mid-game.
-      <strong>Sepolia testnet only.</strong> Never send real funds to it.</p>
+    <p>Your sled is a small wallet saved in this browser. It signs your moves, so you get no popups while playing.
+      <strong>Sepolia test ETH only.</strong></p>
     <dl><dt>Sled</dt><dd data-addr>${sled.account.address}</dd><dt>Balance</dt><dd data-bal>checking…</dd></dl>
     <p class="warn" data-msg role="alert"></p>
-    <div class="row"><button class="primary" data-fund>Send ${formatEther(FUND_AMOUNT)} test ETH from my wallet</button>
-      <button data-go disabled>Sit down at the table</button><button class="link" data-back>Back</button></div>
-    <p class="fine" data-faucets hidden>Your wallet has no Sepolia ETH yet. Get some free:
+    <div class="row"><button class="primary" data-fund>Send ${formatEther(FUND_AMOUNT)} test ETH</button>
+      <button data-go disabled>Start</button><button class="link" data-back>Back</button></div>
+    <p class="fine" data-faucets hidden>No Sepolia ETH? Get some free:
       ${FAUCETS.map(([l, h]) => `<a href="${h}" target="_blank" rel="noopener">${l}</a>`).join(' · ')}</p>`);
   const $ = <T extends HTMLElement>(s: string) => p.el.querySelector<T>(s)!;
   const msg = (t: string) => { $('[data-msg]').textContent = t; };
@@ -53,7 +53,7 @@ export function showWallet(root: HTMLElement, sled: Sled, onReady: () => void, t
     $<HTMLButtonElement>('[data-go]').disabled = bal < MIN_BALANCE;
     return bal;
   }
-  refresh().catch(() => msg('Could not read the sled balance. Check your connection.'));
+  refresh().catch(() => msg("Couldn't read the balance. Check your connection."));
 
   $('[data-fund]').addEventListener('click', async () => {
     const btn = $<HTMLButtonElement>('[data-fund]');
@@ -62,9 +62,9 @@ export function showWallet(root: HTMLElement, sled: Sled, onReady: () => void, t
     try {
       const { address, client } = await connectMain();
       if ((await sled.publicClient.getBalance({ address })) < FUND_AMOUNT) $('[data-faucets]').hidden = false;
-      msg('Confirm the transfer in your wallet. This is the only popup.');
+      msg('Confirm it in your wallet.');
       const hash = await client.sendTransaction({ account: address, chain: sepolia, to: sled.account.address, value: FUND_AMOUNT });
-      msg('Loading the sled…');
+      msg('Waiting for the transfer…');
       const r = await sled.publicClient.waitForTransactionReceipt({ hash });
       if (r.status === 'success') localStorage.setItem(MAIN_KEY, address); // only a wallet that actually funded the sled
       msg('');
@@ -84,15 +84,6 @@ export function showWallet(root: HTMLElement, sled: Sled, onReady: () => void, t
 export function cashOutValue(balance: bigint, maxFeePerGas: bigint): bigint {
   const value = balance - 21_000n * maxFeePerGas;
   return value > DUST ? value : 0n;
-}
-
-/** Sled balance worth returning (0n when dust or no funding wallet is known). */
-export async function leftover(sled: Pick<Sled, 'account' | 'publicClient'>): Promise<bigint> {
-  if (!mainWallet()) return 0n;
-  const [balance, fees] = await Promise.all([
-    sled.publicClient.getBalance({ address: sled.account.address }), sled.publicClient.estimateFeesPerGas(),
-  ]);
-  return cashOutValue(balance, fees.maxFeePerGas * 2n);
 }
 
 /** Sends the burner's balance (minus the transfer fee) back to the wallet that funded it. Burner-signed, no popup. */

@@ -691,6 +691,7 @@ export function buildProps(
 
   const myselfGroup = new THREE.Group();
   myselfGroup.position.copy(TABLE_LAYOUT.myselfPos);
+  myselfGroup.visible = false; // owner: no MYSELF plaque on the table (Shoot myself is the HUD button / M key)
   group.add(myselfGroup);
 
   const plaqueBaseGeo = trackGeo(mergeColoredParts([createBoxPart(0.25, 0.022, 0.095, 0, 0.011, 0, 0x4f321f)]));

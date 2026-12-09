@@ -88,6 +88,15 @@ export function createChainBackend({ chain, fhe, player, storage }: { chain: Cha
   let actions = 0; // player actions started so far
   const peekKey = (nonce: number) => `wwm.peek.${player}.${nonce}`;
 
+  /** Goggles result for the turn at `nonce`. Stored 'pending' first, so Resume retries a decrypt that failed. */
+  async function peek(nonce: number) {
+    storage.setItem(peekKey(nonce), 'pending');
+    const handle = await chain.getNextHandle();
+    const isRock = ZERO.test(handle) ? (await chain.getGame()).nextKnownIsRock : await fhe.decryptUser(handle);
+    storage.setItem(peekKey(nonce), String(isRock)); // survives reload (plan Revision 1 §6)
+    emit({ type: 'peek', isRock, id: `a${nonce}:peek:0` });
+  }
+
   async function refresh() {
     const raw = await chain.getGame();
     view = toView(raw);
@@ -99,7 +108,9 @@ export function createChainBackend({ chain, fhe, player, storage }: { chain: Cha
   function fromLogs(events: ChainEvent[], txHash: Hex, step: string): Fact[] {
     const out: GameEvent[] = [];
     for (const { eventName, args: a } of events) {
-      if (eventName === 'RoundLoaded')
+      // startGame over a match in play logs its forfeit (GameOver) first: that belongs to the old match, not this one.
+      if (eventName === 'GameStarted') out.length = 0;
+      else if (eventName === 'RoundLoaded')
         out.push({ type: 'roundLoaded', round: Number(a.round), n: Number(a.n), r: Number(a.r), playerItems: a.playerItems.map(Number), santaItems: a.santaItems.map(Number), txHash });
       else if (eventName === 'ItemUsed') out.push({ type: 'itemUsed', side: SIDE[a.actor], item: Number(a.item) as ItemId, slot: Number(a.slot) });
       else if (eventName === 'Asleep') out.push({ type: 'asleep', side: SIDE[a.actor] });
@@ -248,22 +259,26 @@ export function createChainBackend({ chain, fhe, player, storage }: { chain: Cha
   }
 
   return {
-    start: () => guard(async () => settle(await send('startGame', [], 'setup'))),
+    start: () => guard(async () => {
+      // A SETUP still pending (the page reloaded right after startGame) cannot be restarted for SETUP_REROLL_DELAY:
+      // its seed is public, so a restart would re-roll round 1. Finish it instead; it is a fresh match either way.
+      const raw = await chain.getGame();
+      if (raw.phase === PENDING && raw.pendingKind === SETUP) return settle();
+      return settle(await send('startGame', [], 'setup'));
+    }),
     fire: (queued, atSanta) => guard(() => shot('fire', [queued, atSanta])),
     useHairDryer: (queued, slot) => guard(() => shot('useHairDryer', [queued, slot])),
     useGoggles: (queued, slot) => guard(async () => {
       const nonce = (view ?? toView(await chain.getGame())).nonce;
       await send('useGoggles', [queued, slot], 'goggles');
-      const handle = await chain.getNextHandle();
-      const isRock = ZERO.test(handle) ? (await chain.getGame()).nextKnownIsRock : await fhe.decryptUser(handle);
-      storage.setItem(peekKey(nonce), String(isRock)); // survives reload (plan Revision 1 §6)
-      emit({ type: 'peek', isRock, id: `a${nonce}:peek:0` });
+      await peek(nonce);
       await settle();
     }),
     resume: () => guard(async () => {
       await settle();
       const saved = view?.phase === 'AWAIT_PLAYER' ? storage.getItem(peekKey(view.nonce)) : null;
-      if (saved !== null) emit({ type: 'peek', isRock: saved === 'true', id: `a${view!.nonce}:peek:0` });
+      if (saved === 'pending') await peek(view!.nonce); // Goggles used, decrypt failed: try again
+      else if (saved !== null) emit({ type: 'peek', isRock: saved === 'true', id: `a${view!.nonce}:peek:0` });
     }),
     onEvent(cb) {
       listeners.add(cb);

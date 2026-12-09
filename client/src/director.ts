@@ -88,6 +88,10 @@ export function createDirector(scene: SceneAPI, { clipTimeoutMs = 6000, overlay 
     setSleep('player', v.playerAsleep);
   };
   const sync = () => { if (raw) show(overlay(raw)); };
+  /** Table change the shown outcome already implies: the slate and bumps update on the beat, not when the confirmed
+   *  state arrives (that waits for Santa's whole reply, owner: "slate not realtime"). The next state overwrites it. */
+  const showNow = (f: (v: GameView) => Partial<GameView>) => { if (last) { last = { ...last, ...f(last) }; onShow?.(last); scene.setTable(last); } };
+  const spent = (isRock: boolean) => (v: GameView) => ({ remaining: Math.max(0, v.remaining - 1), remainingRocks: Math.max(0, v.remainingRocks - (isRock ? 1 : 0)) });
   scene.onCue?.((cue) => { if (press && cue === 'item.compress.press') { press = false; sync(); } });
 
   async function banner(text: string, holdMs: number) {
@@ -118,7 +122,7 @@ export function createDirector(scene: SceneAPI, { clipTimeoutMs = 6000, overlay 
         if (v.phase === 'AWAIT_PLAYER' && v.turn === 'player' && turn !== 'player') {
           turn = 'player';
           const again = shot?.shooter === 'player' && shot.santaAsleep;
-          await banner(again ? 'Santa is snoozing — your turn again' : 'Your turn', beats.playerHoldMs);
+          await banner(again ? 'Santa is asleep. Your turn again' : 'Your turn', beats.playerHoldMs);
         }
         return;
       }
@@ -145,19 +149,15 @@ export function createDirector(scene: SceneAPI, { clipTimeoutMs = 6000, overlay 
       case 'reveal': {
         await settleSuspense();
         const wasSpinning = stopSuspense().includes('B01b_wildSpin');
-        if (e.kind === 'eject') { land(e); return play('B06_eject', { side: e.shooter, isRock: e.isRock }); }
+        if (e.kind === 'eject') { land(e); await play('B06_eject', { side: e.shooter, isRock: e.isRock }); return showNow(spent(e.isRock)); }
         if (!(e.target === e.shooter && !e.isRock)) turn = null; // a plain self-shot keeps the turn (and its banner)
         shot = { shooter: e.shooter, isRock: e.isRock, santaAsleep: !!last?.santaAsleep };
         const target = e.target!;
         if (wasSpinning) await play('B01_aim', { side: e.shooter, target }); // the wild spin lands
         await play('B03_fire', { side: e.shooter, target });
         await play('B04_flight', { side: e.shooter, target, isRock: e.isRock });
-        if (e.damage && last) { // bump pops with the BONK (scene review M-4)
-          const key = target === 'santa' ? 'santaBumps' : 'playerBumps';
-          last = { ...last, [key]: Math.min(4, last[key] + e.damage) };
-          onShow?.(last);
-          scene.setTable(last);
-        }
+        const key = target === 'santa' ? 'santaBumps' : 'playerBumps';
+        showNow((v) => ({ ...spent(e.isRock)(v), ...(e.damage ? { [key]: Math.min(4, v[key] + e.damage) } : {}) })); // bump pops with the BONK (scene review M-4)
         land(e); // impact: the status line and the ledger row change now
         const hit = target === 'santa' ? (e.isRock ? 'A04_santaHitRock' : 'A05_santaHitPlain')
           : e.isRock ? 'D01_playerHitRock' : 'D02_playerHitPlain';
@@ -166,7 +166,7 @@ export function createDirector(scene: SceneAPI, { clipTimeoutMs = 6000, overlay 
       case 'roundLoaded':
         turn = null;
         shot = null;
-        announce?.(`Round ${e.round} — ${e.r} rock${e.r === 1 ? '' : 's'}, ${e.n - e.r} plain`, beats.bannerMs);
+        announce?.(`Round ${e.round}: ${e.r} rock${e.r === 1 ? '' : 's'}, ${e.n - e.r} snow`, beats.bannerMs);
         land(e);
         return play('B05_reload', { n: e.n, r: e.r });
       case 'gameOver':
