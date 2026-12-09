@@ -1,6 +1,29 @@
 # Deployments
 
-## Sepolia v2 (current): one wait per exchange, 2026-12-08
+## Sepolia v3 (current): no free re-roll of round 1, 2026-12-09
+
+| Item | Value |
+|---|---|
+| Contract | WinterWishMe v3 = v2 + `SETUP_REROLL_DELAY` (contracts/DEVIATIONS.md item 19, audit 2026-12-09) |
+| Address | [0xBe63301Aba98e0e092882DBb86EB4dc78Ae8dd8f](https://sepolia.etherscan.io/address/0xBe63301Aba98e0e092882DBb86EB4dc78Ae8dd8f) |
+| Deploy tx | [0x945872108fd2e941350d83676d1e0b867820efa99783a753d8f75b71e0fc5691](https://sepolia.etherscan.io/tx/0x945872108fd2e941350d83676d1e0b867820efa99783a753d8f75b71e0fc5691) |
+| Deploy gas | 29,762,272 |
+| Deployer | 0xAC0DA6888E6De18dFE6445a31c32eF95C8f6bC6c (testnet-only key) |
+| Source verified | Yes, [Etherscan](https://sepolia.etherscan.io/address/0xBe63301Aba98e0e092882DBb86EB4dc78Ae8dd8f#code) (solc 0.8.27, optimizer on), 2026-12-10 |
+| Client config | `client/src/chain/address.json` (exported) |
+
+### v3 live E2E, `npx hardhat --network sepolia task:play-match`
+
+Full automated match: 4 rounds, OVER (player 4 bumps, Santa 1), total 183.8 s, no revert. Reveals: 1 SETUP,
+5 EXCHANGE, 2 plain FIRE.
+
+| Metric | p50 | p90 | n |
+|---|---|---|---|
+| **Exchange wait** = player action tx inclusion + one public decrypt | **16.6 s** | **17.8 s** | 8 |
+| Tx inclusion (any tx) | 9.4 s | 12.2 s | 16 |
+| Public decrypt (relayer/KMS) | 4.9 s | 5.6 s | 8 |
+
+## Sepolia v2 (superseded): one wait per exchange, 2026-12-08
 
 | Item | Value |
 |---|---|

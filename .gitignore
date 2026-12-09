@@ -16,3 +16,7 @@ contracts/deployments/hardhat/
 art/renders/
 **/__pycache__/
 **/.vitest/
+
+# solidity-auditor scan output and its transient bundle dirs
+.solidity-auditor/
+.audit-*/
