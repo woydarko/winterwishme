@@ -41,9 +41,12 @@ WEIGHTS = {
 }
 
 
-# The Meshy hands have pointing fingers and no finger bones. Each hand gets one Fingers_<side> bone from the knuckle
-# line, KNUCKLE m from the wrist along the hand (weights blend over KNUCKLE +- BLEND), which client/src/scene curls.
-KNUCKLE, BLEND = 0.13, 0.03
+# The Meshy hands have straight, spread, pointing fingers and no finger bones. Each hand gets one Fingers_<side> bone
+# from the knuckle line, KNUCKLE m from the wrist along the hand (weights blend over KNUCKLE +- BLEND), which
+# client/src/scene curls. The fingers are also baked into a relaxed pose: drawn together by SQUEEZE and bent towards
+# the palm, more towards the tips (CURL rad at the tip, about the knuckle line).
+KNUCKLE, BLEND, SQUEEZE, CURL = 0.13, 0.03, 0.7, 1.2
+SHORTEN = 0.85  # Meshy's fingers read long and thin: scale their length
 
 
 def add_fingers(body, arm, side, wrist):
@@ -53,6 +56,24 @@ def add_fingers(body, arm, side, wrist):
     tips = [v.co for v in hand if (v.co - wrist).length > 0.8 * reach]
     ax = (sum(tips, Vector()) / len(tips) - wrist).normalized()  # wrist -> fingertips
     knuckle = wrist + ax * KNUCKLE
+    # palm normal: the fingers' thinnest direction, i.e. the smallest eigenvector of their covariance C (power
+    # iteration on trace*I - C). Its sign happens to point out of the palm for both Meshy hands (checked in renders).
+    fv = [v.co for v in hand if (v.co - wrist).dot(ax) > KNUCKLE]
+    mean = sum(fv, Vector()) / len(fv)
+    cov = Matrix(((0.0,) * 3,) * 3)
+    for p in fv:
+        d = p - mean
+        cov += Matrix(((d.x * d.x, d.x * d.y, d.x * d.z), (d.y * d.x, d.y * d.y, d.y * d.z), (d.z * d.x, d.z * d.y, d.z * d.z)))
+    m = Matrix.Identity(3) * (cov[0][0] + cov[1][1] + cov[2][2]) - cov
+    nrm = Vector((0.3, 0.5, 0.8))
+    for _ in range(60):
+        nrm = (m @ nrm).normalized()
+    nrm = (nrm - ax * nrm.dot(ax)).normalized()
+    assert nrm.z > 0.5, f"palm normal {nrm} is not up: the curl would bend {side} fingers backwards"
+    lat = ax.cross(nrm).normalized()
+    print(f"PALM{side} normal={tuple(round(c, 3) for c in nrm)}")
+    centre = sum(((v.co - knuckle).dot(lat) for v in hand if (v.co - wrist).dot(ax) > KNUCKLE), 0.0)
+    centre /= max(1, sum(1 for v in hand if (v.co - wrist).dot(ax) > KNUCKLE))  # the fingers' mid line, across
     fg = body.vertex_groups.new(name="Fingers" + side)
     n = 0
     for v in hand:  # the body's transforms are applied: co is world space
@@ -63,13 +84,18 @@ def add_fingers(body, arm, side, wrist):
         f = f * f * (3 - 2 * f)
         fg.add([v.index], w * f, "REPLACE")
         hg.add([v.index], w * (1 - f), "REPLACE")
+        if t > KNUCKLE:
+            s = (t - KNUCKLE) / (reach - KNUCKLE)
+            v.co -= lat * (((v.co - knuckle).dot(lat) - centre) * (1 - SQUEEZE) * min(1.0, s * 3))
+            v.co -= ax * ((t - KNUCKLE) * (1 - SHORTEN))
+            v.co = knuckle + Matrix.Rotation(CURL * s ** 1.4, 4, lat) @ (v.co - knuckle)
         n += 1
     select_only(arm)
     bpy.ops.object.mode_set(mode="EDIT")
     ainv = arm.matrix_world.inverted()
     b = arm.data.edit_bones.new("Fingers" + side)
     b.head, b.tail = ainv @ knuckle, ainv @ (knuckle + ax * 0.08)
-    b.align_roll(ainv.to_3x3() @ Vector((0.0, 0.0, 1.0)))  # local X = the knuckle line: rotation.x curls
+    b.align_roll(ainv.to_3x3() @ nrm)  # local X = the knuckle line (ax x palm normal): +rotation.x curls to the palm
     b.parent = arm.data.edit_bones["Hand" + side]
     bpy.ops.object.mode_set(mode="OBJECT")
     print(f"FINGERS{side} verts={n} axis={tuple(round(c, 3) for c in ax)}")
