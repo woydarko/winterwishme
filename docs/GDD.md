@@ -140,7 +140,7 @@ Start match (both 0 bumps)
 | Name | Default | Notes |
 |---|---|---|
 | `MAX_BUMPS` | 4 | KO at 4 |
-| `MIN_SHELLS` / `MAX_SHELLS` | 2 / 8 | Snowballs per load |
+| `MIN_SHELLS` / `MAX_SHELLS` | 2 / 6 | Snowballs per load (2..8 until 2026-12-11) |
 | Rocks per load | 1 … N-1 | At least one rock and one plain snowball |
 | `ITEMS_PER_ROUND` | 2 per side | Dealt at every load |
 | `MAX_ITEM_SLOTS` | 4 per side | Overflow items are discarded |
