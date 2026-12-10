@@ -75,7 +75,7 @@ Video (3 min): _TBD_ · X thread: _TBD_
 You and Santa sit at a snowy picnic table with a snowball cannon between you. Each of you has **4 gingerbread**.
 
 ```mermaid
-flowchart LR
+flowchart TD
     A([Round loads<br/>2–6 snowballs,<br/>1+ rocks]) --> B[Your turn:<br/>use items]
     B --> C{Shoot whom?}
     C -->|Santa| D{Rock?}
@@ -149,7 +149,7 @@ time, so the remaining rock and snow counts can stay public and the game stays r
 ### Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph Browser["Browser · client/ (Vite + TypeScript)"]
         UI["HUD and menus<br/>(DOM, Meshy-made art)"]
         Scene["three.js scene<br/>Santa, cannon, table"]
