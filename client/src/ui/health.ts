@@ -53,7 +53,16 @@ export function mountHealth(root: HTMLElement, store: Store, scene: SceneAPI) {
     requestAnimationFrame(follow);
     const p = visible && scene.santaHeadScreen?.();
     if (!p) return;
-    santa.el.style.transform = `translate(${Math.round(p.x + window.innerHeight * 0.07)}px, ${Math.round(p.y)}px) translateY(-50%)`;
+    // Right of his head; else left of it; else under his chin: whichever stays on screen and off the HUD columns.
+    const gap = window.innerHeight * 0.07, w = santa.el.offsetWidth;
+    const edge = (side: string, fallback: number) => {
+      const r = document.querySelector(`.hud .col.${side}`)?.getBoundingClientRect();
+      return r && r.width && p.y < r.bottom + 24 ? (side === 'right' ? r.left - 8 : r.right + 8) : fallback;
+    };
+    let x = p.x + gap, y = p.y;
+    if (x + w > edge('right', window.innerWidth - 8)) x = p.x - gap - w;
+    if (x < edge('left', 8)) { x = p.x - w / 2; y = p.y + gap * 2.2; }
+    santa.el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translateY(-50%)`;
   };
   follow();
 }

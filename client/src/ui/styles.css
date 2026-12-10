@@ -34,13 +34,19 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
 #ui button, #ui a, #ui input, #ui .panel, #ui .hud section, #ui .drawer, #ui .toast { pointer-events: auto; }
 
-/* ---- Wooden boards: every card, HUD box, toast, plaque. One snowy board picture, 9-sliced: corners keep their size,
-   edges and planks repeat. --bs scales the slices (smaller on small plaques); the snow rises above the box (outset). ---- */
+/* ---- Wooden boards: every card, HUD box, toast, plaque. One snowy board picture (board.webp, 640x404), 9-sliced.
+   Measured on the picture: snow y 6-125, top rim y 63-81, plank gaps y 131/218/302, bottom rim to y 402, side rims
+   x 20-47 and 595-620 (transparent outside). So: the top slice ends at a plank gap and the bottom one starts at one,
+   making the vertically repeated middle seamless; edges stretch sideways (a repeat cut the snow drips into tiles);
+   the box edge sits on the rim (outset = the snow above it and the transparent margin), and border-width is the rim
+   itself so padding starts inside the frame. --bs scales the picture (smaller on small plaques). ---- */
 .panel .card, .hud section, .toast, .drawer, .ticker, .banner, .health.player, .health.santa, .panel h2 {
   --bs: 0.3;
-  background: none; color: var(--cream); border: 4px solid transparent; border-radius: 0; box-shadow: none;
-  border-image: url('/assets/ui/board.webp') 150 60 56 60 fill / calc(150px * var(--bs)) calc(60px * var(--bs)) calc(56px * var(--bs)) calc(60px * var(--bs))
-    / calc(74px * var(--bs)) 0 0 round;
+  background: none; color: var(--cream); border-style: solid; border-color: transparent; border-radius: 0; box-shadow: none;
+  border-width: calc(18px * var(--bs)) calc(25px * var(--bs)) calc(32px * var(--bs)) calc(27px * var(--bs));
+  border-image: url('/assets/ui/board.webp') 131 45 102 47 fill
+    / calc(131px * var(--bs)) calc(45px * var(--bs)) calc(102px * var(--bs)) calc(47px * var(--bs))
+    / calc(63px * var(--bs)) calc(20px * var(--bs)) 0 calc(20px * var(--bs)) stretch round;
   filter: drop-shadow(0 5px 0 #230f03) drop-shadow(0 10px 12px rgb(0 0 0 / 0.4));
   text-shadow: 0 1px 2px rgb(40 15 2 / 0.85);
 }
@@ -57,11 +63,14 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
 h1, h2, .kicker, button, .ticker, .banner, .health .who, .drawer th { font-family: var(--display); letter-spacing: 0.02em; }
 h1, h2, button:not(.link), .ticker, .banner, .health .who { text-shadow: var(--outline); }
 
-/* ---- Buttons: snowy wooden button picture (9-slice, snow above the box). Primary is the leaf-green one. ---- */
+/* ---- Buttons: snowy wooden button picture (button-wood.webp 400x160; button-green.webp 400x152 shares the slices).
+   Measured: snow y 6-30, top rim y 30-39, face to y 128, thick bottom lip to y 157, side rims x 3-27 and 371-392.
+   Box edge on the rim (snow and margins are outset), border-width = rim; everything stretches (no repeat seams). ---- */
 button {
-  position: relative; font-size: 1rem; text-transform: uppercase; padding: 0.6rem 1.1rem 0.55rem; border-radius: 0;
-  border: 3px solid transparent; background: none; color: var(--cream); cursor: pointer; box-shadow: none;
-  border-image: url('/assets/ui/button-wood.webp') 50 44 34 44 fill / 17px 15px 12px 15px / 13px 0 0 round stretch;
+  position: relative; font-size: 1rem; text-transform: uppercase; padding: 0.5rem 0.9rem 0.3rem; border-radius: 0;
+  border-style: solid; border-color: transparent; border-width: 2px 7px 9px 8px;
+  background: none; color: var(--cream); cursor: pointer; box-shadow: none;
+  border-image: url('/assets/ui/button-wood.webp') 39 29 32 27 fill / 13px 10px 11px 9px / 11px 3px 0 1px stretch;
   filter: drop-shadow(0 3px 0 #230f03);
 }
 button:hover:not(:disabled) { filter: drop-shadow(0 3px 0 #230f03) brightness(1.08); }
@@ -82,7 +91,9 @@ kbd { font: 700 0.7rem var(--sans); background: rgb(59 26 8 / 0.55); border-radi
 }
 
 /* ---- Panels (how to, menu, game over, wallet) ---- */
-.panel { position: fixed; inset: 0; display: grid; place-items: center; background: rgb(8 16 40 / 0.55); padding: 1rem; }
+/* safe center + scroll: a card taller than the screen (how-to items on a short laptop) scrolls instead of losing its
+   top and its Back/Next buttons; the top padding leaves room for the title plaque and the snow above the board. */
+.panel { position: fixed; inset: 0; display: grid; place-items: safe center; overflow-y: auto; background: rgb(8 16 40 / 0.55); padding: 2.6rem 1rem 1.4rem; }
 .panel .card { max-width: 30rem; width: 100%; padding: 2.9rem 1.9rem 1.6rem; font-weight: 700; }
 .panel h1 { text-wrap: balance; font-size: clamp(2.4rem, 6vw, 3.6rem); line-height: 1.02; margin: 0 0 0.75rem; color: var(--cream); font-weight: 400; }
 /* Title plaque: a small board centred on the top edge of the panel, with its own snow. */
@@ -143,7 +154,7 @@ kbd { font: 700 0.7rem var(--sans); background: rgb(59 26 8 / 0.55); border-radi
 .panel a { color: var(--gold); }
 
 /* ---- Main menu: a wooden sign on ropes at the left, Santa idling on the right (scene.setMenuView). ---- */
-.panel.title { place-items: center start; padding: 0 0 0 clamp(1.5rem, 7vw, 7rem);
+.panel.title { place-items: safe center start; padding: 2.6rem 0 1.4rem clamp(1.5rem, 7vw, 7rem);
   background: linear-gradient(90deg, rgb(8 16 40 / 0.7) 0%, rgb(8 16 40 / 0.4) 32%, rgb(8 16 40 / 0) 55%); }
 .panel.title .card { max-width: 25rem; padding: 2.4rem 2rem 1.6rem; overflow: visible; }
 .panel.title .card::after { background-image: var(--deco); right: 1.2rem; top: -3.1rem; width: 120px; height: 56px; transform: none; z-index: 2; }
@@ -205,7 +216,36 @@ kbd { font: 700 0.7rem var(--sans); background: rgb(59 26 8 / 0.55); border-radi
   padding: 0.55rem 1.2rem 0.45rem; border-radius: 14px; font-size: 1.05rem; pointer-events: none; }
 .ticker:empty { display: none; }
 .corner { display: flex; gap: 0.6rem; }
-.corner button { white-space: nowrap; font-size: 0.85rem; padding: 0.45rem 0.75rem 0.4rem; }
+.corner button { white-space: nowrap; font-size: 0.85rem; padding: 0.45rem 0.75rem 0.3rem; }
+/* The title sign covers the left of the screen: no match HUD peeking out behind it. */
+#ui:has(.panel.title) :is(.hud, .health) { display: none; }
+/* Phones (portrait): the two columns split the width, the item list (a keyboard mirror of the 3D trays, which are
+   tapped directly) folds away unless it carries a message, and the ticker moves above the player's gingerbread. */
+@media (max-width: 720px) {
+  .hud .col { top: 0.9rem; gap: 1.3rem; }
+  .hud .col.left { left: 0.5rem; width: calc(50vw - 0.75rem); }
+  .hud .col.right { right: 0.5rem; width: calc(50vw - 0.75rem); }
+  .hud section { padding: 0.55rem 0.5rem 0.45rem; font-size: 0.8rem; }
+  .hud h2 { font-size: 0.95rem; margin-bottom: 0.3rem; }
+  .hud section.me .tray { display: none; }
+  .hud section.me:not(:has(p)) { display: none; }
+  .counts { padding: 0.3rem 0.4rem; gap: 0.25rem; }
+  .corner { gap: 0.4rem; }
+  .corner button { flex: 1; font-size: 0.75rem; padding: 0.4rem 0.3rem 0.25rem; }
+  .hud kbd { display: none; }
+  .aim { gap: 0.9rem; padding: 0.8rem 0.5rem 0.6rem; }
+  .fire { font-size: 0.85rem; padding: 0.45rem 0.4rem 0.3rem; }
+  .ticker { top: auto; bottom: 6.3rem; max-width: calc(100vw - 1.5rem); font-size: 0.95rem; }
+}
+/* Phones in landscape: keep the columns' widths but fold the item list the same way, so nothing runs off the bottom. */
+@media (max-height: 420px) {
+  .hud .col { top: 0.9rem; gap: 1.2rem; }
+  .hud section { padding: 0.5rem 0.55rem 0.4rem; font-size: 0.8rem; }
+  .hud h2 { font-size: 0.95rem; margin-bottom: 0.3rem; }
+  .hud section.me .tray { display: none; }
+  .hud section.me:not(:has(p)) { display: none; }
+  .aim { gap: 0.9rem; padding: 0.8rem 0.6rem 0.6rem; }
+}
 
 /* Gingerbread health (ui/health.ts): yours at the bottom centre, Santa's beside his head. */
 .health { position: fixed; display: flex; align-items: center; gap: 0.25rem; pointer-events: none; }
@@ -268,3 +308,16 @@ kbd { font: 700 0.7rem var(--sans); background: rgb(59 26 8 / 0.55); border-radi
 @keyframes banner-fade { 0%, 100% { opacity: 0; } 10%, 75% { opacity: 1; } }
 .reduced-motion .banner.show { animation-name: banner-fade; }
 @media (prefers-reduced-motion: reduce) { .banner.show { animation-name: banner-fade; } }
+
+/* Short screens (a 720p laptop at 150%, phones in landscape): tighter cards so most fit without scrolling. */
+@media (max-height: 620px) {
+  .panel .card { padding: 2.3rem 1.3rem 1rem; }
+  .panel h1 { font-size: clamp(2rem, 5vw, 2.8rem); }
+  .menu-buttons { gap: 0.9rem; margin: 1.1rem 0 0.9rem; }
+  .hero { margin: 0 0 0.5rem; }
+  .item-grid { gap: 0.4rem; }
+  .item-card { grid-template-columns: 46px 1fr; padding: 0.35rem 0.5rem; }
+  .icon-well { width: 46px; height: 46px; }
+  .item-icon { width: 42px; height: 42px; }
+  .howto-nav { margin-top: 0.8rem; }
+}
