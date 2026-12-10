@@ -10,24 +10,24 @@ and its actions, swaps the body for the Meshy model, and exports with smooth nor
    and every procedural bone rotation in client/src/scene behaves exactly as before.
 3. The Meshy skin weights are renamed onto the old bone names.
 4. The Meshy hands (long, spread fingers that read as broken however they were bent) are tucked into the sleeves, and
-   each wrist gets a Meshy-generated white glove closed in a fist (owner, 2026-12-11), rigid on its Hand bone.
+   each wrist wears the player's knit mitten from mittens.py (owner, 2026-12-11: "like the player's"), rigid on its
+   Hand bone, back of the hand up.
 
 Usage:
-  blender --background --factory-startup --python art/blender/santa_meshy.py -- <meshy_rigged.glb> <glove.glb> <out.glb>
+  blender --background --factory-startup --python art/blender/santa_meshy.py -- <meshy_rigged.glb> <out.glb>
 
-Inputs (Meshy MCP `download_model`, format glb): rigged Santa = rigging task 01a25c9e-95b4-72d4-b5cc-1d50f2a1cd3f;
-glove = text-to-3d refine task 01a260fe-2b88-7555-9f3c-a8be31075b4b (a right glove, latest + meshy-7 texture).
+Input (Meshy MCP `download_model`, format glb): rigging task 01a25c9e-95b4-72d4-b5cc-1d50f2a1cd3f.
 """
 
 import os
 import sys
 
-import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mittens  # noqa: E402
 import santa  # noqa: E402  (the original Santa build)
 
 TARGET_HEIGHT = 1.83  # old Santa: boots z=-0.38 to hat tip z=1.45
@@ -48,11 +48,10 @@ WEIGHTS = {
 }
 
 
-# The glove as Meshy made it: fist towards -X, cuff at +X, palm facing -Y, thumb +Z (checked in renders). GLOVE_WRIST
-# is the glove point placed on Santa's wrist (where its cuff starts); GLOVE_SCALE sizes it to his hand; GLOVE_FACES is
-# the decimated face count (Meshy's is 30k).
-GLOVE_FIST, GLOVE_PALM, GLOVE_THUMB = Vector((-1, 0, 0)), Vector((0, -1, 0)), Vector((0, 0, 1))
-GLOVE_WRIST, GLOVE_SCALE, GLOVE_FACES = Vector((0.85, 0, 0)), 0.14, 9000
+# The player's mitten as mittens.py builds it: fingers towards +Y, back of the hand +Z (palm -Z), the wrist at the
+# origin. MITTEN_SCALE sizes it to Santa; MITTEN_OUT moves it out of his fur cuff along the hand (m).
+MITTEN_FWD, MITTEN_PALM = Vector((0, 1, 0)), Vector((0, 0, -1))
+MITTEN_SCALE, MITTEN_OUT = 1.4, 0.045
 
 
 def hand_frame(body, side, wrist):
@@ -95,37 +94,36 @@ def skin_vertices(body):
 
 
 def tuck_hand(hand, wrist, ax, skin):
-    """Shrinks the bare (skin) hand past the wrist to a stub inside the glove; the fur cuff, also on Hand, stays."""
+    """Shrinks the bare (skin) hand past the wrist to a stub inside the mitten; the fur cuff, also on Hand, stays."""
     for v in hand:
         if v.index in skin and (v.co - wrist).dot(ax) > 0.0:
             v.co = wrist + (v.co - wrist) * 0.25
 
 
-def add_glove(src, arm, side, wrist, ax, nrm, mirror):
-    """A copy of the glove on this wrist, skinned whole to Hand<side>; mirror makes a left glove of the right one.
-    The glove basis (fist, palm normal, thumb) goes onto the hand's (ax, palm normal, ax x palm normal): a right
-    glove's thumb is fist x palm normal, so the unmirrored copy belongs on Santa's anatomical right hand."""
-    g = src.copy()
-    g.data = src.data.copy()
-    bpy.context.scene.collection.objects.link(g)
-    g.name = "SantaGlove" + side
-    to_hand = Matrix((ax, nrm, ax.cross(nrm))).transposed() @ Matrix((GLOVE_FIST, GLOVE_PALM, GLOVE_THUMB))
-    flip = Matrix.Diagonal((1, 1, -1, 1)) if mirror else Matrix.Identity(4)  # across the thumb axis
-    g.matrix_world = Matrix.Translation(wrist) @ to_hand.to_4x4() @ Matrix.Scale(GLOVE_SCALE, 4) @ flip @ Matrix.Translation(-GLOVE_WRIST)
-    select_only(g)
+def add_mitten(arm, side, wrist, ax, nrm):
+    """The player's mitten on this wrist (the matching hand), back of the hand up, skinned whole to Hand<side>.
+    Hand_R is Santa's anatomical left (he faces the camera), mittens.py's mirror_x 1.0 mitten."""
+    mats = [mittens.make_knit_bump_material(n, mittens.PALETTE[c], use_vertex_color=True)
+            for n, c in (("SantaMittenRed", "red"), ("SantaMittenCream", "cream"), ("SantaMittenNavy", "navy"))]
+    root = mittens.build_single_mitten("Santa" + side, 1.0 if side == "_R" else -1.0, *mats, sleeve_and_cuff=False)
+    mesh = next(c for c in root.children if c.type == "MESH")
+    for c in list(root.children):
+        if c is not mesh:
+            bpy.data.objects.remove(c, do_unlink=True)
+    mesh.parent = None
+    bpy.data.objects.remove(root, do_unlink=True)
+    mesh.name = "SantaMitten" + side
+    # mitten basis (fingers, palm normal, their cross) onto the hand's (ax, -palm normal, ...): palm turned down
+    down = -nrm
+    to_hand = Matrix((ax, down, ax.cross(down))).transposed() @ Matrix((MITTEN_FWD, MITTEN_PALM, MITTEN_FWD.cross(MITTEN_PALM)))
+    mesh.matrix_world = Matrix.Translation(wrist + ax * MITTEN_OUT) @ to_hand.to_4x4() @ Matrix.Scale(MITTEN_SCALE, 4)
+    select_only(mesh)
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    if mirror:  # a mirrored mesh is inside out
-        bm = bmesh.new()
-        bm.from_mesh(g.data)
-        bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
-        bm.to_mesh(g.data)
-        bm.free()
-    vg = g.vertex_groups.new(name="Hand" + side)
-    vg.add([v.index for v in g.data.vertices], 1.0, "REPLACE")
-    g.parent = arm
-    g.modifiers.new(name="Armature", type="ARMATURE").object = arm
-    bpy.ops.object.shade_smooth()
-    return g
+    vg = mesh.vertex_groups.new(name="Hand" + side)
+    vg.add([v.index for v in mesh.data.vertices], 1.0, "REPLACE")
+    mesh.parent = arm
+    mesh.modifiers.new(name="Armature", type="ARMATURE").object = arm
+    return mesh
 
 
 def import_glb(path):
@@ -143,7 +141,7 @@ def select_only(obj):
 
 
 def main():
-    rigged, glove_path, out = sys.argv[sys.argv.index("--") + 1 :][:3]
+    rigged, out = sys.argv[sys.argv.index("--") + 1 :][:2]
 
     # --- the original Santa, without its export
     santa.export_glb = lambda *a, **k: None
@@ -249,15 +247,9 @@ def main():
         if o.type == "MESH" and o is not body:
             bpy.data.objects.remove(o, do_unlink=True)
 
-    # --- the gloves (after the cleanup above, which drops every other mesh)
-    glove = next(o for o in import_glb(glove_path) if o.type == "MESH")
-    select_only(glove)
-    dec = glove.modifiers.new(name="Decimate", type="DECIMATE")
-    dec.ratio = min(1.0, GLOVE_FACES / len(glove.data.polygons))
-    bpy.ops.object.modifier_apply(modifier=dec.name)
+    # --- the mittens (after the cleanup above, which drops every other mesh)
     for side, (_, ax, nrm) in frames.items():
-        add_glove(glove, arm, side, targets["Hand" + side], ax, nrm, mirror=side == "_R")  # Hand_R: anatomical left
-    bpy.data.objects.remove(glove, do_unlink=True)
+        add_mitten(arm, side, targets["Hand" + side], ax, nrm)
 
     arm.animation_data.action = bpy.data.actions["Idle"]
     bpy.context.scene.frame_set(1)

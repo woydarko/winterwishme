@@ -62,7 +62,8 @@ def make_knit_bump_material(name: str, rgba, use_vertex_color: bool = False):
     return mat
 
 
-def build_single_mitten(side: str, mirror_x: float, mat_red, mat_cream, mat_navy):
+def build_single_mitten(side: str, mirror_x: float, mat_red, mat_cream, mat_navy, sleeve_and_cuff: bool = True):
+    """The player's mitten (mirror_x 1.0: left hand). santa_meshy.py reuses it without the knit cuff and the sleeve."""
     root = make_empty(f"Mitten_{side}", loc=(0.0, 0.0, 0.0))
 
     # Mitten points forward along +Y_blender (-Z_three in first-person camera space)
@@ -165,10 +166,13 @@ def build_single_mitten(side: str, mirror_x: float, mat_red, mat_cream, mat_navy
 
     joined = unify_vertex_colored_mesh(
         f"MittenMesh_{side}",
-        [palm, thumb, cuff_ring, sleeve, seam] + motif,
+        [palm, thumb] + ([cuff_ring, sleeve, seam] if sleeve_and_cuff else []) + motif,
         mat_name=f"MittenKnitVertex_{side}",
         roughness=0.80,
     )
+    if not sleeve_and_cuff:
+        for o in (cuff_ring, sleeve, seam):
+            bpy.data.objects.remove(o, do_unlink=True)
     joined.parent = root
     make_empty(f"HeldItemAnchor_{side}", loc=(-0.02 * mirror_x, 0.08, 0.045), parent=root)
     return root
