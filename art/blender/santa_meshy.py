@@ -9,15 +9,22 @@ and its actions, swaps the body for the Meshy model, and exports with smooth nor
 2. That pose is baked into the mesh, and the old bones are moved (not rotated) onto the new joints, so every action
    and every procedural bone rotation in client/src/scene behaves exactly as before.
 3. The Meshy skin weights are renamed onto the old bone names.
+4. The Meshy hands (long, spread fingers that read as broken however they were bent) are tucked into the sleeves, and
+   each wrist gets a Meshy-generated white glove closed in a fist (owner, 2026-12-11), rigid on its Hand bone.
 
 Usage:
-  blender --background --factory-startup --python art/blender/santa_meshy.py -- <meshy_rigged.glb> <out.glb>
+  blender --background --factory-startup --python art/blender/santa_meshy.py -- <meshy_rigged.glb> <glove.glb> <out.glb>
+
+Inputs (Meshy MCP `download_model`, format glb): rigged Santa = rigging task 01a25c9e-95b4-72d4-b5cc-1d50f2a1cd3f;
+glove = text-to-3d refine task 01a260fe-2b88-7555-9f3c-a8be31075b4b (a right glove, latest + meshy-7 texture).
 """
 
 import os
 import sys
 
+import bmesh
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -41,25 +48,23 @@ WEIGHTS = {
 }
 
 
-# The Meshy hands have straight, spread, pointing fingers and no finger bones. Each hand gets one Fingers_<side> bone
-# from the knuckle line, KNUCKLE m from the wrist along the hand (weights blend over KNUCKLE +- BLEND), which
-# client/src/scene moves a little. The fingers are baked into a closed fist (owner, 2026-12-10: open hands read as
-# broken): shortened to SHORTEN, drawn together by SQUEEZE, and rolled into the palm, more towards the tips (CURL rad
-# at the tip, about the knuckle line).
-KNUCKLE, BLEND, SQUEEZE, CURL = 0.11, 0.03, 0.4, 2.9
-SHORTEN = 0.32
+# The glove as Meshy made it: fist towards -X, cuff at +X, palm facing -Y, thumb +Z (checked in renders). GLOVE_WRIST
+# is the glove point placed on Santa's wrist (where its cuff starts); GLOVE_SCALE sizes it to his hand; GLOVE_FACES is
+# the decimated face count (Meshy's is 30k).
+GLOVE_FIST, GLOVE_PALM, GLOVE_THUMB = Vector((-1, 0, 0)), Vector((0, -1, 0)), Vector((0, 0, 1))
+GLOVE_WRIST, GLOVE_SCALE, GLOVE_FACES = Vector((0.85, 0, 0)), 0.14, 9000
 
 
-def add_fingers(body, arm, side, wrist):
+def hand_frame(body, side, wrist):
+    """Santa's hand from its vertices: the hand's vertices, wrist->fingertips, and the palm normal (out of the palm)."""
     hg = body.vertex_groups["Hand" + side]
     hand = [v for v in body.data.vertices if any(g.group == hg.index and g.weight >= 0.5 for g in v.groups)]
     reach = max((v.co - wrist).length for v in hand)
     tips = [v.co for v in hand if (v.co - wrist).length > 0.8 * reach]
-    ax = (sum(tips, Vector()) / len(tips) - wrist).normalized()  # wrist -> fingertips
-    knuckle = wrist + ax * KNUCKLE
+    ax = (sum(tips, Vector()) / len(tips) - wrist).normalized()
     # palm normal: the fingers' thinnest direction, i.e. the smallest eigenvector of their covariance C (power
     # iteration on trace*I - C). Its sign happens to point out of the palm for both Meshy hands (checked in renders).
-    fv = [v.co for v in hand if (v.co - wrist).dot(ax) > KNUCKLE]
+    fv = [v.co for v in hand if (v.co - wrist).dot(ax) > 0.11]
     mean = sum(fv, Vector()) / len(fv)
     cov = Matrix(((0.0,) * 3,) * 3)
     for p in fv:
@@ -70,36 +75,57 @@ def add_fingers(body, arm, side, wrist):
     for _ in range(60):
         nrm = (m @ nrm).normalized()
     nrm = (nrm - ax * nrm.dot(ax)).normalized()
-    assert nrm.z > 0.5, f"palm normal {nrm} is not up: the curl would bend {side} fingers backwards"
-    lat = ax.cross(nrm).normalized()
-    print(f"PALM{side} normal={tuple(round(c, 3) for c in nrm)}")
-    centre = sum(((v.co - knuckle).dot(lat) for v in hand if (v.co - wrist).dot(ax) > KNUCKLE), 0.0)
-    centre /= max(1, sum(1 for v in hand if (v.co - wrist).dot(ax) > KNUCKLE))  # the fingers' mid line, across
-    fg = body.vertex_groups.new(name="Fingers" + side)
-    n = 0
-    for v in hand:  # the body's transforms are applied: co is world space
-        t = (v.co - wrist).dot(ax)
-        if t <= KNUCKLE - BLEND:
-            continue
-        w, f = hg.weight(v.index), min(1.0, (t - KNUCKLE + BLEND) / (2 * BLEND))
-        f = f * f * (3 - 2 * f)
-        fg.add([v.index], w * f, "REPLACE")
-        hg.add([v.index], w * (1 - f), "REPLACE")
-        if t > KNUCKLE:
-            s = (t - KNUCKLE) / (reach - KNUCKLE)
-            v.co -= lat * (((v.co - knuckle).dot(lat) - centre) * (1 - SQUEEZE) * min(1.0, s * 3))
-            v.co -= ax * ((t - KNUCKLE) * (1 - SHORTEN))
-            v.co = knuckle + Matrix.Rotation(CURL * s ** 1.4, 4, lat) @ (v.co - knuckle)
-        n += 1
-    select_only(arm)
-    bpy.ops.object.mode_set(mode="EDIT")
-    ainv = arm.matrix_world.inverted()
-    b = arm.data.edit_bones.new("Fingers" + side)
-    b.head, b.tail = ainv @ knuckle, ainv @ (knuckle + ax * 0.08)
-    b.align_roll(ainv.to_3x3() @ nrm)  # local X = the knuckle line (ax x palm normal): +rotation.x curls to the palm
-    b.parent = arm.data.edit_bones["Hand" + side]
-    bpy.ops.object.mode_set(mode="OBJECT")
-    print(f"FINGERS{side} verts={n} axis={tuple(round(c, 3) for c in ax)}")
+    assert nrm.z > 0.5, f"palm normal {nrm} is not up for {side}"
+    return hand, ax, nrm
+
+
+def skin_vertices(body):
+    """Indices of vertices whose texture colour is skin (warm, not the red suit, not the white fur)."""
+    img = next(n.image for n in body.active_material.node_tree.nodes if n.type == "TEX_IMAGE" and n.image)
+    w, h = img.size
+    px = np.asarray(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    uv = body.data.uv_layers.active.data
+    skin = set()
+    for loop in body.data.loops:
+        u, v = uv[loop.index].uv
+        r, g, b, _ = px[min(h - 1, int((v % 1) * h)), min(w - 1, int((u % 1) * w))]
+        if r - b > 0.12 and g > 0.3:
+            skin.add(loop.vertex_index)
+    return skin
+
+
+def tuck_hand(hand, wrist, ax, skin):
+    """Shrinks the bare (skin) hand past the wrist to a stub inside the glove; the fur cuff, also on Hand, stays."""
+    for v in hand:
+        if v.index in skin and (v.co - wrist).dot(ax) > 0.0:
+            v.co = wrist + (v.co - wrist) * 0.25
+
+
+def add_glove(src, arm, side, wrist, ax, nrm, mirror):
+    """A copy of the glove on this wrist, skinned whole to Hand<side>; mirror makes a left glove of the right one.
+    The glove basis (fist, palm normal, thumb) goes onto the hand's (ax, palm normal, ax x palm normal): a right
+    glove's thumb is fist x palm normal, so the unmirrored copy belongs on Santa's anatomical right hand."""
+    g = src.copy()
+    g.data = src.data.copy()
+    bpy.context.scene.collection.objects.link(g)
+    g.name = "SantaGlove" + side
+    to_hand = Matrix((ax, nrm, ax.cross(nrm))).transposed() @ Matrix((GLOVE_FIST, GLOVE_PALM, GLOVE_THUMB))
+    flip = Matrix.Diagonal((1, 1, -1, 1)) if mirror else Matrix.Identity(4)  # across the thumb axis
+    g.matrix_world = Matrix.Translation(wrist) @ to_hand.to_4x4() @ Matrix.Scale(GLOVE_SCALE, 4) @ flip @ Matrix.Translation(-GLOVE_WRIST)
+    select_only(g)
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    if mirror:  # a mirrored mesh is inside out
+        bm = bmesh.new()
+        bm.from_mesh(g.data)
+        bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
+        bm.to_mesh(g.data)
+        bm.free()
+    vg = g.vertex_groups.new(name="Hand" + side)
+    vg.add([v.index for v in g.data.vertices], 1.0, "REPLACE")
+    g.parent = arm
+    g.modifiers.new(name="Armature", type="ARMATURE").object = arm
+    bpy.ops.object.shade_smooth()
+    return g
 
 
 def import_glb(path):
@@ -117,7 +143,7 @@ def select_only(obj):
 
 
 def main():
-    rigged, out = sys.argv[sys.argv.index("--") + 1 :][:2]
+    rigged, glove_path, out = sys.argv[sys.argv.index("--") + 1 :][:3]
 
     # --- the original Santa, without its export
     santa.export_glb = lambda *a, **k: None
@@ -208,8 +234,10 @@ def main():
         vg = body.vertex_groups.new(name=tgt)
         for i, w in ws.items():
             vg.add([i], min(w, 1.0), "REPLACE")
-    add_fingers(body, arm, "_L", targets["Hand_L"])
-    add_fingers(body, arm, "_R", targets["Hand_R"])
+    frames = {side: hand_frame(body, side, targets["Hand" + side]) for side in ("_L", "_R")}
+    skin = skin_vertices(body)
+    for side, (hand, ax, _) in frames.items():
+        tuck_hand(hand, targets["Hand" + side], ax, skin)
     body.name = "SantaMeshyBody"
     body.parent = arm
     mod = body.modifiers.new(name="Armature", type="ARMATURE")
@@ -220,6 +248,16 @@ def main():
     for o in list(bpy.data.objects):  # importer bone display shapes
         if o.type == "MESH" and o is not body:
             bpy.data.objects.remove(o, do_unlink=True)
+
+    # --- the gloves (after the cleanup above, which drops every other mesh)
+    glove = next(o for o in import_glb(glove_path) if o.type == "MESH")
+    select_only(glove)
+    dec = glove.modifiers.new(name="Decimate", type="DECIMATE")
+    dec.ratio = min(1.0, GLOVE_FACES / len(glove.data.polygons))
+    bpy.ops.object.modifier_apply(modifier=dec.name)
+    for side, (_, ax, nrm) in frames.items():
+        add_glove(glove, arm, side, targets["Hand" + side], ax, nrm, mirror=side == "_R")  # Hand_R: anatomical left
+    bpy.data.objects.remove(glove, do_unlink=True)
 
     arm.animation_data.action = bpy.data.actions["Idle"]
     bpy.context.scene.frame_set(1)

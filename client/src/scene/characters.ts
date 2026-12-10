@@ -5,7 +5,6 @@ import { createItemMesh } from './props';
 import { Spring } from './spring';
 import { applyStylizedMaterials, TABLE_LAYOUT, type LoadedAssetCatalog } from './assetCatalog';
 
-const X_AXIS = new THREE.Vector3(1, 0, 0);
 
 export interface BumpSlot {
   mesh: THREE.Mesh;
@@ -36,9 +35,6 @@ export interface SantaRig {
   swirlEyes: THREE.Group;
   leftArm: THREE.Object3D;
   rightArm: THREE.Object3D;
-  /** Knuckle-line bones (Meshy body): local rotation.x curls the fingers. Groups on the procedural fallback. */
-  fingersL: THREE.Object3D;
-  fingersR: THREE.Object3D;
   heldItemAnchor: THREE.Group;
   bumps: BumpSlot[];
   koStars: THREE.Group;
@@ -184,8 +180,6 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
   let hatTip: THREE.Object3D;
   let leftArm: THREE.Object3D;
   let rightArm: THREE.Object3D;
-  let fingersL: THREE.Object3D = new THREE.Group();
-  let fingersR: THREE.Object3D = new THREE.Group();
   let headAttach: THREE.Group;
   let heldItemAnchor: THREE.Group;
   let mixer: THREE.AnimationMixer | null = null;
@@ -196,8 +190,6 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
   let hasSkeletalRig = false;
   /** Last mixer-written rotation of each procedurally layered bone (see updateMixer). */
   const mixerPose: { bone: THREE.Object3D; q: THREE.Quaternion }[] = [];
-  let fingerClock = 0;
-  const fingerQ = new THREE.Quaternion();
 
   if (catalog?.santa) {
     hasSkeletalRig = true;
@@ -235,8 +227,6 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
 
     heldItemAnchor = new THREE.Group();
     const handL = santaScene.getObjectByName('Hand_L') ?? leftArm;
-    fingersL = santaScene.getObjectByName('Fingers_L') ?? fingersL;
-    fingersR = santaScene.getObjectByName('Fingers_R') ?? fingersR;
     heldItemAnchor.position.set(0, 0.08, 0.04);
     handL.add(heldItemAnchor);
 
@@ -315,7 +305,6 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
     leftArm.add(heldItemAnchor);
   }
 
-  const fingersRest = [fingersL.quaternion.clone(), fingersR.quaternion.clone()];
 
   // Symmetric animated upper eyelids attached to Head bone (closed geometry, FrontSide safe)
   const eyelidsGeo = trackGeo(
@@ -529,8 +518,6 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
     swirlEyes,
     leftArm,
     rightArm,
-    fingersL,
-    fingersR,
     heldItemAnchor,
     bumps,
     koStars,
@@ -587,19 +574,6 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
       for (const p of mixerPose) p.bone.quaternion.copy(p.q);
       mixer?.update(dt);
       for (const p of mixerPose) p.q.copy(p.bone.quaternion);
-      // No clip keys the fingers: set them absolutely each frame (loops may add a curl on top afterwards).
-      fingerClock += reducedMotion ? 0 : dt;
-      const t = fingerClock;
-      // left fist: a slow squeeze, with a short fidget now and then
-      const fidget = Math.max(0, Math.sin(t * 0.45)) ** 4 * Math.sin(t * 6.2);
-      fingersL.quaternion.copy(fingersRest[0]).multiply(
-        fingerQ.setFromAxisAngle(X_AXIS, 0.06 * Math.sin(t * 1.3) + 0.1 * fidget),
-      );
-      // right fist: the same, out of phase so the hands never move in step
-      const fidgetR = Math.max(0, Math.sin(t * 0.37 + 2.1)) ** 4 * Math.sin(t * 5.4);
-      fingersR.quaternion.copy(fingersRest[1]).multiply(
-        fingerQ.setFromAxisAngle(X_AXIS, 0.06 * Math.sin(t * 1.1 + 1.7) + 0.1 * fidgetR),
-      );
     },
     setBumps(count: number, popLatest = false) {
       if (pendingBumpTimer !== null) {
