@@ -10,7 +10,7 @@ Submission for the Zama Developer Program, Mainnet Season 5: Confidential Gaming
 | Live demo | _TBD (Vercel deploy of `client/`)_ |
 | Video (3 min) | _TBD_ |
 | X thread | _TBD_ |
-| Contract (Sepolia) | [`0xBe63301Aba98e0e092882DBb86EB4dc78Ae8dd8f`](https://sepolia.etherscan.io/address/0xBe63301Aba98e0e092882DBb86EB4dc78Ae8dd8f) · [verified source](https://sepolia.etherscan.io/address/0xBe63301Aba98e0e092882DBb86EB4dc78Ae8dd8f#code) |
+| Contract (Sepolia) | [`0xE65Ed197173f055776f7adace8C88259243e08f1`](https://sepolia.etherscan.io/address/0xE65Ed197173f055776f7adace8C88259243e08f1) · [verified source](https://sepolia.etherscan.io/address/0xE65Ed197173f055776f7adace8C88259243e08f1#code) |
 
 ## The game
 

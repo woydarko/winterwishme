@@ -1,6 +1,19 @@
 # Deployments
 
-## Sepolia v3 (current): no free re-roll of round 1, 2026-12-09
+## Sepolia v4 (current): 2 to 6 snowballs a round, 2026-12-11
+
+| Item | Value |
+|---|---|
+| Contract | WinterWishMe v4 = v3 with `deriveRound` N = 2 + h % 5 (2..6, was 2..8): shorter rounds (owner) |
+| Address | [0xE65Ed197173f055776f7adace8C88259243e08f1](https://sepolia.etherscan.io/address/0xE65Ed197173f055776f7adace8C88259243e08f1) |
+| Deploy tx | [0x0a5dfa9c6ef3320ad56e733e75ada8704f77c9b36dfd517981534f5659c89c74](https://sepolia.etherscan.io/tx/0x0a5dfa9c6ef3320ad56e733e75ada8704f77c9b36dfd517981534f5659c89c74) |
+| Deploy gas | 29,762,272 |
+| Deployer | 0xAC0DA6888E6De18dFE6445a31c32eF95C8f6bC6c (testnet-only key) |
+| Source verified | Yes, [Etherscan](https://sepolia.etherscan.io/address/0xE65Ed197173f055776f7adace8C88259243e08f1#code), 2026-12-11 |
+| Client config | `client/src/chain/address.json` (exported) |
+| Check | `deriveRound` read on-chain for 40 seeds: max N 6, identical to the client port. No live match run yet. |
+
+## Sepolia v3 (superseded): no free re-roll of round 1, 2026-12-09
 
 | Item | Value |
 |---|---|
