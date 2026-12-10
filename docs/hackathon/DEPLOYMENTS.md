@@ -11,7 +11,7 @@
 | Deployer | 0xAC0DA6888E6De18dFE6445a31c32eF95C8f6bC6c (testnet-only key) |
 | Source verified | Yes, [Etherscan](https://sepolia.etherscan.io/address/0xE65Ed197173f055776f7adace8C88259243e08f1#code), 2026-12-11 |
 | Client config | `client/src/chain/address.json` (exported) |
-| Check | `deriveRound` read on-chain for 40 seeds: max N 6, identical to the client port. No live match run yet. |
+| Check | `deriveRound` read on-chain for 40 seeds: max N 6, identical to the client port. Live `task:play-match` 2026-12-11: 5 rounds, OVER (player won, 3-4), 305.7 s, no revert; exchange wait p50 17.5 s / p90 23.5 s (n=11), decrypt p50 5.4 s. |
 
 ## Sepolia v3 (superseded): no free re-roll of round 1, 2026-12-09
 
