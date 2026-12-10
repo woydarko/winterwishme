@@ -43,10 +43,11 @@ WEIGHTS = {
 
 # The Meshy hands have straight, spread, pointing fingers and no finger bones. Each hand gets one Fingers_<side> bone
 # from the knuckle line, KNUCKLE m from the wrist along the hand (weights blend over KNUCKLE +- BLEND), which
-# client/src/scene curls. The fingers are also baked into a relaxed pose: drawn together by SQUEEZE and bent towards
-# the palm, more towards the tips (CURL rad at the tip, about the knuckle line).
-KNUCKLE, BLEND, SQUEEZE, CURL = 0.13, 0.03, 0.7, 1.2
-SHORTEN = 0.85  # Meshy's fingers read long and thin: scale their length
+# client/src/scene moves a little. The fingers are baked into a closed fist (owner, 2026-12-10: open hands read as
+# broken): shortened to SHORTEN, drawn together by SQUEEZE, and rolled into the palm, more towards the tips (CURL rad
+# at the tip, about the knuckle line).
+KNUCKLE, BLEND, SQUEEZE, CURL = 0.11, 0.03, 0.4, 2.9
+SHORTEN = 0.32
 
 
 def add_fingers(body, arm, side, wrist):

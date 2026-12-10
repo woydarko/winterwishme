@@ -590,15 +590,15 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
       // No clip keys the fingers: set them absolutely each frame (loops may add a curl on top afterwards).
       fingerClock += reducedMotion ? 0 : dt;
       const t = fingerClock;
-      // left hand: slow relaxed breathing curl, with a short fidget now and then
+      // left fist: a slow squeeze, with a short fidget now and then
       const fidget = Math.max(0, Math.sin(t * 0.45)) ** 4 * Math.sin(t * 6.2);
       fingersL.quaternion.copy(fingersRest[0]).multiply(
-        fingerQ.setFromAxisAngle(X_AXIS, 0.04 + 0.12 * Math.sin(t * 1.3) + 0.12 * fidget),
+        fingerQ.setFromAxisAngle(X_AXIS, 0.06 * Math.sin(t * 1.3) + 0.1 * fidget),
       );
-      // right hand: the same relaxed curl, out of phase so the hands never move in step
+      // right fist: the same, out of phase so the hands never move in step
       const fidgetR = Math.max(0, Math.sin(t * 0.37 + 2.1)) ** 4 * Math.sin(t * 5.4);
       fingersR.quaternion.copy(fingersRest[1]).multiply(
-        fingerQ.setFromAxisAngle(X_AXIS, 0.04 + 0.12 * Math.sin(t * 1.1 + 1.7) + 0.12 * fidgetR),
+        fingerQ.setFromAxisAngle(X_AXIS, 0.06 * Math.sin(t * 1.1 + 1.7) + 0.1 * fidgetR),
       );
     },
     setBumps(count: number, popLatest = false) {
