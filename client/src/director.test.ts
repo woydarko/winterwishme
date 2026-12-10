@@ -276,6 +276,33 @@ describe('director: HUD and status follow the animation (owner: "terlambat dan g
     await d.idle();
     expect(slate).toEqual(['4/2', '3/2', '2/1', '1/0', '1/0']);
   });
+
+  it("Santa's items land with his item clip, not after his whole reply (owner: heal shows late)", async () => {
+    const { scene, log } = fakeScene();
+    const shown: string[] = [];
+    const d = createDirector(scene, {
+      minSuspenseMs: 0,
+      onShow: (v) => shown.push(`${log.length}:${v.santaBumps}/${v.santaItems.join('')}/${v.playerAsleep ? 'zz' : '-'}`),
+    });
+    d.handle({ type: 'state', view: view({ santaBumps: 2, santaItems: [2, 5, 0, 0] }) });
+    d.handle({ type: 'itemUsed', side: 'santa', item: 2, slot: 0 }); // Snow Compress
+    d.handle({ type: 'itemUsed', side: 'santa', item: 5, slot: 1 }); // Music Box
+    d.handle({ type: 'asleep', side: 'player' });
+    await d.idle();
+    expect(shown).toEqual(['0:2/2500/-', '2:1/0500/-', '4:1/0000/-', '5:1/0000/zz']); // each right after its clip
+    expect(log).toContain('loop:D03_playerAsleep');
+  });
+
+  it('a new round reaches the HUD with its reload clip, not after it', async () => {
+    const { scene, log } = fakeScene();
+    const shown: string[] = [];
+    const d = createDirector(scene, { minSuspenseMs: 0, onShow: (v) => shown.push(`${log.length}:r${v.round} ${v.remaining}/${v.remainingRocks} ${v.playerItems.join('')}`) });
+    d.handle({ type: 'state', view: view({ round: 1, remaining: 0, remainingRocks: 0, playerItems: [0, 0, 0, 0] }) });
+    d.handle({ type: 'roundLoaded', round: 2, n: 5, r: 2, playerItems: [3, 1, 0, 0], santaItems: [2, 6, 0, 0] });
+    await d.idle();
+    expect(shown).toEqual(['0:r1 0/0 0000', '1:r2 5/2 3100']);
+    expect(log.indexOf('play:B05_reload')).toBeGreaterThan(1); // the table changed before the clip started
+  });
 });
 
 describe('director: calm hold while the chain is slow', () => {

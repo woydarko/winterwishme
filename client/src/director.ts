@@ -138,8 +138,15 @@ export function createDirector(scene: SceneAPI, { clipTimeoutMs = 6000, overlay 
         return void start('B02_fuse');
       case 'aim': return play('B01_aim', { side: e.side, target: e.target });
       case 'itemUsed':
-        // Player items already played optimistically on click.
-        if (e.side === 'santa') await play('A03_santaUseItem', { side: 'santa', item: e.item, slot: e.slot });
+        // Player items already played optimistically on click. Santa's land with his clip (owner: his heal showed
+        // only after his whole reply): the item leaves his tray, a Snow Compress takes a bump off at once.
+        if (e.side === 'santa') {
+          await play('A03_santaUseItem', { side: 'santa', item: e.item, slot: e.slot });
+          showNow((v) => ({
+            santaItems: v.santaItems.map((it, i) => (i === e.slot ? 0 : it)),
+            ...(e.item === COMPRESS ? { santaBumps: Math.max(0, v.santaBumps - 1) } : {}),
+          }));
+        }
         return;
       case 'peek':
         await settleSuspense();
@@ -167,6 +174,11 @@ export function createDirector(scene: SceneAPI, { clipTimeoutMs = 6000, overlay 
         turn = null;
         shot = null;
         announce?.(`Round ${e.round}: ${e.r} rock${e.r === 1 ? '' : 's'}, ${e.n - e.r} snow`, beats.bannerMs);
+        // The new round shows with its reload (round, slate, dealt items, sleep cleared), not after the clip.
+        showNow(() => ({ round: e.round, remaining: e.n, remainingRocks: e.r, playerItems: e.playerItems, santaItems: e.santaItems,
+          playerAsleep: false, santaAsleep: false }));
+        setSleep('player', false);
+        setSleep('santa', false);
         land(e);
         return play('B05_reload', { n: e.n, r: e.r });
       case 'gameOver':
@@ -180,6 +192,9 @@ export function createDirector(scene: SceneAPI, { clipTimeoutMs = 6000, overlay 
         if (raw?.phase !== 'PENDING_REVEAL') stopSuspense();
         return;
       case 'asleep':
+        // Music Box: fall asleep now, not when the confirmed state arrives after the rest of the turn.
+        showNow(() => (e.side === 'player' ? { playerAsleep: true } : { santaAsleep: true }));
+        setSleep(e.side, true);
         return land(e);
       default:
         return;
