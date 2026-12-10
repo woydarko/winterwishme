@@ -41,27 +41,42 @@ WEIGHTS = {
 
 
 MUG_GRIP_OFFSET = Vector((-0.046, -0.07, -0.034))
-# The Meshy hands are open with pointing fingers and the rig has no finger bones: the mug hand's fingers are bent
-# down around the mug instead. Past KNUCKLE (m from the wrist, along the hand) they rotate about the knuckle line,
-# reaching CURL (rad) CURL_SPAN further on.
-KNUCKLE, CURL, CURL_SPAN = 0.13, -1.4, 0.13
+# The Meshy hands have pointing fingers and no finger bones. Each hand gets one Fingers_<side> bone from the knuckle
+# line, KNUCKLE m from the wrist along the hand (weights blend over KNUCKLE +- BLEND), which client/src/scene curls
+# procedurally. The mug hand's fingers are also bent down around the mug: CURL rad, reached CURL_SPAN past the knuckles.
+KNUCKLE, BLEND, CURL, CURL_SPAN = 0.13, 0.03, -1.4, 0.13
 
 
-def curl_mug_fingers(body, wrist):
-    gi = body.vertex_groups["Hand_R"].index
-    hand = [v for v in body.data.vertices if any(g.group == gi and g.weight >= 0.5 for g in v.groups)]
+def add_fingers(body, arm, side, wrist, curl=0.0):
+    hg = body.vertex_groups["Hand" + side]
+    hand = [v for v in body.data.vertices if any(g.group == hg.index and g.weight >= 0.5 for g in v.groups)]
     reach = max((v.co - wrist).length for v in hand)
     tips = [v.co for v in hand if (v.co - wrist).length > 0.8 * reach]
     ax = (sum(tips, Vector()) / len(tips) - wrist).normalized()  # wrist -> fingertips
     knuckle = wrist + ax * KNUCKLE
     lat = ax.cross(Vector((0.0, 0.0, 1.0))).normalized()
+    fg = body.vertex_groups.new(name="Fingers" + side)
     n = 0
     for v in hand:  # the body's transforms are applied: co is world space
         t = (v.co - wrist).dot(ax)
-        if t > KNUCKLE:
-            v.co = knuckle + Matrix.Rotation(CURL * min(1.0, (t - KNUCKLE) / CURL_SPAN), 4, lat) @ (v.co - knuckle)
-            n += 1
-    print(f"CURL verts={n} axis={tuple(round(c, 3) for c in ax)}")
+        if t <= KNUCKLE - BLEND:
+            continue
+        w, f = hg.weight(v.index), min(1.0, (t - KNUCKLE + BLEND) / (2 * BLEND))
+        f = f * f * (3 - 2 * f)
+        fg.add([v.index], w * f, "REPLACE")
+        hg.add([v.index], w * (1 - f), "REPLACE")
+        if curl and t > KNUCKLE:
+            v.co = knuckle + Matrix.Rotation(curl * min(1.0, (t - KNUCKLE) / CURL_SPAN), 4, lat) @ (v.co - knuckle)
+        n += 1
+    select_only(arm)
+    bpy.ops.object.mode_set(mode="EDIT")
+    ainv = arm.matrix_world.inverted()
+    b = arm.data.edit_bones.new("Fingers" + side)
+    b.head, b.tail = ainv @ knuckle, ainv @ (knuckle + ax * 0.08)
+    b.align_roll(ainv.to_3x3() @ Vector((0.0, 0.0, 1.0)))  # local X = the knuckle line: rotation.x curls
+    b.parent = arm.data.edit_bones["Hand" + side]
+    bpy.ops.object.mode_set(mode="OBJECT")
+    print(f"FINGERS{side} verts={n} axis={tuple(round(c, 3) for c in ax)}")
 
 
 def import_glb(path):
@@ -191,7 +206,8 @@ def main():
         vg = body.vertex_groups.new(name=tgt)
         for i, w in ws.items():
             vg.add([i], min(w, 1.0), "REPLACE")
-    curl_mug_fingers(body, targets["Hand_R"])
+    add_fingers(body, arm, "_L", targets["Hand_L"])
+    add_fingers(body, arm, "_R", targets["Hand_R"], CURL)
     body.name = "SantaMeshyBody"
     body.parent = arm
     mod = body.modifiers.new(name="Armature", type="ARMATURE")

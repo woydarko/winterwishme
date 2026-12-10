@@ -559,6 +559,7 @@ export class SceneAnimator {
         this.santa.leftArm.quaternion.multiply(THINK_ARM_TMP.identity().slerp(THINK_ARM_OFFSET, w));
         if (!reducedMotion) {
           this.santa.leftArm.rotation.y += Math.sin(e * 7.5) * 0.12 * w;
+          this.santa.fingersL.rotateX((0.25 + 0.3 * Math.sin(e * 7.5 + 1.2)) * w); // fingertips scratch the beard
         }
         // Squint eyes at cannon
         this.santa.eyelids.rotation.x = THREE.MathUtils.lerp(0.25, 0.72, w);

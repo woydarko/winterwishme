@@ -5,6 +5,8 @@ import { createItemMesh } from './props';
 import { Spring } from './spring';
 import { applyStylizedMaterials, TABLE_LAYOUT, type LoadedAssetCatalog } from './assetCatalog';
 
+const X_AXIS = new THREE.Vector3(1, 0, 0);
+
 export interface BumpSlot {
   mesh: THREE.Mesh;
   spring: Spring;
@@ -34,6 +36,9 @@ export interface SantaRig {
   swirlEyes: THREE.Group;
   leftArm: THREE.Object3D;
   rightArm: THREE.Object3D;
+  /** Knuckle-line bones (Meshy body): local rotation.x curls the fingers. Groups on the procedural fallback. */
+  fingersL: THREE.Object3D;
+  fingersR: THREE.Object3D;
   heldItemAnchor: THREE.Group;
   mugGroup: THREE.Object3D;
   eggnogSplash: THREE.Mesh;
@@ -182,6 +187,8 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
   let leftArm: THREE.Object3D;
   let rightArm: THREE.Object3D;
   let mugGroup: THREE.Object3D;
+  let fingersL: THREE.Object3D = new THREE.Group();
+  let fingersR: THREE.Object3D = new THREE.Group();
   let headAttach: THREE.Group;
   let heldItemAnchor: THREE.Group;
   let mixer: THREE.AnimationMixer | null = null;
@@ -192,6 +199,8 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
   let hasSkeletalRig = false;
   /** Last mixer-written rotation of each procedurally layered bone (see updateMixer). */
   const mixerPose: { bone: THREE.Object3D; q: THREE.Quaternion }[] = [];
+  let fingerClock = 0;
+  const fingerQ = new THREE.Quaternion();
 
   if (catalog?.santa) {
     hasSkeletalRig = true;
@@ -230,6 +239,8 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
 
     heldItemAnchor = new THREE.Group();
     const handL = santaScene.getObjectByName('Hand_L') ?? leftArm;
+    fingersL = santaScene.getObjectByName('Fingers_L') ?? fingersL;
+    fingersR = santaScene.getObjectByName('Fingers_R') ?? fingersR;
     heldItemAnchor.position.set(0, 0.08, 0.04);
     handL.add(heldItemAnchor);
 
@@ -310,6 +321,8 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
     leftArm.add(heldItemAnchor);
   }
 
+  const fingersRest = [fingersL.quaternion.clone(), fingersR.quaternion.clone()];
+
   // Symmetric animated upper eyelids attached to Head bone (closed geometry, FrontSide safe)
   const eyelidsGeo = trackGeo(
     mergeColoredParts(
@@ -330,6 +343,7 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
   // The Meshy face paints its eyes in the texture: skin lids with a lash curve drop over them from the brow line.
   // How far they close follows eyelids.rotation.x, which the animator already drives (blink, squint, asleep).
   let meshyLids: THREE.Mesh | null = null;
+  let meshyLash: THREE.Mesh | null = null;
   let eyeFace: THREE.SkinnedMesh | null = null;
   const eyeVerts: number[] = [];
   const eyeRest = new THREE.Vector3();
@@ -343,6 +357,7 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
   };
   if (isMeshySanta) {
     const parts: ColoredPart[] = [];
+    const lashParts: ColoredPart[] = [];
     for (const sx of [-0.045, 0.055]) {
       const lid = new THREE.SphereGeometry(0.03, 12, 8);
       lid.scale(1.2, 0.76, 0.55);
@@ -351,12 +366,15 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
       const lash = new THREE.TorusGeometry(0.026, 0.0034, 4, 12, Math.PI);
       lash.rotateZ(Math.PI); // a closed-eye "u"
       lash.translate(sx, -0.016, 0.012);
-      parts.push({ geo: lash, color: 0x4a2a22 });
+      lashParts.push({ geo: lash, color: 0x4a2a22 });
     }
     meshyLids = new THREE.Mesh(trackGeo(mergeColoredParts(parts)), mats.vertexToon);
     meshyLids.position.set(0, 0.247, 0.205);
     meshyLids.visible = false;
     headAttach.add(meshyLids);
+    // the closed-eye curve only once the lid is nearly down: a half lid (squint) keeps the pupils showing
+    meshyLash = new THREE.Mesh(trackGeo(mergeColoredParts(lashParts)), mats.vertexToon);
+    meshyLids.add(meshyLash);
     // The face is not rigid on the Head bone (mixed weights drift ~3 cm in a deep nod), so the lids follow a few
     // skinned eye vertices, picked nearest to the eye centres while the rig is still in its rest pose.
     const face = catalog?.santa?.scene.getObjectByName('SantaMeshyBody');
@@ -527,6 +545,8 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
     swirlEyes,
     leftArm,
     rightArm,
+    fingersL,
+    fingersR,
     heldItemAnchor,
     mugGroup,
     eggnogSplash,
@@ -585,6 +605,18 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
       for (const p of mixerPose) p.bone.quaternion.copy(p.q);
       mixer?.update(dt);
       for (const p of mixerPose) p.q.copy(p.bone.quaternion);
+      // No clip keys the fingers: set them absolutely each frame (loops may add a curl on top afterwards).
+      fingerClock += reducedMotion ? 0 : dt;
+      const t = fingerClock;
+      // left hand: slow relaxed breathing curl, with a short fidget now and then
+      const fidget = Math.max(0, Math.sin(t * 0.45)) ** 4 * Math.sin(t * 6.2);
+      fingersL.quaternion.copy(fingersRest[0]).multiply(
+        fingerQ.setFromAxisAngle(X_AXIS, 0.18 + 0.12 * Math.sin(t * 1.3) + 0.12 * fidget),
+      );
+      // mug hand: three light taps on the mug every ~5 s
+      const cycle = t % 5.2;
+      const tap = cycle < 0.9 ? Math.max(0, Math.sin(cycle * Math.PI * (3 / 0.9))) : 0;
+      fingersR.quaternion.copy(fingersRest[1]).multiply(fingerQ.setFromAxisAngle(X_AXIS, 0.22 * tap + 0.03 * Math.sin(t * 1.1)));
     },
     setBumps(count: number, popLatest = false) {
       if (pendingBumpTimer !== null) {
@@ -673,6 +705,7 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
         const shut = THREE.MathUtils.clamp((eyelids.rotation.x - 0.25) / 1.1, 0, 1); // 0.25 open .. 1.35 shut
         meshyLids.visible = shut > 0.04 && !swirlEyes.visible;
         meshyLids.scale.y = shut;
+        meshyLash!.visible = shut > 0.8;
         if ((meshyLids.visible || swirlEyes.visible) && eyeFace) {
           root.updateMatrixWorld(true); // this frame's pose: the renderer only updates matrices after this
           swirlEyes.position.copy(eyeCentre(eyeNow)).sub(eyeRest);
