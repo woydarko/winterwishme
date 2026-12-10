@@ -82,7 +82,8 @@ button.primary, .fire.santa {
   --o: var(--leaf-dark);
   text-shadow: -1.5px -1.5px 0 var(--o), 1.5px -1.5px 0 var(--o), -1.5px 1.5px 0 var(--o), 1.5px 1.5px 0 var(--o), 0 3px 0 var(--o);
 }
-button.link { background: none; border: 0; border-image: none; filter: none; box-shadow: none; text-transform: none; font: 700 0.9rem var(--sans); text-decoration: underline; color: var(--cream); padding: 0.4rem; }
+/* Secondary actions (Quit, Back, Cash out, Copy debug log): the same wooden button, a size smaller (owner: no bare text). */
+button.link { font-size: 0.82rem; padding: 0.4rem 0.75rem 0.25rem; text-shadow: var(--outline); }
 kbd { font: 700 0.7rem var(--sans); background: rgb(59 26 8 / 0.55); border-radius: 5px; padding: 0.05em 0.4em; margin-left: 0.4em; text-shadow: none; }
 
 /* Recessed wells: content sits in darker grooves carved into the board. */
