@@ -201,7 +201,7 @@ contract WinterWishMe is IWinterWishMe, ZamaEthereumConfig {
         uint8 round
     ) public pure returns (uint8 n, uint8 r, uint8[2] memory playerDeal, uint8[2] memory santaDeal) {
         uint256 h = uint256(keccak256(abi.encode(seed, round)));
-        n = uint8(2 + (h % 7));
+        n = uint8(2 + (h % 5)); // 2..6 snowballs a round (owner, 2026-12-11: shorter rounds)
         r = uint8(1 + ((h >> 8) % (n - 1)));
         for (uint256 i; i < ITEMS_PER_ROUND; ++i) {
             playerDeal[i] = uint8((h >> (16 + 8 * i)) % 6) + 1;

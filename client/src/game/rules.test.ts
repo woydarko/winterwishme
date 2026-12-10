@@ -8,23 +8,23 @@ import {
 const G = 1, C = 2, CA = 3, D = 4, MB = 5, MI = 6;
 
 describe('deriveRound (seed derivation, must match contract bit-for-bit)', () => {
-  // Vectors computed independently with `cast keccak $(cast abi-encode "f(uint64,uint8)" seed round)` + python.
-  // Cross-checked with K2: h(42,1) = 0xd9ae7388d2083c2e208c0dfdf9b10bc72bbfb00d63d88b3c7fd7c315bfc1cf40, N=2 R=1 [2,4] [2,2].
+  // Vectors from h = keccak256(abi.encode(seed, round)), N = 2 + h % 5 (2..6 since 2026-12-11; the h values are the
+  // ones first cross-checked with `cast`, e.g. h(42,1) = 0xd9ae7388d2083c2e208c0dfdf9b10bc72bbfb00d63d88b3c7fd7c315bfc1cf40).
   it.each([
     [42n, 1, 2, 1, [2, 4], [2, 2]],
-    [42n, 2, 2, 1, [3, 4], [3, 6]],
-    [7n, 3, 7, 4, [4, 6], [6, 1]],
+    [42n, 2, 3, 2, [3, 4], [3, 6]],
+    [7n, 3, 4, 1, [4, 6], [6, 1]],
     [123456789n, 1, 4, 2, [5, 6], [2, 2]],
-    [18446744073709551615n, 5, 2, 1, [6, 5], [6, 1]],
+    [18446744073709551615n, 5, 4, 2, [6, 5], [6, 1]],
   ])('seed %s round %s -> N=%s R=%s', (seed, round, n, r, p, s) => {
     expect(deriveRound(seed, round)).toEqual({ n, r, playerDeal: p, santaDeal: s });
   });
 
-  it('keeps N in [2,8] and R in [1,N-1] for many seeds', () => {
+  it('keeps N in [2,6] and R in [1,N-1] for many seeds', () => {
     for (let i = 0n; i < 300n; i++) {
       const { n, r } = deriveRound(i * 2654435761n, Number(i % 9n) + 1);
       expect(n).toBeGreaterThanOrEqual(2);
-      expect(n).toBeLessThanOrEqual(8);
+      expect(n).toBeLessThanOrEqual(6);
       expect(r).toBeGreaterThanOrEqual(1);
       expect(r).toBeLessThanOrEqual(n - 1);
     }

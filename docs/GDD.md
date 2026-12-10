@@ -147,7 +147,7 @@ Start match (both 0 bumps)
 | `ROCK_DAMAGE` | 1 bump | 2 with One-Ton Weight |
 
 ### 5.2 Round setup (reload)
-1. N ∈ [2, 8] and R ∈ [1, N-1] are derived from the round's revealed FHE seed (§8.5). Both are **public** once revealed.
+1. N ∈ [2, 6] (was [2, 8] until 2026-12-11: shorter rounds) and R ∈ [1, N-1] are derived from the round's revealed FHE seed (§8.5). Both are **public** once revealed.
 2. Show the lineup animation: R rock-balls and N-R plain balls on the table, then they're dumped into the cannon's hopper (order hidden).
 3. Deal `ITEMS_PER_ROUND` random items to each side's table slots, derived from the same seed and capped at `MAX_ITEM_SLOTS`.
 4. Sleep status is **cleared** for both sides at reload.
@@ -301,7 +301,7 @@ N, R and the item deals are public once a round starts, but they must not be pre
 Instead:
 - When a tx consumes the **last** snowball of a round (fire or Hair Dryer with `remaining == 1`), the same tx also draws `seed = FHE.randEuint64()` and adds it to that reveal batch. The reload values arrive with the last shot. No extra round-trip.
 - `startGame()` draws the round-1 seed and opens a SETUP reveal (one cycle, covered by the intro animation).
-- `resolve` derives everything in plaintext from the revealed seed: `h = keccak256(abi.encode(seed, round))`, `N = 2 + h % 7`, `R = 1 + (h >> 8) % (N - 1)`, items from successive bytes of `h` (`% 6 + 1`). The modulo bias is negligible and documented.
+- `resolve` derives everything in plaintext from the revealed seed: `h = keccak256(abi.encode(seed, round))`, `N = 2 + h % 5`, `R = 1 + (h >> 8) % (N - 1)`, items from successive bytes of `h` (`% 6 + 1`). The modulo bias is negligible and documented.
 - The seed is committed in the same tx as an action the player can't undo, so it can't be grinded.
 
 ### 8.6 ACL rules

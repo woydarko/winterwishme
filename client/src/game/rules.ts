@@ -49,7 +49,7 @@ const opp = (s: Side): Side => (s === 'player' ? 'santa' : 'player');
 
 export function deriveRound(seed: bigint, round: number) {
   const h = BigInt(keccak256(encodeAbiParameters([{ type: 'uint64' }, { type: 'uint8' }], [seed, round])));
-  const n = 2 + Number(h % 7n);
+  const n = 2 + Number(h % 5n); // 2..6, as the contract
   const r = 1 + Number((h >> 8n) % BigInt(n - 1));
   const deal = (bit: bigint) => [0n, 1n].map((i) => Number((h >> (bit + 8n * i)) % 6n) + 1) as ItemId[];
   return { n, r, playerDeal: deal(16n), santaDeal: deal(32n) };

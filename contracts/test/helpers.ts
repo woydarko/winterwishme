@@ -13,7 +13,7 @@ export const Item = { NONE: 0, GOGGLES: 1, COMPRESS: 2, CARROT: 3, HAIR_DRYER: 4
 /** TS port of the seed derivation (must match the contract bit-for-bit). */
 export function deriveRoundTs(seed: bigint, round: number) {
   const h = BigInt(keccak256(encodeAbiParameters([{ type: "uint64" }, { type: "uint8" }], [seed, round])));
-  const n = 2n + (h % 7n);
+  const n = 2n + (h % 5n);
   const r = 1n + ((h >> 8n) % (n - 1n));
   const playerDeal = [0, 1].map((i) => Number((h >> BigInt(16 + 8 * i)) % 6n) + 1);
   const santaDeal = [0, 1].map((i) => Number((h >> BigInt(32 + 8 * i)) % 6n) + 1);
