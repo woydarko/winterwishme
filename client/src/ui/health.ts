@@ -4,11 +4,7 @@ import type { SceneAPI } from '../scene/types';
 import type { Store } from '../store';
 import { MAX_BUMPS } from '../game/rules';
 
-const COOKIE = `<path class="dough" d="M20 2a8 8 0 0 1 6.2 13L35 17.5a4 4 0 0 1-.6 7.9L28 25l2.2 16.6a4 4 0 0 1-7.6 2.2L20 35l-2.6 8.8a4 4 0 0 1-7.6-2.2L12 25l-6.4.4a4 4 0 0 1-.6-7.9l8.8-2.5A8 8 0 0 1 20 2z"/>
-  <path class="icing" d="M6 21.4l2-1.6 2 1.6M30 21.4l2-1.6 2 1.6M13.4 39l1.8 1.4 1.8-1.4M23 39l1.8 1.4 1.8-1.4M16.6 12.4q3.4 2.6 6.8 0"/>
-  <circle class="eye" cx="17" cy="8.6" r="1.2"/><circle class="eye" cx="23" cy="8.6" r="1.2"/>
-  <circle class="button" cx="20" cy="20" r="1.5"/><circle class="button" cx="20" cy="25.5" r="1.5"/>`;
-export const cookie = (lost = false) => `<span class="gb${lost ? ' lost' : ''}"><svg viewBox="0 0 40 48" aria-hidden="true">${COOKIE}</svg></span>`;
+export const cookie = (lost = false) => `<span class="gb${lost ? ' lost' : ''}"><img src="/assets/ui/gingerbread.webp" alt=""></span>`;
 
 function row(cls: string, label: string) {
   const el = document.createElement('div');

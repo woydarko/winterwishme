@@ -40,10 +40,7 @@ export function showTitle(root: HTMLElement, o: { chainReady: boolean; onChain()
 
 const ROCK = '<i class="ico rock" aria-label="rock"></i>';
 const SNOW = '<i class="ico snow" aria-label="snow"></i>';
-const LOCK = `<svg class="lock" viewBox="0 0 64 72" aria-hidden="true"><path d="M16 30V20a16 16 0 0 1 32 0v10" fill="none" stroke="#3b1a08" stroke-width="9"/>
-  <path d="M16 30V20a16 16 0 0 1 32 0v10" fill="none" stroke="#c9ced6" stroke-width="5"/>
-  <rect x="6" y="28" width="52" height="40" rx="9" fill="#f6c93e" stroke="#3b1a08" stroke-width="4"/>
-  <circle cx="32" cy="45" r="5" fill="#3b1a08"/><rect x="29.5" y="46" width="5" height="12" rx="2" fill="#3b1a08"/></svg>`;
+const LOCK = '<img class="lock" src="/assets/ui/lock.webp" alt="">';
 const outcome = (ico: string, text: string) => `<li>${ico}<span>${text}</span></li>`;
 
 // How to play (owner: clear, simple words, a picture on every card, every item explained with its 3D model).

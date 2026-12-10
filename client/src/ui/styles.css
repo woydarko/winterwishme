@@ -1,6 +1,7 @@
 /* Winter Wish Me overlay. Owner reference: cartoon wooden panels with thick dark outlines, fat snow caps,
    small title plaques on top, snowy wooden buttons and Christmas ornaments (holly, Santa hat, pines, snowman).
-   All art here is our own CSS/SVG. */
+   Boards, buttons, ornaments and icons are pictures generated with Meshy AI (art/ui/cutout.py makes
+   client/public/assets/ui/*.webp); boards and buttons stretch as 9-slice border-images with their snow baked in. */
 :root {
   --wood-1: #d5884a;
   --wood-2: #b4642d;
@@ -18,17 +19,11 @@
   --rock: #7c8088;
   --display: 'Lilita One', 'Luckiest Guy', 'Arial Rounded MT Bold', 'Segoe UI Black', 'Arial Black', sans-serif;
   --sans: 'Nunito', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
-  --planks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='72'%3E%0A%3Cg fill='none' stroke='%236e3412' stroke-linecap='round' opacity='.5' stroke-width='1.6'%3E%0A%3Cpath d='M8 9q30-5 62 0t60 0'/%3E%3Cpath d='M124 21q26 4 52 0t44 2'/%3E%3Cpath d='M26 47q40-6 82 0'/%3E%3Cpath d='M148 58q30 5 62 0t26-1'/%3E%0A%3Cellipse cx='204' cy='12' rx='6' ry='2.6'/%3E%3Cpath d='M14 26q20 3 40 0'/%3E%3C/g%3E%0A%3Cg fill='%234f230b' opacity='.75'%3E%3Crect y='33' width='240' height='3'/%3E%3Crect y='69' width='240' height='3'/%3E%0A%3Crect x='178' y='0' width='3' height='33'/%3E%3Crect x='66' y='36' width='3' height='33'/%3E%3C/g%3E%0A%3Cg fill='%23f2b273' opacity='.35'%3E%3Crect y='36' width='240' height='1.5'/%3E%3Crect y='0' width='240' height='1.5'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 240px 72px;
-  --wood: var(--planks), linear-gradient(180deg, var(--wood-1), var(--wood-2) 55%, var(--wood-3));
-  --snow-mid: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 72 36'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='.35' stop-color='%23fff'/%3E%3Cstop offset='.72' stop-color='%23e9f2fb'/%3E%3Cstop offset='1' stop-color='%23bcd4ec'/%3E%3C/linearGradient%3E%3C/defs%3E %3Cpath fill='%238fb0d3' opacity='.55' d='M0 16C10 8 26 8 36 14C46 8 62 8 72 16V28C66 28 62 29 58 29C56 36 50 36 48 30C40 28 20 29 0 28Z'/%3E %3Cpath fill='url(%23s)' d='M0 14C10 6 26 6 36 12C46 6 62 6 72 14V26C66 26 62 27 58 27C56 34 50 34 48 28C40 26 20 27 0 26Z'/%3E %3Cpath fill='none' stroke='%23fff' stroke-width='1.6' stroke-linecap='round' opacity='.9' d='M6 11C12 8 20 8 26 9M44 9C50 7 58 7 64 9'/%3E %3Cg fill='%23fff'%3E%3Ccircle cx='20' cy='16' r='.9'/%3E%3Ccircle cx='55' cy='18' r='.8'/%3E%3Ccircle cx='33' cy='21' r='.6'/%3E%3C/g%3E %3Cg fill='%23a9c4e0' opacity='.6'%3E%3Ccircle cx='14' cy='22' r='1'/%3E%3Ccircle cx='42' cy='20' r='.8'/%3E%3C/g%3E%3C/svg%3E");
-  --snow-l: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 36'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='.35' stop-color='%23fff'/%3E%3Cstop offset='.72' stop-color='%23e9f2fb'/%3E%3Cstop offset='1' stop-color='%23bcd4ec'/%3E%3C/linearGradient%3E%3C/defs%3E %3Cpath fill='%238fb0d3' opacity='.55' d='M30 16C22 12 10 11 5 16C1 20 0 24 1 29C1 34 3 36 6 36C9 36 8 32 10 30C16 29 24 28 30 28Z'/%3E %3Cpath fill='url(%23s)' d='M30 14C22 10 10 9 5 14C1 18 0 22 1 27C1 32 3 35 6 34C9 33 8 30 10 28C16 27 24 26 30 26Z'/%3E %3Cpath fill='none' stroke='%23fff' stroke-width='1.6' stroke-linecap='round' opacity='.9' d='M8 13C12 11 18 11 24 12'/%3E %3Ccircle cx='16' cy='19' r='.8' fill='%23fff'/%3E%3C/svg%3E");
-  --snow-r: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 36'%3E%3Cg transform='translate(30 0) scale(-1 1)'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='.35' stop-color='%23fff'/%3E%3Cstop offset='.72' stop-color='%23e9f2fb'/%3E%3Cstop offset='1' stop-color='%23bcd4ec'/%3E%3C/linearGradient%3E%3C/defs%3E %3Cpath fill='%238fb0d3' opacity='.55' d='M30 16C22 12 10 11 5 16C1 20 0 24 1 29C1 34 3 36 6 36C9 36 8 32 10 30C16 29 24 28 30 28Z'/%3E %3Cpath fill='url(%23s)' d='M30 14C22 10 10 9 5 14C1 18 0 22 1 27C1 32 3 35 6 34C9 33 8 30 10 28C16 27 24 26 30 26Z'/%3E %3Cpath fill='none' stroke='%23fff' stroke-width='1.6' stroke-linecap='round' opacity='.9' d='M8 13C12 11 18 11 24 12'/%3E %3Ccircle cx='16' cy='19' r='.8' fill='%23fff'/%3E%3C/g%3E%3C/svg%3E");
-  --holly: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 44'%3E%3Cdefs%3E %3ClinearGradient id='l' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%236fd07a'/%3E%3Cstop offset='.55' stop-color='%232f8f40'/%3E%3Cstop offset='1' stop-color='%23185c27'/%3E%3C/linearGradient%3E %3CradialGradient id='b' cx='.35' cy='.3' r='.75'%3E%3Cstop offset='0' stop-color='%23ff8a8a'/%3E%3Cstop offset='.45' stop-color='%23e0262f'/%3E%3Cstop offset='1' stop-color='%238e0f18'/%3E%3C/radialGradient%3E%3C/defs%3E %3Cg stroke='%230f3a1a' stroke-width='1.8' stroke-linejoin='round' fill='url(%23l)'%3E %3Cpath d='M30 24C24 20 20 22 15 19c1 3-2 4 0 7-4 0-5 3-8 3 4 3 9 3 13 1 0 2 3 3 5 2-1-3 2-5 5-8z'/%3E %3Cpath d='M32 22c3-6 1-10 4-15-3 1-4-2-7 0 0-4-3-5-3-8-3 4-3 9-1 13-2 0-3 3-2 5 3-1 5 2 9 5z' transform='rotate(70 32 22)'/%3E%3C/g%3E %3Cg fill='none' stroke='%23b9f0a8' stroke-width='1.1' stroke-linecap='round' opacity='.8'%3E%3Cpath d='M28 24Q20 24 11 27'/%3E%3Cpath d='M33 21Q39 16 45 11'/%3E%3C/g%3E %3Cg stroke='%235a0b12' stroke-width='1.2' fill='url(%23b)'%3E%3Ccircle cx='31' cy='25' r='5'/%3E%3Ccircle cx='38' cy='28' r='4.5'/%3E%3Ccircle cx='33' cy='32' r='4.5'/%3E%3C/g%3E %3Cg fill='%23fff' opacity='.85'%3E%3Cellipse cx='29.4' cy='23.2' rx='1.6' ry='1.1'/%3E%3Cellipse cx='36.6' cy='26.4' rx='1.3' ry='.9'/%3E%3Cellipse cx='31.6' cy='30.4' rx='1.3' ry='.9'/%3E%3C/g%3E%3C/svg%3E");
-  --hat: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 52'%3E%3Cdefs%3E %3ClinearGradient id='r' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ff5a55'/%3E%3Cstop offset='.5' stop-color='%23d8262b'/%3E%3Cstop offset='1' stop-color='%238e1116'/%3E%3C/linearGradient%3E %3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='1' stop-color='%23cfe0f1'/%3E%3C/linearGradient%3E %3CradialGradient id='p' cx='.35' cy='.3' r='.8'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='1' stop-color='%23bcd2e8'/%3E%3C/radialGradient%3E%3C/defs%3E %3Cpath d='M8 38Q12 10 40 6Q54 5 56 20Q47 14 38 19Q30 26 30 38Z' fill='url(%23r)' stroke='%234a0a0c' stroke-width='2.2' stroke-linejoin='round'/%3E %3Cpath d='M15 30Q20 15 36 10' fill='none' stroke='%23ff9b95' stroke-width='2.4' stroke-linecap='round' opacity='.75'/%3E %3Cpath d='M3 37Q20 30 38 36Q41 44 36 48Q20 44 5 48Q0 44 3 37Z' fill='url(%23f)' stroke='%237f9fc2' stroke-width='1.8' stroke-linejoin='round'/%3E %3Cg fill='%23a9c4e0' opacity='.7'%3E%3Ccircle cx='10' cy='42' r='1.3'/%3E%3Ccircle cx='17' cy='40' r='1.1'/%3E%3Ccircle cx='24' cy='41' r='1.3'/%3E%3Ccircle cx='31' cy='40' r='1.1'/%3E%3Ccircle cx='14' cy='45' r='1'/%3E%3Ccircle cx='28' cy='44.5' r='1'/%3E%3C/g%3E %3Ccircle cx='55' cy='22' r='7' fill='url(%23p)' stroke='%237f9fc2' stroke-width='1.8'/%3E%3Ccircle cx='53' cy='20' r='2' fill='%23fff'/%3E%3C/svg%3E");
-  --deco: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 56'%3E%3Cdefs%3E %3ClinearGradient id='t' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%235fc46c'/%3E%3Cstop offset='.6' stop-color='%232a8238'/%3E%3Cstop offset='1' stop-color='%23175426'/%3E%3C/linearGradient%3E %3CradialGradient id='w' cx='.35' cy='.3' r='.8'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='.7' stop-color='%23eef5fc'/%3E%3Cstop offset='1' stop-color='%23b6cfe8'/%3E%3C/radialGradient%3E %3ClinearGradient id='k' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%238a4a1e'/%3E%3Cstop offset='1' stop-color='%235a2c10'/%3E%3C/linearGradient%3E%3C/defs%3E %3Cg stroke='%230f3a1a' stroke-width='1.8' stroke-linejoin='round'%3E %3Crect x='12' y='44' width='6' height='8' rx='1' fill='url(%23k)' stroke='%233b1a08'/%3E %3Cpath d='M15 4L27 22H22L30 34H24L32 46H-2L6 34H0L8 22H3Z' fill='url(%23t)'/%3E %3Crect x='97' y='46' width='5' height='7' rx='1' fill='url(%23k)' stroke='%233b1a08'/%3E %3Cpath d='M99.5 18L109 31H105L112 42H107L114 50H85L92 42H87L94 31H90Z' fill='url(%23t)'/%3E%3C/g%3E %3Cg fill='%23fff'%3E%3Cpath d='M15 4L20 11Q15 13 10 11Z'/%3E%3Cpath d='M8 22H22Q18 26 15 24Q12 26 8 22Z'/%3E%3Cpath d='M5 34H25Q20 38 15 36Q10 38 5 34Z'/%3E%3Cpath d='M99.5 18L103 23Q99.5 25 96 23Z'/%3E%3Cpath d='M90 31H109Q104 34 99.5 33Q95 34 90 31Z'/%3E%3C/g%3E %3Cg fill='%23f6c93e' stroke='%237a5410' stroke-width='.6'%3E%3Ccircle cx='12' cy='28' r='1.7'/%3E%3Ccircle cx='21' cy='40' r='1.7'/%3E%3Ccircle cx='103' cy='38' r='1.5'/%3E%3C/g%3E %3Cg fill='%23e0262f' stroke='%235a0b12' stroke-width='.6'%3E%3Ccircle cx='19' cy='17' r='1.6'/%3E%3Ccircle cx='9' cy='41' r='1.6'/%3E%3Ccircle cx='95' cy='45' r='1.5'/%3E%3C/g%3E %3Cg stroke='%237f9fc2' stroke-width='1.6'%3E%3Ccircle cx='60' cy='42' r='11' fill='url(%23w)'/%3E%3Ccircle cx='60' cy='23' r='8' fill='url(%23w)'/%3E%3C/g%3E %3Cpath d='M51 29Q60 33 69 29L69 33Q60 37 51 33Z' fill='%23d8262b' stroke='%234a0a0c' stroke-width='1.2'/%3E %3Cpath d='M64 32L67 40L63 40Z' fill='%23d8262b' stroke='%234a0a0c' stroke-width='1'/%3E %3Cg fill='%232b1a10'%3E%3Ccircle cx='57' cy='21' r='1.3'/%3E%3Ccircle cx='63' cy='21' r='1.3'/%3E%3Ccircle cx='60' cy='39' r='1.3'/%3E%3Ccircle cx='60' cy='44' r='1.3'/%3E%3C/g%3E %3Cpath d='M60 24L67 25.6Q63 27.4 60 26.6Z' fill='%23f08a24' stroke='%238a4210' stroke-width='.6'/%3E %3Cpath d='M51 16H69L67 13H64V6Q60 4 56 6V13H53Z' fill='%232b1a10'/%3E%3Crect x='56' y='11' width='8' height='2' fill='%23d8262b'/%3E %3Cg fill='%23fff' opacity='.9'%3E%3Ccircle cx='56.5' cy='19.5' r='.5'/%3E%3Ccircle cx='62.5' cy='19.5' r='.5'/%3E%3C/g%3E%3C/svg%3E");
+  --holly: url('/assets/ui/holly.webp');
+  --hat: url('/assets/ui/santa-hat.webp');
+  --deco: url('/assets/ui/deco.webp');
   /* Cartoon text: cream fill, dark outline, a hard drop. */
   --outline: -1.5px -1.5px 0 var(--wood-dark), 1.5px -1.5px 0 var(--wood-dark), -1.5px 1.5px 0 var(--wood-dark), 1.5px 1.5px 0 var(--wood-dark), 0 3px 0 var(--wood-dark);
-  --rim: inset 0 0 0 3px rgb(255 196 130 / 0.55), inset 0 0 0 6px rgb(80 34 8 / 0.35), inset 0 -10px 18px rgb(60 20 4 / 0.35);
   font-family: var(--sans);
   color: var(--snow);
   background: #0f1820;
@@ -39,26 +34,18 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
 #ui button, #ui a, #ui input, #ui .panel, #ui .hud section, #ui .drawer, #ui .toast { pointer-events: auto; }
 
-/* ---- Wooden boards: every card, HUD box, toast, plaque. Snow sits on top (::before). ---- */
+/* ---- Wooden boards: every card, HUD box, toast, plaque. One snowy board picture, 9-sliced: corners keep their size,
+   edges and planks repeat. --bs scales the slices (smaller on small plaques); the snow rises above the box (outset). ---- */
 .panel .card, .hud section, .toast, .drawer, .ticker, .banner, .health.player, .health.santa, .panel h2 {
-  background: var(--wood); color: var(--cream); border: 4px solid var(--wood-dark); border-radius: 18px;
-  box-shadow: var(--rim), 0 6px 0 #230f03, 0 14px 26px rgb(0 0 0 / 0.45);
+  --bs: 0.3;
+  background: none; color: var(--cream); border: 4px solid transparent; border-radius: 0; box-shadow: none;
+  border-image: url('/assets/ui/board.webp') 150 60 56 60 fill / calc(150px * var(--bs)) calc(60px * var(--bs)) calc(56px * var(--bs)) calc(60px * var(--bs))
+    / calc(74px * var(--bs)) 0 0 round;
+  filter: drop-shadow(0 5px 0 #230f03) drop-shadow(0 10px 12px rgb(0 0 0 / 0.4));
+  text-shadow: 0 1px 2px rgb(40 15 2 / 0.85);
 }
+.health.santa, .panel h2, .ticker, .toast { --bs: 0.22; }
 .card, .hud section, .toast { position: relative; } /* .banner, .drawer, .health, .ticker are fixed: already positioned */
-.panel .card::before, .hud section::before, .toast::before, .banner::before, .ticker::before, .health.player::before, .panel h2::before {
-  --h: 42px; --bw: 4px; z-index: 1;
-}
-/* Snow in three slices: rounded ends + a repeating middle, so the drifts keep one size on any width and the cap
-   spans exactly the element's outer edge (left/right = -border width). */
-.panel .card::before, .hud section::before, .toast::before, .banner::before, .ticker::before, .health.player::before, .panel h2::before,
-button:not(.link):not(.slot)::before {
-  content: ''; position: absolute; left: calc(-1 * var(--bw, 4px)); right: calc(-1 * var(--bw, 4px));
-  top: calc(-0.56 * var(--h, 30px) - var(--bw, 4px) + 4px); height: var(--h, 30px); padding: 0 calc(var(--h, 30px) * 0.8);
-  background: var(--snow-l) left top / auto 100% no-repeat border-box, var(--snow-r) right top / auto 100% no-repeat border-box,
-    var(--snow-mid) left top / auto 100% repeat-x content-box;
-  filter: drop-shadow(0 2px 1.5px rgb(20 40 70 / 0.3)); pointer-events: none;
-}
-.hud section::before, .toast::before, .ticker::before, .health.player::before { --h: 32px; }
 /* Ornaments: holly on the top-right corner, a Santa hat on the pause board, pines and a snowman on the menu sign. */
 .panel .card::after, .hud section.slate::after {
   content: ''; position: absolute; right: -18px; top: -24px; width: 66px; height: 46px; z-index: 2; transform: scaleX(-1);
@@ -70,24 +57,23 @@ button:not(.link):not(.slot)::before {
 h1, h2, .kicker, button, .ticker, .banner, .health .who, .drawer th { font-family: var(--display); letter-spacing: 0.02em; }
 h1, h2, button:not(.link), .ticker, .banner, .health .who { text-shadow: var(--outline); }
 
-/* ---- Buttons: wooden, snow on top. Primary is leaf green. ---- */
+/* ---- Buttons: snowy wooden button picture (9-slice, snow above the box). Primary is the leaf-green one. ---- */
 button {
-  position: relative; font-size: 1rem; text-transform: uppercase; padding: 0.6rem 1.1rem 0.55rem; border-radius: 14px;
-  border: 3px solid var(--wood-dark); background: var(--planks), linear-gradient(180deg, #e19757, var(--wood-2));
-  color: var(--cream); cursor: pointer; box-shadow: inset 0 0 0 2px rgb(255 205 150 / 0.6), 0 4px 0 #230f03;
+  position: relative; font-size: 1rem; text-transform: uppercase; padding: 0.6rem 1.1rem 0.55rem; border-radius: 0;
+  border: 3px solid transparent; background: none; color: var(--cream); cursor: pointer; box-shadow: none;
+  border-image: url('/assets/ui/button-wood.webp') 50 44 34 44 fill / 17px 15px 12px 15px / 13px 0 0 round stretch;
+  filter: drop-shadow(0 3px 0 #230f03);
 }
-button:not(.link):not(.slot)::before { --h: 24px; --bw: 3px; }
-button:hover:not(:disabled) { filter: brightness(1.08); }
-button:active:not(:disabled) { transform: translateY(2px); box-shadow: inset 0 0 0 2px rgb(255 205 150 / 0.6), 0 2px 0 #230f03; }
+button:hover:not(:disabled) { filter: drop-shadow(0 3px 0 #230f03) brightness(1.08); }
+button:active:not(:disabled) { transform: translateY(2px); filter: drop-shadow(0 1px 0 #230f03); }
 button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 button:disabled, button[aria-disabled='true'] { filter: grayscale(0.7) brightness(0.8); cursor: not-allowed; }
 button.primary, .fire.santa {
-  background: linear-gradient(180deg, #b7ec5c, var(--leaf) 45%, var(--leaf-2)); border-color: var(--leaf-dark);
-  box-shadow: inset 0 0 0 2px rgb(235 255 190 / 0.7), inset 0 -6px 0 rgb(35 74 11 / 0.25), 0 4px 0 #17330a;
+  border-image-source: url('/assets/ui/button-green.webp'); filter: drop-shadow(0 3px 0 #17330a);
   --o: var(--leaf-dark);
   text-shadow: -1.5px -1.5px 0 var(--o), 1.5px -1.5px 0 var(--o), -1.5px 1.5px 0 var(--o), 1.5px 1.5px 0 var(--o), 0 3px 0 var(--o);
 }
-button.link { background: none; border: 0; box-shadow: none; text-transform: none; font: 700 0.9rem var(--sans); text-decoration: underline; color: var(--cream); padding: 0.4rem; }
+button.link { background: none; border: 0; border-image: none; filter: none; box-shadow: none; text-transform: none; font: 700 0.9rem var(--sans); text-decoration: underline; color: var(--cream); padding: 0.4rem; }
 kbd { font: 700 0.7rem var(--sans); background: rgb(59 26 8 / 0.55); border-radius: 5px; padding: 0.05em 0.4em; margin-left: 0.4em; text-shadow: none; }
 
 /* Recessed wells: content sits in darker grooves carved into the board. */
@@ -117,12 +103,12 @@ kbd { font: 700 0.7rem var(--sans); background: rgb(59 26 8 / 0.55); border-radi
 .versus .tag { font: 400 0.95rem var(--display); color: var(--cream); text-transform: uppercase; text-shadow: var(--outline); }
 .versus .vs { font: 400 1.6rem var(--display); color: var(--gold); text-shadow: var(--outline); margin: 0 0.6rem; }
 .versus .gb { width: 32px; height: 39px; }
-.ico { display: inline-block; flex: none; vertical-align: -3px; width: 18px; height: 18px; border: 2px solid var(--wood-dark); border-radius: 50%; }
-.ico.rock { background: radial-gradient(circle at 35% 30%, #b9bec6, #6f747c 60%, #4d5157); border-radius: 45% 55% 42% 58%; }
-.ico.snow { background: radial-gradient(circle at 35% 30%, #fff, #e3eef9 60%, #b9d3ec); border-color: #6f8fb0; }
+.ico { display: inline-block; flex: none; vertical-align: -4px; width: 22px; height: 22px; background: center / contain no-repeat; }
+.ico.rock { background-image: url('/assets/ui/rock.webp'); }
+.ico.snow { background-image: url('/assets/ui/snowball.webp'); }
 .balls { gap: 0.35rem; }
-.ico.mystery { width: 34px; height: 34px; display: grid; place-items: center; font: 400 1.1rem var(--display); font-style: normal; color: var(--wood-dark);
-  background: radial-gradient(circle at 35% 30%, #fff, #dfe9f3 60%, #9fb6cc); border-color: var(--wood-dark); box-shadow: 0 3px 0 rgb(0 0 0 / 0.35); }
+.ico.mystery { width: 38px; height: 38px; display: grid; place-items: center; font: 400 1.1rem var(--display); font-style: normal; color: var(--wood-dark);
+  background-image: url('/assets/ui/mystery.webp'); filter: drop-shadow(0 3px 0 rgb(0 0 0 / 0.35)); }
 .slate-demo { display: flex; width: max-content; margin: 0 auto 0.9rem; padding: 0.4rem 0.9rem; gap: 0.45rem; border-radius: 10px;
   background: #23272b; border: 3px solid #6b4a2b; font: 400 1rem var(--display); color: #f2f2ec; text-shadow: none; }
 .slate-demo .dot { width: 5px; height: 5px; border-radius: 50%; background: #9aa1a8; }
@@ -195,14 +181,15 @@ kbd { font: 700 0.7rem var(--sans); background: rgb(59 26 8 / 0.55); border-radi
 .hud h2 { font-size: 1.15rem; font-weight: 400; margin: 0 0 0.45rem; color: var(--cream); text-transform: uppercase; }
 .hud p { margin: 0.25rem 0; }
 .counts { display: flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.55rem; white-space: nowrap; }
-.counts .rock { width: 15px; height: 13px; background: var(--rock); border: 2px solid var(--wood-dark); border-radius: 45% 55% 40% 60%; margin-left: 0.2rem; }
-.counts .snow { width: 14px; height: 14px; background: var(--snow); border: 2px solid #8fb3d4; border-radius: 50%; margin-left: 0.6rem; }
+.counts .rock, .counts .snow { width: 18px; height: 18px; background: center / contain no-repeat; }
+.counts .rock { background-image: url('/assets/ui/rock.webp'); margin-left: 0.2rem; }
+.counts .snow { background-image: url('/assets/ui/snowball.webp'); margin-left: 0.6rem; }
 .zz { font-size: 0.8rem; color: #ffe0b0; font-style: italic; }
 .armed, .peek, .queued { font-size: 0.82rem; line-height: 1.35; color: #ffe7a6; }
 .peek strong { color: var(--snow); }
 .tray { display: grid; gap: 0.35rem; margin-top: 0.4rem; }
 .slot { display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.4rem 0.55rem; font: 700 0.85rem var(--sans); text-transform: none;
-  text-align: left; border: 0; color: var(--cream); text-shadow: 0 1px 0 var(--wood-dark); }
+  text-align: left; border: 0; border-image: none; filter: none; color: var(--cream); text-shadow: 0 1px 0 var(--wood-dark); }
 .slot:hover:not(:disabled):not([aria-disabled='true']) { background: rgb(255 200 140 / 0.22); filter: none; }
 .slot:active:not(:disabled) { transform: none; }
 .slot kbd { margin: 0; }
@@ -226,20 +213,15 @@ kbd { font: 700 0.7rem var(--sans); background: rgb(59 26 8 / 0.55); border-radi
 .health .who { font-size: 0.95rem; color: var(--cream); margin-right: 0.35rem; text-transform: uppercase; }
 .health .zz { margin-left: 0.3rem; }
 .health.player { left: 50%; bottom: 1.1rem; transform: translateX(-50%); border-radius: 16px; padding: 0.55rem 1.1rem 0.45rem; }
-.health.santa { left: 0; top: 0; border-width: 3px; border-radius: 12px; padding: 0.2rem 0.55rem; will-change: transform;
-  box-shadow: var(--rim), 0 4px 0 #230f03, 0 8px 14px rgb(0 0 0 / 0.4); }
-.health .gb svg { filter: drop-shadow(0 1px 1px rgb(30 12 2 / 0.6)); }
+.health.santa { left: 0; top: 0; border-width: 3px; border-radius: 12px; padding: 0.2rem 0.55rem; will-change: transform; }
+.gb img { filter: drop-shadow(1px 0 0 #3b1a08) drop-shadow(-1px 0 0 #3b1a08) drop-shadow(0 1px 0 #3b1a08) drop-shadow(0 -1px 0 #3b1a08) drop-shadow(0 2px 1px rgb(30 12 2 / 0.6)); }
 .health.santa .who { font-size: 0.72rem; }
 .gb { position: relative; display: inline-block; width: 34px; height: 41px; }
 .health.santa .gb { width: 22px; height: 26px; }
-.gb svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.gb .dough { fill: #c27a3e; stroke: #7b4520; stroke-width: 1.2; }
-.gb .icing { fill: none; stroke: #fff; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
-.gb .eye { fill: #3b2414; }
-.gb .button { fill: var(--berry); }
+.gb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 /* Lost (owner): the cookie just turns gray. */
-.gb svg { transition: filter 0.45s ease, opacity 0.45s ease; }
-.gb.lost svg { filter: grayscale(1) brightness(0.85); opacity: 0.45; }
+.gb img { transition: filter 0.45s ease, opacity 0.45s ease; }
+.gb.lost img { filter: grayscale(1) brightness(0.85) drop-shadow(0 1px 0 #3b1a08); opacity: 0.45; }
 /* Healed: a whole cookie pops back in. */
 .gb.healed { animation: gb-heal 600ms cubic-bezier(.3, 1.6, .5, 1) both; }
 @keyframes gb-heal { 0% { transform: scale(0.2) rotate(-20deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
