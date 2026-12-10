@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createToasts, toastForError } from './toast';
 import { createLedger } from './ledger';
+import { showTitle } from './screens';
 import { createStore } from '../store';
 import { view } from '../testkit';
 
@@ -53,5 +54,19 @@ describe('fairness ledger', () => {
     ledger.toggle();
     expect(root.textContent).toMatch(/practice/i);
     expect(root.querySelectorAll('tbody a')).toHaveLength(0);
+  });
+});
+
+describe('main menu title', () => {
+  it('renders logo image without kicker text', () => {
+    const root = document.createElement('div');
+    const p = showTitle(root, { chainReady: false, onChain: vi.fn(), onPractice: vi.fn(), onHowTo: vi.fn() });
+    const img = p.el.querySelector('h1 img');
+    expect(img).not.toBeNull();
+    expect(img!.getAttribute('src')).toBe('/assets/ui/logo.webp');
+    expect(img!.getAttribute('alt')).toBe('Winter Wish Me');
+    expect(p.el.querySelector('.kicker')).toBeNull();
+    expect(p.el.textContent).not.toMatch(/snowball duel with Santa/i);
+    p.close();
   });
 });

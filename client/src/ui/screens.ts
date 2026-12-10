@@ -22,8 +22,7 @@ export function showTitle(root: HTMLElement, o: { chainReady: boolean; onChain()
   // Main menu: buttons on the left, the live scene (Santa idling at the table) on the right (scene.setMenuView).
   const p = panel(root, 'title', `
     <span class="rope l" aria-hidden="true"></span><span class="rope r" aria-hidden="true"></span>
-    <p class="kicker">A snowball duel with Santa</p>
-    <h1>Winter Wish Me</h1>
+    <h1 class="title-logo"><img src="/assets/ui/logo.webp" alt="Winter Wish Me"></h1>
     <nav class="menu-buttons">
       <button class="primary" data-chain ${o.chainReady ? '' : 'disabled'}>Play on Sepolia</button>
       <button data-practice>Practice</button>

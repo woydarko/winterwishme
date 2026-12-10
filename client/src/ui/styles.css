@@ -60,7 +60,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
 .panel.menu .card::after { background-image: var(--hat); right: auto; left: -22px; top: -34px; width: 70px; height: 58px; transform: rotate(-18deg); }
 
 /* Cartoon text */
-h1, h2, .kicker, button, .ticker, .banner, .health .who, .drawer th { font-family: var(--display); letter-spacing: 0.02em; }
+h1, h2, button, .ticker, .banner, .health .who, .drawer th { font-family: var(--display); letter-spacing: 0.02em; }
 h1, h2, button:not(.link), .ticker, .banner, .health .who { text-shadow: var(--outline); }
 
 /* ---- Buttons: snowy wooden button picture (button-wood.webp 400x160; button-green.webp 400x152 shares the slices).
@@ -157,17 +157,17 @@ kbd { font: 700 0.7rem var(--sans); background: rgb(59 26 8 / 0.55); border-radi
 /* ---- Main menu: a wooden sign on ropes at the left, Santa idling on the right (scene.setMenuView). ---- */
 .panel.title { place-items: safe center start; padding: 2.6rem 0 1.4rem clamp(1.5rem, 7vw, 7rem);
   background: linear-gradient(90deg, rgb(8 16 40 / 0.7) 0%, rgb(8 16 40 / 0.4) 32%, rgb(8 16 40 / 0) 55%); }
-.panel.title .card { max-width: 25rem; padding: 2.4rem 2rem 1.6rem; overflow: visible; }
+.panel.title .card { max-width: 25rem; padding: 1.8rem 2rem 1.6rem; overflow: visible; }
 .panel.title .card::after { background-image: var(--deco); right: 1.2rem; top: -3.1rem; width: 120px; height: 56px; transform: none; z-index: 2; }
 .panel.title .rope { position: absolute; top: -100vh; height: 100vh; width: 5px; border-radius: 3px; z-index: -1;
   background: repeating-linear-gradient(160deg, #e0bd7d 0 4px, #8e6b3c 4px 7px); box-shadow: 1px 0 1px rgb(0 0 0 / 0.4); }
 .panel.title .rope.l { left: 2.4rem; }
 .panel.title .rope.r { right: 2.4rem; }
-.panel.title h1 { text-shadow: -2.5px -2.5px 0 var(--wood-dark), 2.5px -2.5px 0 var(--wood-dark), -2.5px 2.5px 0 var(--wood-dark), 2.5px 2.5px 0 var(--wood-dark), 0 6px 0 var(--wood-dark); }
-.panel.title .kicker { font-size: 0.85rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold); margin: 0 0 0.5rem; text-shadow: 0 2px 0 var(--wood-dark); }
+.panel.title .title-logo { margin: -0.25rem 0 0; display: flex; justify-content: center; text-shadow: none; }
+.panel.title .title-logo img { display: block; width: min(100%, 12.4rem); height: auto; filter: drop-shadow(0 5px 8px rgb(20 8 2 / 0.45)); }
 .panel.title .lede { max-width: 22rem; }
 .panel.title .fine { max-width: 22rem; margin-bottom: 0; }
-.menu-buttons { display: grid; gap: 1.15rem; margin: 1.8rem 0 1.4rem; }
+.menu-buttons { display: grid; gap: 1.15rem; margin: 1.15rem 0 1.2rem; }
 .menu-buttons button { font-size: 1.2rem; padding: 0.8rem 1.2rem 0.7rem; }
 /* Baubles hanging beside the sign; they sway (not under reduced motion). */
 .baubles { position: fixed; top: 0; left: clamp(1.5rem, 7vw, 7rem); width: 25rem; height: 0; pointer-events: none; }
@@ -314,7 +314,8 @@ kbd { font: 700 0.7rem var(--sans); background: rgb(59 26 8 / 0.55); border-radi
 @media (max-height: 620px) {
   .panel .card { padding: 2.3rem 1.3rem 1rem; }
   .panel h1 { font-size: clamp(2rem, 5vw, 2.8rem); }
-  .menu-buttons { gap: 0.9rem; margin: 1.1rem 0 0.9rem; }
+  .panel.title .title-logo img { width: min(100%, 9.2rem); }
+  .menu-buttons { gap: 0.9rem; margin: 0.85rem 0 0.8rem; }
   .hero { margin: 0 0 0.5rem; }
   .item-grid { gap: 0.4rem; }
   .item-card { grid-template-columns: 46px 1fr; padding: 0.35rem 0.5rem; }
