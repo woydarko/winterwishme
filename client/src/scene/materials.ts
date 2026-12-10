@@ -75,108 +75,61 @@ export function createToonGradientMap(): THREE.DataTexture {
   return tex;
 }
 
-/** Draws rock and snow icons plus numeric counts onto the chalk slate canvas. */
-export function drawChalkSlate(
-  ctx: CanvasRenderingContext2D,
-  remaining: number,
-  remainingRocks: number,
-): void {
+/** Pictures the table's load sign draws with (the UI's Meshy art); each is drawn once it has loaded. */
+export interface LoadSignArt { board?: CanvasImageSource; rock?: CanvasImageSource; snowball?: CanvasImageSource }
+
+function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+/** Cartoon text like the HTML UI: cream Lilita One with a dark outline. */
+function signText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, fill = '#fff1cf'): void {
+  ctx.font = `${size}px "Lilita One", "Arial Black", sans-serif`;
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = size * 0.2;
+  ctx.strokeStyle = '#3b1a08';
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = fill;
+  ctx.fillText(text, x, y);
+}
+
+/** The cannon-load sign on the table: the UI's snowy wooden board with two recessed wells (rocks | snow). */
+export function drawLoadSign(ctx: CanvasRenderingContext2D, remaining: number, remainingRocks: number, art: LoadSignArt = {}): void {
   const w = ctx.canvas.width;
   const h = ctx.canvas.height;
   const plainCount = Math.max(0, remaining - remainingRocks);
-
-  // Chalkboard slate background
-  ctx.fillStyle = '#1f2833';
-  ctx.fillRect(0, 0, w, h);
-
-  // Subtle chalk smudge vignette
-  const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, 40, w * 0.5, h * 0.5, w * 0.65);
-  grad.addColorStop(0, 'rgba(255, 255, 255, 0.04)');
-  grad.addColorStop(1, 'rgba(0, 0, 0, 0.25)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, w, h);
-
-  // Border frame line
-  ctx.strokeStyle = 'rgba(235, 240, 248, 0.35)';
-  ctx.lineWidth = 5;
-  ctx.strokeRect(14, 14, w - 28, h - 28);
-
-  // Title
-  ctx.fillStyle = '#e8eef5';
-  ctx.font = 'bold 28px "Trebuchet MS", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(`CANNON LOAD (${remaining})`, w / 2, 54);
-
-  // Divider line
-  ctx.strokeStyle = 'rgba(235, 240, 248, 0.25)';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(40, 72);
-  ctx.lineTo(w - 40, 72);
-  ctx.stroke();
-
-  // Left side: ROCK icon (jagged polygon) + label + count
-  const leftX = w * 0.27;
-  ctx.save();
-  ctx.translate(leftX, 150);
-  ctx.fillStyle = '#9aa5b4';
-  ctx.strokeStyle = '#f2f5f9';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(-36, 12);
-  ctx.lineTo(-28, -24);
-  ctx.lineTo(2, -34);
-  ctx.lineTo(34, -18);
-  ctx.lineTo(38, 16);
-  ctx.lineTo(8, 32);
-  ctx.lineTo(-26, 28);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  // Cracks on rock for clear silhouette
-  ctx.beginPath();
-  ctx.moveTo(-12, -16);
-  ctx.lineTo(4, 2);
-  ctx.lineTo(18, -6);
-  ctx.stroke();
-  ctx.restore();
-
-  ctx.fillStyle = '#ff9a9a';
-  ctx.font = 'bold 26px "Trebuchet MS", sans-serif';
-  ctx.fillText('ROCK', leftX, 214);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 54px "Trebuchet MS", sans-serif';
-  ctx.fillText(`${remainingRocks}`, leftX, 274);
-
-  // Right side: SNOW icon (fluffy circle + snowflake spokes) + label + count
-  const rightX = w * 0.73;
-  ctx.save();
-  ctx.translate(rightX, 150);
-  ctx.fillStyle = '#dff2ff';
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(0, 0, 32, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  // Snowflake arms inside
-  ctx.strokeStyle = '#6fb8eb';
-  ctx.lineWidth = 3;
-  for (let a = 0; a < 3; a++) {
-    const ang = (a * Math.PI) / 3;
-    ctx.beginPath();
-    ctx.moveTo(Math.cos(ang) * -20, Math.sin(ang) * -20);
-    ctx.lineTo(Math.cos(ang) * 20, Math.sin(ang) * 20);
-    ctx.stroke();
+  ctx.clearRect(0, 0, w, h);
+  if (art.board) ctx.drawImage(art.board, 0, 0, w, h);
+  else {
+    ctx.fillStyle = '#c0702f';
+    roundedRect(ctx, 14, 40, w - 28, h - 54, 22);
+    ctx.fill();
   }
-  ctx.restore();
-
-  ctx.fillStyle = '#9fe0ff';
-  ctx.font = 'bold 26px "Trebuchet MS", sans-serif';
-  ctx.fillText('SNOW', rightX, 214);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 54px "Trebuchet MS", sans-serif';
-  ctx.fillText(`${plainCount}`, rightX, 274);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  signText(ctx, `CANNON LOAD: ${remaining}`, w / 2, h * 0.3, 36);
+  const cells: [number, number, CanvasImageSource | undefined, string][] = [
+    [w * 0.29, remainingRocks, art.rock, remainingRocks === 1 ? 'ROCK' : 'ROCKS'],
+    [w * 0.71, plainCount, art.snowball, 'SNOW'],
+  ];
+  for (const [cx, n, icon, label] of cells) {
+    ctx.fillStyle = 'rgba(70, 28, 6, 0.55)';
+    roundedRect(ctx, cx - 100, h * 0.42, 200, h * 0.42, 18);
+    ctx.fill();
+    if (icon) ctx.drawImage(icon, cx - 88, h * 0.47, 76, 76);
+    signText(ctx, `${n}`, cx + 40, h * 0.58, 64);
+    signText(ctx, label, cx + 40, h * 0.76, 24, '#f6c93e');
+  }
 }
 
 /** Creates a procedural plank wood-grain CanvasTexture. */
@@ -292,6 +245,8 @@ export class MaterialLibrary {
   readonly slateCanvas: HTMLCanvasElement;
   readonly slateCtx: CanvasRenderingContext2D;
   readonly slateTexture: THREE.CanvasTexture;
+  private readonly slateArt: LoadSignArt = {};
+  private slateShown: [number, number] = [0, 0];
   readonly slateMat: THREE.MeshBasicMaterial;
   readonly northPoleMat: THREE.MeshToonMaterial;
   readonly myselfMat: THREE.MeshBasicMaterial;
@@ -327,11 +282,25 @@ export class MaterialLibrary {
     this.slateCanvas.width = 512;
     this.slateCanvas.height = 320;
     this.slateCtx = this.slateCanvas.getContext('2d')!;
-    drawChalkSlate(this.slateCtx, 0, 0);
+    drawLoadSign(this.slateCtx, 0, 0);
     this.slateTexture = new THREE.CanvasTexture(this.slateCanvas);
     this.slateTexture.colorSpace = THREE.SRGBColorSpace;
+    // Redraw with the board/icon pictures and the Lilita One font as they arrive (none of them exist in unit tests).
+    if (typeof Image !== 'undefined') {
+      for (const key of ['board', 'rock', 'snowball'] as const) {
+        const img = new Image();
+        img.onload = () => {
+          this.slateArt[key] = img;
+          this.updateSlate(...this.slateShown);
+        };
+        img.src = `/assets/ui/${key}.webp`;
+      }
+      void document.fonts?.ready.then(() => this.updateSlate(...this.slateShown));
+    }
     this.slateMat = new THREE.MeshBasicMaterial({
       map: this.slateTexture,
+      transparent: true, // the board's snow and rounded corners
+      color: 0xe2e2e2, // unlit: toned down to sit with the lit table
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
@@ -391,7 +360,8 @@ export class MaterialLibrary {
   }
 
   updateSlate(remaining: number, remainingRocks: number): void {
-    drawChalkSlate(this.slateCtx, remaining, remainingRocks);
+    this.slateShown = [remaining, remainingRocks];
+    drawLoadSign(this.slateCtx, remaining, remainingRocks, this.slateArt);
     this.slateTexture.needsUpdate = true;
   }
 

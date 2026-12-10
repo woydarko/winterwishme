@@ -5,7 +5,7 @@ import { createScene } from './index';
 import { computeLookOffsets, MAX_LOOK_PITCH_RAD, MAX_LOOK_YAW_RAD, SceneInteraction } from './interaction';
 import { MaterialLibrary, mergeColoredParts } from './materials';
 import { buildEnvironment } from './environment';
-import { buildProps } from './props';
+import { buildProps, rockGeometry, snowballGeometry } from './props';
 import { buildPlayerHands, buildSanta } from './characters';
 import { SceneAnimator } from './animation';
 import { TABLE_LAYOUT } from './assetCatalog';
@@ -78,6 +78,24 @@ describe('scene helpers and API contract', () => {
     expect(merged.getAttribute('color')).toBeDefined();
     expect(merged.getAttribute('position').count).toBeGreaterThan(36);
     merged.dispose();
+  });
+
+  it('builds lumpy snowball and frosted rock geometry close to their radius', () => {
+    const radii = (g: THREE.BufferGeometry) => {
+      const p = g.getAttribute('position');
+      const r: number[] = [];
+      for (let i = 0; i < p.count; i++) r.push(Math.hypot(p.getX(i), p.getY(i), p.getZ(i)));
+      return [Math.min(...r), Math.max(...r)];
+    };
+    const [sMin, sMax] = radii(snowballGeometry(0.085, 7));
+    expect(sMin).toBeGreaterThan(0.085 * 0.6); // clumps sit partly inside the ball
+    expect(sMax).toBeLessThan(0.085 * 1.25);
+    const rock = rockGeometry(0.074, 3);
+    const [, rMax] = radii(rock);
+    expect(rMax).toBeLessThan(0.074 * 1.3);
+    const col = rock.getAttribute('color');
+    expect(col.count).toBe(rock.getAttribute('position').count);
+    expect(col.getX(0)).toBe(col.getX(1)); // one flat colour per face
   });
 
   it('converges Spring toward target', () => {

@@ -86,7 +86,7 @@ button.link { background: none; border: 0; border-image: none; filter: none; box
 kbd { font: 700 0.7rem var(--sans); background: rgb(59 26 8 / 0.55); border-radius: 5px; padding: 0.05em 0.4em; margin-left: 0.4em; text-shadow: none; }
 
 /* Recessed wells: content sits in darker grooves carved into the board. */
-.panel .lede, .howto-text, .over .card > p, .wallet dl, .panel.menu label, .slot, .counts {
+.panel .lede, .howto-text, .over .card > p, .wallet .card > p:not(:empty):not([hidden]), .toast p, .wallet dl, .panel.menu label, .slot, .counts {
   background: rgb(70 28 6 / 0.5); border-radius: 12px; box-shadow: inset 0 3px 5px rgb(0 0 0 / 0.45), 0 1px 0 rgb(255 205 150 / 0.35);
 }
 
@@ -101,7 +101,7 @@ kbd { font: 700 0.7rem var(--sans); background: rgb(59 26 8 / 0.55); border-radi
   font-size: 1.35rem; font-weight: 400; text-transform: uppercase; padding: 0.5rem 1.5rem 0.4rem; border-radius: 14px; color: var(--cream); }
 .panel h2::before { --h: 28px; }
 .panel p { line-height: 1.5; margin: 0 0 1rem; }
-.panel .lede, .howto-text, .over .card > p { padding: 0.8rem 1rem; }
+.panel .lede, .howto-text, .over .card > p, .wallet .card > p { padding: 0.8rem 1rem; }
 .howto-text p { margin: 0 0 0.6rem; }
 .howto-text p:last-child { margin-bottom: 0; }
 .howto-text strong { color: var(--gold); }
@@ -280,8 +280,8 @@ kbd { font: 700 0.7rem var(--sans); background: rgb(59 26 8 / 0.55); border-radi
 .drawer .empty { color: #ffe0b0; }
 .toasts { position: fixed; top: 5rem; left: 50%; transform: translateX(-50%); display: grid; gap: 1.2rem; width: min(28rem, 92vw); }
 .toast { border-radius: 14px; padding: 0.9rem 0.9rem 0.8rem; display: flex; gap: 0.6rem; align-items: center; justify-content: space-between; font-weight: 700; }
-.toast p { margin: 0; }
-.toast button { font-size: 0.85rem; padding: 0.4rem 0.75rem 0.35rem; }
+.toast p { margin: 0; flex: 1; padding: 0.5rem 0.7rem; }
+.toast button { flex: none; white-space: nowrap; font-size: 0.85rem; padding: 0.4rem 0.75rem 0.3rem; }
 .toast a { color: var(--gold); }
 .wallet dl { display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 0.8rem; font-size: 0.9rem; margin: 0 0 1rem; padding: 0.7rem 0.9rem; }
 .wallet dd { margin: 0; overflow-wrap: anywhere; }

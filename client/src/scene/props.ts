@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { ItemId, Side } from '../game/types';
 import { MaterialLibrary, mergeColoredParts, type ColoredPart } from './materials';
 import {
@@ -142,6 +143,70 @@ function createMusicNoteTexture(): THREE.CanvasTexture {
  */
 /** Unscaled length of the heat-haze plume cone; scale.y = distance / HEAT_HAZE_LENGTH stretches it to the target. */
 export const HEAT_HAZE_LENGTH = 0.72;
+
+/** Smooth-ish deterministic bumps over a direction (sum of sine lobes; seed shifts the phases). */
+function bumps(d: THREE.Vector3, seed: number, freq: number): number {
+  return (
+    Math.sin(d.x * freq + seed * 1.7) * Math.sin(d.y * freq * 1.13 + seed * 2.3) * Math.sin(d.z * freq * 0.91 + seed * 0.7) +
+    0.5 * Math.sin(d.x * freq * 2.1 + seed) * Math.sin(d.z * freq * 1.9 + seed * 3.1)
+  );
+}
+
+/** Icosphere (non-indexed, so every face is flat) pushed in/out along each vertex direction. */
+function displacedBall(radius: number, detail: number, shape: (d: THREE.Vector3) => number): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(radius, detail);
+  const pos = g.getAttribute('position');
+  const d = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    d.fromBufferAttribute(pos, i).normalize();
+    const r = radius * shape(d);
+    pos.setXYZ(i, d.x * r, d.y * r, d.z * r);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Hand-packed snowball: lumpy, two flattened palm presses, and a few loose clumps stuck to it. */
+export function snowballGeometry(radius: number, seed: number): THREE.BufferGeometry {
+  const ball = displacedBall(radius, 2, (d) => {
+    let r = 1 + 0.055 * bumps(d, seed, 4.5);
+    const press = Math.max(d.x * 0.8 + d.y * 0.6, -d.x * 0.7 + d.z * 0.7); // two pressed facets
+    if (press > 0.72) r -= (press - 0.72) * 0.35;
+    return r;
+  });
+  const parts = [ball];
+  for (let i = 0; i < 4; i++) {
+    const a = seed * 2.1 + i * 1.9, b = 0.4 + i * 0.55;
+    const clump = new THREE.IcosahedronGeometry(radius * (0.2 + 0.05 * (i % 2)), 0);
+    clump.translate(Math.cos(a) * Math.sin(b) * radius * 0.92, Math.cos(b) * radius * 0.92, Math.sin(a) * Math.sin(b) * radius * 0.92);
+    parts.push(clump);
+  }
+  const merged = mergeGeometries(parts)!;
+  parts.forEach((g) => g.dispose());
+  return merged;
+}
+
+/** Chunky river rock: irregular, a little flat, grey facets with darker cracks and a frost dusting on top. */
+export function rockGeometry(radius: number, seed: number): THREE.BufferGeometry {
+  const g = displacedBall(radius, 1, (d) => 1 + 0.22 * bumps(d, seed, 3.2) - 0.12 * Math.max(0, Math.abs(d.y) - 0.55));
+  g.scale(1.08, 0.86, 1);
+  g.computeVertexNormals();
+  const pos = g.getAttribute('position');
+  const nrm = g.getAttribute('normal');
+  const colors = new Float32Array(pos.count * 3);
+  const greys = [new THREE.Color(0x7c8591), new THREE.Color(0x5a616b), new THREE.Color(0x949ca7), new THREE.Color(0x40454d)];
+  const frost = new THREE.Color(0xe8f2ff);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i += 3) {
+    const ny = nrm.getY(i);
+    const h = Math.abs(Math.sin((pos.getX(i) + pos.getX(i + 1)) * 911.3 + pos.getZ(i + 2) * 517.9 + seed) * 43758.5453) % 1;
+    c.copy(greys[Math.floor(h * greys.length)]);
+    if (ny > 0.62) c.lerp(frost, Math.min(1, (ny - 0.62) * 3.2)); // snow dusting on the upward faces
+    for (let k = 0; k < 3; k++) c.toArray(colors, (i + k) * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return g;
+}
 
 export function createItemMesh(
   itemId: ItemId,
@@ -359,12 +424,12 @@ export function buildProps(
   projectileGroup.visible = false;
   group.add(projectileGroup);
 
-  const snowProjGeo = trackGeo(new THREE.IcosahedronGeometry(0.085, 2));
+  const snowProjGeo = trackGeo(snowballGeometry(0.085, 7));
   const projectileSnow = new THREE.Mesh(snowProjGeo, mats.snowMat);
   projectileGroup.add(projectileSnow);
 
-  const rockProjGeo = trackGeo(new THREE.DodecahedronGeometry(0.072, 1));
-  const projectileRock = new THREE.Mesh(rockProjGeo, mats.getToon(0x636c7a));
+  const rockProjGeo = trackGeo(rockGeometry(0.074, 3));
+  const projectileRock = new THREE.Mesh(rockProjGeo, mats.vertexToon);
   projectileRock.visible = false;
   projectileGroup.add(projectileRock);
 
@@ -513,10 +578,10 @@ export function buildProps(
   const reloadLineup = new THREE.Group();
   reloadLineup.visible = false;
   group.add(reloadLineup);
-  const reloadSnowGeo = trackGeo(new THREE.IcosahedronGeometry(0.068, 2));
-  const reloadRockGeo = trackGeo(new THREE.DodecahedronGeometry(0.056, 1));
+  const reloadSnowGeo = trackGeo(snowballGeometry(0.068, 11));
+  const reloadRockGeo = trackGeo(rockGeometry(0.058, 5));
   const reloadSnowInst = new THREE.InstancedMesh(reloadSnowGeo, mats.snowMat, 8);
-  const reloadRockInst = new THREE.InstancedMesh(reloadRockGeo, mats.getToon(0x636c7a), 8);
+  const reloadRockInst = new THREE.InstancedMesh(reloadRockGeo, mats.vertexToon, 8);
   reloadSnowInst.frustumCulled = false;
   reloadRockInst.frustumCulled = false;
   const reloadDummy = new THREE.Object3D();
@@ -677,15 +742,14 @@ export function buildProps(
 
   const slateFrameGeo = trackGeo(
     mergeColoredParts([
-      createBoxPart(0.36, 0.24, 0.024, 0, 0.135, 0, 0x5c3a22, -0.24),
-      createBoxPart(0.045, 0.23, 0.022, 0, 0.11, -0.078, 0x472c18, 0.42),
+      createBoxPart(0.045, 0.23, 0.022, 0, 0.11, -0.078, 0x472c18, 0.42), // back stand: the sign picture is the board
     ]),
   );
   slateGroup.add(new THREE.Mesh(slateFrameGeo, mats.vertexToon));
 
-  const slateFaceGeo = trackGeo(new THREE.PlaneGeometry(0.32, 0.20));
+  const slateFaceGeo = trackGeo(new THREE.PlaneGeometry(0.46, 0.2875)); // 512x320 canvas
   const chalkSlateMesh = new THREE.Mesh(slateFaceGeo, mats.slateMat);
-  chalkSlateMesh.position.set(0, 0.138, 0.016);
+  chalkSlateMesh.position.set(0, 0.15, 0.004);
   chalkSlateMesh.rotation.x = -0.24;
   slateGroup.add(chalkSlateMesh);
 
