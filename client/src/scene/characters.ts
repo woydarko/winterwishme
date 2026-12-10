@@ -186,6 +186,7 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
   let heldItemAnchor: THREE.Group;
   let mixer: THREE.AnimationMixer | null = null;
   const actions = new Map<SantaActionName, THREE.AnimationAction>();
+  let isMeshySanta = false; // its face has its own eyes: no procedural eyelids
   let additiveBreathAction: THREE.AnimationAction | null = null;
   let activeBaseAction: SantaActionName | null = null;
   let hasSkeletalRig = false;
@@ -221,6 +222,8 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
     leftArm = santaScene.getObjectByName('UpperArm_L') ?? torso;
     rightArm = santaScene.getObjectByName('UpperArm_R') ?? torso;
     mugGroup = santaScene.getObjectByName('EggnogAnchor_R') ?? rightArm;
+    // The Meshy body on the original rig (art/blender/santa_meshy.py) has its own eyes.
+    isMeshySanta = !!santaScene.getObjectByName('SantaMeshyBody');
 
     headAttach = new THREE.Group();
     head.add(headAttach);
@@ -321,6 +324,7 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
   const eyelids = new THREE.Mesh(eyelidsGeo, mats.vertexToon);
   eyelids.position.set(0, 0.194, 0.224);
   eyelids.rotation.x = 0.25;
+  eyelids.visible = !isMeshySanta;
   headAttach.add(eyelids);
 
   // KO swirl eye discs
@@ -597,7 +601,7 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
     setKoVisual(ko: boolean) {
       swirlEyes.visible = ko;
       koStars.visible = ko;
-      eyelids.visible = !ko;
+      eyelids.visible = !ko && !isMeshySanta;
     },
     impulseSecondary(bellyKick: number, beardKick: number, hatKick: number) {
       bellySpring.impulse(bellyKick);
