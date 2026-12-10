@@ -7,7 +7,7 @@ Submission for the Zama Developer Program, Mainnet Season 5: Confidential Gaming
 
 | | |
 |---|---|
-| Live demo | _TBD (Vercel deploy of `client/`)_ |
+| Live demo | **https://winterwishme.vercel.app** (Practice runs in the browser; Play on Sepolia needs a wallet with test ETH) |
 | Video (3 min) | _TBD_ |
 | X thread | _TBD_ |
 | Contract (Sepolia) | [`0xE65Ed197173f055776f7adace8C88259243e08f1`](https://sepolia.etherscan.io/address/0xE65Ed197173f055776f7adace8C88259243e08f1) · [verified source](https://sepolia.etherscan.io/address/0xE65Ed197173f055776f7adace8C88259243e08f1#code) |
@@ -67,7 +67,7 @@ Browser (client/)                                    Sepolia
 ```
 
 - **One wait per exchange (v2).** When you fire, the contract also computes Santa's reply for both possible outcomes
-  on ciphertext, and a single decrypt reveals your shot and his answer together. Measured on Sepolia (v3): p50 16.6 s per
+  on ciphertext, and a single decrypt reveals your shot and his answer together. Measured on Sepolia (v4): p50 17.5 s per
   exchange (`docs/hackathon/DEPLOYMENTS.md`).
 - **No popups while playing.** A throwaway session wallet ("sled") in `localStorage` signs every move. You fund it once
   with 0.03 Sepolia ETH; the leftover is sent back to your wallet automatically when a match ends.
@@ -96,7 +96,7 @@ Requirements: Node.js 20+ (even version), npm.
 cd client
 npm install
 npm run dev
-npm test            # 189 tests
+npm test            # 192 tests
 
 # contracts
 cd contracts
