@@ -40,6 +40,30 @@ WEIGHTS = {
 }
 
 
+MUG_GRIP_OFFSET = Vector((-0.046, -0.07, -0.034))
+# The Meshy hands are open with pointing fingers and the rig has no finger bones: the mug hand's fingers are bent
+# down around the mug instead. Past KNUCKLE (m from the wrist, along the hand) they rotate about the knuckle line,
+# reaching CURL (rad) CURL_SPAN further on.
+KNUCKLE, CURL, CURL_SPAN = 0.13, -1.4, 0.13
+
+
+def curl_mug_fingers(body, wrist):
+    gi = body.vertex_groups["Hand_R"].index
+    hand = [v for v in body.data.vertices if any(g.group == gi and g.weight >= 0.5 for g in v.groups)]
+    reach = max((v.co - wrist).length for v in hand)
+    tips = [v.co for v in hand if (v.co - wrist).length > 0.8 * reach]
+    ax = (sum(tips, Vector()) / len(tips) - wrist).normalized()  # wrist -> fingertips
+    knuckle = wrist + ax * KNUCKLE
+    lat = ax.cross(Vector((0.0, 0.0, 1.0))).normalized()
+    n = 0
+    for v in hand:  # the body's transforms are applied: co is world space
+        t = (v.co - wrist).dot(ax)
+        if t > KNUCKLE:
+            v.co = knuckle + Matrix.Rotation(CURL * min(1.0, (t - KNUCKLE) / CURL_SPAN), 4, lat) @ (v.co - knuckle)
+            n += 1
+    print(f"CURL verts={n} axis={tuple(round(c, 3) for c in ax)}")
+
+
 def import_glb(path):
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=path)
@@ -146,8 +170,8 @@ def main():
         b.head += d
         b.tail += d
     bpy.ops.object.mode_set(mode="OBJECT")
-    # the mug is skinned to Hand_R at rest: take it to the new hand
-    mug.location += targets["Hand_R"] - rest_old["Hand_R"]
+    # the mug is skinned to Hand_R at rest: take it to the new hand, then forward and down into the curled fingers
+    mug.location += targets["Hand_R"] - rest_old["Hand_R"] + MUG_GRIP_OFFSET
     select_only(mug)
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 
@@ -167,6 +191,7 @@ def main():
         vg = body.vertex_groups.new(name=tgt)
         for i, w in ws.items():
             vg.add([i], min(w, 1.0), "REPLACE")
+    curl_mug_fingers(body, targets["Hand_R"])
     body.name = "SantaMeshyBody"
     body.parent = arm
     mod = body.modifiers.new(name="Armature", type="ARMATURE")

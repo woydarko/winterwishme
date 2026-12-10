@@ -38,6 +38,10 @@ interface ActiveClip {
   beats: { at: number; cue: string; fired: boolean }[];
 }
 
+/** A02_santaThinking: UpperArm_L offset (bone-local) that puts the left hand on the side of the beard. */
+const THINK_ARM_OFFSET = new THREE.Quaternion(-0.3378, 0.3109, -0.2456, 0.8538).normalize();
+const THINK_ARM_TMP = new THREE.Quaternion();
+
 const CLIP_DURATIONS: Record<ClipId, number> = {
   A03_santaUseItem: 3.2,
   A04_santaHitRock: 1.8,
@@ -550,9 +554,9 @@ export class SceneAnimator {
         this.santa.torso.rotation.x += 0.14 * w;
         this.santa.head.rotation.x += 0.10 * w;
         this.santa.head.rotation.z += (reducedMotion ? 0.08 : 0.08 + Math.sin(e * 2.1) * 0.05) * w;
-        // Left hand scratches beard
-        this.santa.leftArm.rotation.x -= 0.95 * w;
-        this.santa.leftArm.rotation.z -= 0.35 * w;
+        // Left hand strokes the side-front of the beard: a local offset on the Thinking clip, solved for the Meshy
+        // body (the old Euler offset buried the hand in its bigger beard). A quaternion stays right across clip phases.
+        this.santa.leftArm.quaternion.multiply(THINK_ARM_TMP.identity().slerp(THINK_ARM_OFFSET, w));
         if (!reducedMotion) {
           this.santa.leftArm.rotation.y += Math.sin(e * 7.5) * 0.12 * w;
         }

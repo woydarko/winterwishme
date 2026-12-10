@@ -327,6 +327,55 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
   eyelids.visible = !isMeshySanta;
   headAttach.add(eyelids);
 
+  // The Meshy face paints its eyes in the texture: skin lids with a lash curve drop over them from the brow line.
+  // How far they close follows eyelids.rotation.x, which the animator already drives (blink, squint, asleep).
+  let meshyLids: THREE.Mesh | null = null;
+  let eyeFace: THREE.SkinnedMesh | null = null;
+  const eyeVerts: number[] = [];
+  const eyeRest = new THREE.Vector3();
+  const eyeNow = new THREE.Vector3();
+  const eyeTmp = new THREE.Vector3();
+  /** Mean skinned position of the eye vertices, in headAttach space (world matrices must be current). */
+  const eyeCentre = (out: THREE.Vector3) => {
+    out.set(0, 0, 0);
+    for (const i of eyeVerts) out.add(eyeFace!.getVertexPosition(i, eyeTmp).applyMatrix4(eyeFace!.matrixWorld));
+    return headAttach.worldToLocal(out.divideScalar(eyeVerts.length));
+  };
+  if (isMeshySanta) {
+    const parts: ColoredPart[] = [];
+    for (const sx of [-0.045, 0.055]) {
+      const lid = new THREE.SphereGeometry(0.03, 12, 8);
+      lid.scale(1.2, 0.76, 0.55);
+      lid.translate(sx, -0.0228, 0); // top edge at the group origin, so scale.y closes it downwards
+      parts.push({ geo: lid, color: 0xd48d77 });
+      const lash = new THREE.TorusGeometry(0.026, 0.0034, 4, 12, Math.PI);
+      lash.rotateZ(Math.PI); // a closed-eye "u"
+      lash.translate(sx, -0.016, 0.012);
+      parts.push({ geo: lash, color: 0x4a2a22 });
+    }
+    meshyLids = new THREE.Mesh(trackGeo(mergeColoredParts(parts)), mats.vertexToon);
+    meshyLids.position.set(0, 0.247, 0.205);
+    meshyLids.visible = false;
+    headAttach.add(meshyLids);
+    // The face is not rigid on the Head bone (mixed weights drift ~3 cm in a deep nod), so the lids follow a few
+    // skinned eye vertices, picked nearest to the eye centres while the rig is still in its rest pose.
+    const face = catalog?.santa?.scene.getObjectByName('SantaMeshyBody');
+    if (face instanceof THREE.SkinnedMesh) {
+      root.updateMatrixWorld(true);
+      const pos = face.geometry.getAttribute('position');
+      const v = new THREE.Vector3();
+      for (const sx of [-0.045, 0.055]) {
+        const eye = face.worldToLocal(headAttach.localToWorld(new THREE.Vector3(sx, 0.222, 0.207)));
+        const near: { i: number; d: number }[] = [];
+        for (let i = 0; i < pos.count; i++) near.push({ i, d: v.fromBufferAttribute(pos, i).distanceToSquared(eye) });
+        near.sort((a, b) => a.d - b.d);
+        eyeVerts.push(...near.slice(0, 3).map((n) => n.i));
+      }
+      eyeFace = face;
+      eyeCentre(eyeRest);
+    }
+  }
+
   // KO swirl eye discs
   const swirlTex = createSwirlEyeTexture();
   textures.push(swirlTex);
@@ -340,6 +389,13 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
   swirlR.position.set(0.090, 0.192, 0.258);
   swirlEyes.add(swirlL, swirlR);
   headAttach.add(swirlEyes);
+  if (isMeshySanta) {
+    // over the Meshy face's painted eyes (the procedural ones sat lower and wider)
+    swirlL.position.set(-0.045, 0.222, 0.222);
+    swirlR.position.set(0.055, 0.222, 0.222);
+    swirlL.scale.setScalar(0.78);
+    swirlR.scale.setScalar(0.78);
+  }
 
   // 4 Cartoon Pink Bump Domes stacked on top of Santa's Head bone
   const bumpGeo = trackGeo(new THREE.SphereGeometry(0.082, 12, 8));
@@ -612,6 +668,17 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
       const bellyVal = reducedMotion ? 0 : bellySpring.update(dt);
       const beardVal = reducedMotion ? 0 : beardSpring.update(dt);
       const hatVal = reducedMotion ? 0 : hatSpring.update(dt);
+
+      if (meshyLids) {
+        const shut = THREE.MathUtils.clamp((eyelids.rotation.x - 0.25) / 1.1, 0, 1); // 0.25 open .. 1.35 shut
+        meshyLids.visible = shut > 0.04 && !swirlEyes.visible;
+        meshyLids.scale.y = shut;
+        if ((meshyLids.visible || swirlEyes.visible) && eyeFace) {
+          root.updateMatrixWorld(true); // this frame's pose: the renderer only updates matrices after this
+          swirlEyes.position.copy(eyeCentre(eyeNow)).sub(eyeRest);
+          meshyLids.position.set(0, 0.247, 0.205).add(swirlEyes.position);
+        }
+      }
 
       if (!reducedMotion && hasSkeletalRig) {
         const idleBreath = Math.sin(elapsed * 2.0) * 0.028;
