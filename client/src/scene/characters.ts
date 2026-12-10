@@ -40,8 +40,6 @@ export interface SantaRig {
   fingersL: THREE.Object3D;
   fingersR: THREE.Object3D;
   heldItemAnchor: THREE.Group;
-  mugGroup: THREE.Object3D;
-  eggnogSplash: THREE.Mesh;
   bumps: BumpSlot[];
   koStars: THREE.Group;
   snoreBubble: THREE.Mesh;
@@ -186,7 +184,6 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
   let hatTip: THREE.Object3D;
   let leftArm: THREE.Object3D;
   let rightArm: THREE.Object3D;
-  let mugGroup: THREE.Object3D;
   let fingersL: THREE.Object3D = new THREE.Group();
   let fingersR: THREE.Object3D = new THREE.Group();
   let headAttach: THREE.Group;
@@ -230,7 +227,6 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
     hatTip = santaScene.getObjectByName('HatTip') ?? head;
     leftArm = santaScene.getObjectByName('UpperArm_L') ?? torso;
     rightArm = santaScene.getObjectByName('UpperArm_R') ?? torso;
-    mugGroup = santaScene.getObjectByName('EggnogAnchor_R') ?? rightArm;
     // The Meshy body on the original rig (art/blender/santa_meshy.py) has its own eyes.
     isMeshySanta = !!santaScene.getObjectByName('SantaMeshyBody');
 
@@ -314,8 +310,6 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
     rightArm = new THREE.Group();
     rightArm.position.set(0.42, 0.56, 0.06);
     torso.add(rightArm);
-    mugGroup = new THREE.Group();
-    rightArm.add(mugGroup);
     heldItemAnchor = new THREE.Group();
     heldItemAnchor.position.set(0.02, -0.22, 0.36);
     leftArm.add(heldItemAnchor);
@@ -495,16 +489,6 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
   snowFacePuff.add(new THREE.Mesh(puffGeo, mats.vertexToon));
   headAttach.add(snowFacePuff);
 
-  // Eggnog splash attached to right hand / mug
-  const splashGeo = trackGeo(
-    mergeColoredParts([
-      spherePart(0.042, 6, 5, 1.2, 0.7, 1, 0.03, 0.14, 0.03, 0xfff3d1),
-      spherePart(0.028, 6, 5, 1, 1, 1, -0.04, 0.18, -0.02, 0xfff3d1),
-    ]),
-  );
-  const eggnogSplash = new THREE.Mesh(splashGeo, mats.vertexToon);
-  eggnogSplash.visible = false;
-  mugGroup.add(eggnogSplash);
 
   let currentBumpCount = 0;
   let pendingBumpCount: number | null = null;
@@ -548,8 +532,6 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
     fingersL,
     fingersR,
     heldItemAnchor,
-    mugGroup,
-    eggnogSplash,
     bumps,
     koStars,
     snoreBubble,
@@ -613,10 +595,11 @@ export function buildSanta(mats: MaterialLibrary, catalog?: LoadedAssetCatalog):
       fingersL.quaternion.copy(fingersRest[0]).multiply(
         fingerQ.setFromAxisAngle(X_AXIS, 0.18 + 0.12 * Math.sin(t * 1.3) + 0.12 * fidget),
       );
-      // mug hand: three light taps on the mug every ~5 s
-      const cycle = t % 5.2;
-      const tap = cycle < 0.9 ? Math.max(0, Math.sin(cycle * Math.PI * (3 / 0.9))) : 0;
-      fingersR.quaternion.copy(fingersRest[1]).multiply(fingerQ.setFromAxisAngle(X_AXIS, 0.22 * tap + 0.03 * Math.sin(t * 1.1)));
+      // right hand: the same relaxed curl, out of phase so the hands never move in step
+      const fidgetR = Math.max(0, Math.sin(t * 0.37 + 2.1)) ** 4 * Math.sin(t * 5.4);
+      fingersR.quaternion.copy(fingersRest[1]).multiply(
+        fingerQ.setFromAxisAngle(X_AXIS, 0.18 + 0.12 * Math.sin(t * 1.1 + 1.7) + 0.12 * fidgetR),
+      );
     },
     setBumps(count: number, popLatest = false) {
       if (pendingBumpTimer !== null) {

@@ -761,6 +761,12 @@ export function buildProps(
   addCc0Prop('lantern', 0.72, [-1.45, 0, -3.55], [0, 0.2, 0]);
   addCc0Prop('candyCane', 1.2, [1.45, 0, -4.0], [0.06, -0.25, -0.14]);
 
+  // Table dressing clear of the trays, cannon and slate (table.glb bakes the mug, cookie plate and pine sprig)
+  const top = TABLE_LAYOUT.tableTopY;
+  addCc0Prop('snowman', 0.22, [0.86, top, -0.5], [0, -0.5, 0], true);
+  addCc0Prop('candyCane', 0.36, [-0.82, top + 0.018, -0.42], [-Math.PI / 2, 0, 0.35]); // lying flat
+  addCc0Prop('presentCube', 0.13, [-0.86, top, -1.02], [0, 0.5, 0], true);
+
   // Half-Buried "NORTH POLE 2 km" Wooden Sign at (+2.1, -0.06, -3.45)
   const signGroup = new THREE.Group();
   signGroup.position.set(2.1, -0.06, -3.45);

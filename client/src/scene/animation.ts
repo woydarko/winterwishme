@@ -230,7 +230,6 @@ export class SceneAnimator {
       this.santa.impulseSecondary(0.55, 0.40, 0.35);
     } else if (clip === 'A09_santaIntro') {
       this.clearKoStates(true, true);
-      this.santa.playAction('SipMug', { loop: false, fadeSec: 0.15 });
     }
 
     const muzzleWorld = new THREE.Vector3();
@@ -448,7 +447,6 @@ export class SceneAnimator {
     this.santa.snoreBubble.visible = false;
     this.santa.zzzGroup.visible = false;
     this.santa.snowFacePuff.visible = false;
-    this.santa.eggnogSplash.visible = false;
     const santaDryerLoop = this.loops.some((l) => l.id === 'C08_hairDryer' && l.opts.side === 'santa' && l.weight >= 0.01);
     if (this.hasClip('A03_santaUseItem') || !santaDryerLoop) {
       this.santa.setHeldItem(0);
@@ -498,11 +496,9 @@ export class SceneAnimator {
     }
 
     if (this.santa.hasSkeletalRig) {
-      // Trigger periodic SipMug / Hiccup skeletal clips cleanly
+      // Periodic Hiccup skeletal clip (the eggnog mug sits on the table now: no SipMug)
       const sipCycle = elapsed % 7.5;
-      if (sipCycle < 0.05 && this.clips.length === 0 && this.loops.length <= 1) {
-        this.santa.playAction('SipMug', { loop: false, fadeSec: 0.2 });
-      } else if (!reducedMotion && sipCycle > 2.4 && sipCycle < 2.46 && this.clips.length === 0 && this.loops.length <= 1) {
+      if (!reducedMotion && sipCycle > 2.4 && sipCycle < 2.46 && this.clips.length === 0 && this.loops.length <= 1) {
         this.santa.playAction('Hiccup', { loop: false, fadeSec: 0.12 });
         this.santa.impulseSecondary(0.32, 0.26, 0.30);
         const cycle = Math.floor(elapsed / 7.5);
@@ -779,7 +775,6 @@ export class SceneAnimator {
         const laugh = Math.sin(easeInOutQuad(t) * Math.PI * 3);
         this.santa.head.rotation.x -= 0.22 * Math.abs(laugh);
         this.santa.rightArm.rotation.x -= 0.75 * Math.sin(t * Math.PI);
-        this.santa.eggnogSplash.visible = t > 0.18 && t < 0.88;
         if (!reducedMotion && Math.floor(t * 3) !== Math.floor((t - dt / c.duration) * 3)) {
           this.santa.impulseSecondary(0.35, 0.25, 0.22);
         }
@@ -1025,8 +1020,6 @@ export class SceneAnimator {
       this.props.cannon.turret.rotation.y = c.targetTurretAngle;
     } else if (c.id === 'A05_santaHitPlain') {
       this.santa.snowFacePuff.visible = false;
-    } else if (c.id === 'A08_santaVictory') {
-      this.santa.eggnogSplash.visible = false;
     } else if (c.id === 'B05_reload') {
       this.props.hideReloadLineup();
     } else if (c.id === 'A04_santaHitRock') {

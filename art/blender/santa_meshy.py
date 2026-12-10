@@ -1,8 +1,9 @@
 """Builds client santa.glb: the Meshy Santa's body on the original Santa rig and animations (owner, 2026-12-10:
 "only change the model, keep the animation").
 
-santa.py builds the original Santa (17-bone SantaArmature, its 9 actions, the eggnog mug). This script keeps that rig,
-its actions and the mug, swaps the body for the Meshy model, and exports with smooth normals:
+santa.py builds the original Santa (17-bone SantaArmature, its 9 actions, the eggnog mug). This script keeps that rig
+and its actions, swaps the body for the Meshy model, and exports with smooth normals. The mug stays on the table
+(table.py), not in Santa's hand (owner, 2026-12-10).
 
 1. The Meshy character (Mixamo-rigged) is scaled like the old Santa and its arms are posed into the old rig's rest pose.
 2. That pose is baked into the mesh, and the old bones are moved (not rotated) onto the new joints, so every action
@@ -40,21 +41,18 @@ WEIGHTS = {
 }
 
 
-MUG_GRIP_OFFSET = Vector((-0.046, -0.07, -0.034))
 # The Meshy hands have pointing fingers and no finger bones. Each hand gets one Fingers_<side> bone from the knuckle
-# line, KNUCKLE m from the wrist along the hand (weights blend over KNUCKLE +- BLEND), which client/src/scene curls
-# procedurally. The mug hand's fingers are also bent down around the mug: CURL rad, reached CURL_SPAN past the knuckles.
-KNUCKLE, BLEND, CURL, CURL_SPAN = 0.13, 0.03, -1.4, 0.13
+# line, KNUCKLE m from the wrist along the hand (weights blend over KNUCKLE +- BLEND), which client/src/scene curls.
+KNUCKLE, BLEND = 0.13, 0.03
 
 
-def add_fingers(body, arm, side, wrist, curl=0.0):
+def add_fingers(body, arm, side, wrist):
     hg = body.vertex_groups["Hand" + side]
     hand = [v for v in body.data.vertices if any(g.group == hg.index and g.weight >= 0.5 for g in v.groups)]
     reach = max((v.co - wrist).length for v in hand)
     tips = [v.co for v in hand if (v.co - wrist).length > 0.8 * reach]
     ax = (sum(tips, Vector()) / len(tips) - wrist).normalized()  # wrist -> fingertips
     knuckle = wrist + ax * KNUCKLE
-    lat = ax.cross(Vector((0.0, 0.0, 1.0))).normalized()
     fg = body.vertex_groups.new(name="Fingers" + side)
     n = 0
     for v in hand:  # the body's transforms are applied: co is world space
@@ -65,8 +63,6 @@ def add_fingers(body, arm, side, wrist, curl=0.0):
         f = f * f * (3 - 2 * f)
         fg.add([v.index], w * f, "REPLACE")
         hg.add([v.index], w * (1 - f), "REPLACE")
-        if curl and t > KNUCKLE:
-            v.co = knuckle + Matrix.Rotation(curl * min(1.0, (t - KNUCKLE) / CURL_SPAN), 4, lat) @ (v.co - knuckle)
         n += 1
     select_only(arm)
     bpy.ops.object.mode_set(mode="EDIT")
@@ -103,23 +99,6 @@ def main():
     old_body = bpy.data.objects["SantaBody"]
     rest_old = {b.name: arm.matrix_world @ b.head_local for b in arm.data.bones}
 
-    # keep the old mug: the vertices around where santa.py placed it (all weighted to Hand_R)
-    select_only(old_body)
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="DESELECT")
-    bpy.ops.object.mode_set(mode="OBJECT")
-    n = 0
-    for v in old_body.data.vertices:
-        p = old_body.matrix_world @ v.co
-        if p.y < -0.43 and abs(p.x - 0.42) < 0.14 and 0.40 < p.z < 0.64:
-            v.select = True
-            n += 1
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.separate(type="SELECTED")
-    bpy.ops.object.mode_set(mode="OBJECT")
-    mug = next(o for o in bpy.context.selected_objects if o is not old_body)
-    mug.name = "EggnogMug"
-    print(f"MUG verts={n}")
     for o in (old_body, bpy.data.objects.get("Eyelids")):
         if o:
             bpy.data.objects.remove(o, do_unlink=True)
@@ -185,10 +164,6 @@ def main():
         b.head += d
         b.tail += d
     bpy.ops.object.mode_set(mode="OBJECT")
-    # the mug is skinned to Hand_R at rest: take it to the new hand, then forward and down into the curled fingers
-    mug.location += targets["Hand_R"] - rest_old["Hand_R"] + MUG_GRIP_OFFSET
-    select_only(mug)
-    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 
     # --- Meshy weights onto the old bone names
     groups = {g.index: (g.name[len(M):] if g.name.startswith(M) else g.name) for g in body.vertex_groups}
@@ -207,7 +182,7 @@ def main():
         for i, w in ws.items():
             vg.add([i], min(w, 1.0), "REPLACE")
     add_fingers(body, arm, "_L", targets["Hand_L"])
-    add_fingers(body, arm, "_R", targets["Hand_R"], CURL)
+    add_fingers(body, arm, "_R", targets["Hand_R"])
     body.name = "SantaMeshyBody"
     body.parent = arm
     mod = body.modifiers.new(name="Armature", type="ARMATURE")
@@ -216,7 +191,7 @@ def main():
     bpy.ops.object.shade_smooth()
 
     for o in list(bpy.data.objects):  # importer bone display shapes
-        if o.type == "MESH" and o not in (body, mug):
+        if o.type == "MESH" and o is not body:
             bpy.data.objects.remove(o, do_unlink=True)
 
     arm.animation_data.action = bpy.data.actions["Idle"]

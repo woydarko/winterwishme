@@ -842,7 +842,6 @@ export class ItemChoreographyRunner {
       this.santaShifted = false;
       this.santa.root.position.copy(this.santa.basePos);
     }
-    this.santa.eggnogSplash.visible = false;
   }
 
   private cleanupItem(): void {
