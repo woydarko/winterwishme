@@ -96,7 +96,7 @@ Requirements: Node.js 20+ (even version), npm.
 cd client
 npm install
 npm run dev
-npm test            # 192 tests
+npm test            # 193 tests
 
 # contracts
 cd contracts
