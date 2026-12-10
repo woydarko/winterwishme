@@ -76,23 +76,21 @@ You and Santa sit at a snowy picnic table with a snowball cannon between you. Ea
 
 ```mermaid
 flowchart TD
-    A([Round loads<br/>2–6 snowballs,<br/>1+ rocks]) --> B[Your turn:<br/>use items]
-    B --> C{Shoot whom?}
-    C -->|Santa| D{Rock?}
-    C -->|Yourself| E{Rock?}
-    D -->|Rock| F[Santa loses<br/>1 gingerbread]
-    D -->|Snow| G[Nothing happens]
-    E -->|Rock| H[You lose<br/>1 gingerbread]
-    E -->|Snow| I[Safe:<br/>shoot again]
-    I --> B
-    F --> J[Santa's turn<br/>same rules]
+    A(["Round loads: 2-6 snowballs, at least 1 rock, order encrypted"]) --> B["Your turn: use items"]
+    B --> C{"Shoot whom?"}
+    C -->|Santa| D{"Rock?"}
+    C -->|Yourself| E{"Rock?"}
+    D -->|yes| F["Santa loses 1 gingerbread"]
+    D -->|no| G["Nothing happens"]
+    E -->|yes| H["You lose 1 gingerbread"]
+    E -->|"no: safe, shoot again"| B
+    F --> J["Santa's turn, same rules and items"]
     G --> J
     H --> J
-    J --> K{Cannon empty?}
-    K -->|Yes| A
-    K -->|No| B
-    F -.->|4th gingerbread gone| L([Game over])
-    H -.-> L
+    J --> K{"Someone out of gingerbread?"}
+    K -->|yes| L(["Game over"])
+    K -->|"no, cannon empty"| A
+    K -->|no| B
 ```
 
 - **The cannon** is loaded with a public number of rocks and snowballs in a **secret, encrypted order**.
