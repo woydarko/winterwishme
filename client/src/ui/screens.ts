@@ -123,15 +123,35 @@ export function showMenu(root: HTMLElement, o: { reducedMotion: boolean; muted: 
   return p;
 }
 
-export function showGameOver(root: HTMLElement, o: { playerWon: boolean; rounds: number; shots: number; onLedger(): void; onAgain(): void; cashOut?: () => void }) {
-  const p = panel(root, 'over', `
+export function showGameOver(root: HTMLElement, o: { playerWon: boolean; onLedger(): void; onAgain(): void; cashOut?: () => void }) {
+  const p = panel(root, `over${o.playerWon ? ' won' : ''}`, `
     <h2>${o.playerWon ? 'You win!' : 'Santa wins.'}</h2>
-    <p>${o.playerWon ? 'Santa is out cold. Merry Christmas.' : 'All your gingerbread is gone.'}
-      ${o.rounds} round${o.rounds === 1 ? '' : 's'}, ${o.shots} snowball${o.shots === 1 ? '' : 's'}.</p>
+    <p>${o.playerWon ? 'Santa is out cold. Merry Christmas!' : 'All your gingerbread is gone. Try again?'}</p>
     <div class="row"><button class="primary" data-again>Play again</button>
     <button data-ledger>See the ledger</button>${o.cashOut ? '<button class="link" data-cash>Cash out</button>' : ''}</div>`);
+  if (o.playerWon) p.el.prepend(confetti());
   on(p, '[data-again]', () => { p.close(); o.onAgain(); });
   on(p, '[data-ledger]', o.onLedger);
   if (o.cashOut) on(p, '[data-cash]', o.cashOut);
   return p;
+}
+
+// Win celebration: snowflakes, stars and red/green/gold ribbons falling behind the card. CSS only, loops while open.
+const BITS = ['❄', '❅', '★', '', '', ''];
+const HUES = ['#e8413c', '#2fa55a', '#f6c93e', '#ffffff', '#8fd3ff'];
+function confetti() {
+  const box = document.createElement('div');
+  box.className = 'confetti';
+  box.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 80; i++) {
+    const b = document.createElement('i');
+    const glyph = BITS[i % BITS.length];
+    b.textContent = glyph;
+    if (!glyph) b.className = 'ribbon';
+    b.style.cssText = `--x:${Math.random() * 100}vw;--drift:${(Math.random() - 0.5) * 30}vw;--spin:${(Math.random() - 0.5) * 1440}deg;`
+      + `--dur:${3 + Math.random() * 3}s;--delay:${i < 40 ? Math.random() * 0.6 : 0.6 + Math.random() * 4}s;`
+      + `--size:${0.8 + Math.random() * 1.1}rem;--hue:${HUES[i % HUES.length]}`;
+    box.append(b);
+  }
+  return box;
 }

@@ -108,8 +108,7 @@ store.subscribe((s) => {
     const chain = mode === 'chain';
     if (chain) void returnLeftover(); // owner: the sled's leftover always goes back, nobody has to remember
     showGameOver(root, {
-      playerWon: s.over!.playerWon, rounds: s.view?.round ?? 0,
-      shots: store.get().ledger.filter((r) => r.kind !== 'load').length,
+      playerWon: s.over!.playerWon,
       onLedger: () => ledger.toggle(), onAgain: () => void (chain ? playChain() : runMatch(deps.backend)),
     });
   });

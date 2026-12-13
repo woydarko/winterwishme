@@ -296,7 +296,7 @@ kbd { font: 700 0.7rem var(--sans); background: rgb(59 26 8 / 0.55); border-radi
 .scene-tip em { color: #6a4a32; margin-top: 0.25rem; }
 
 /* Turn banner: a big wooden plaque, upper third so Santa's face (top centre) and the table (bottom) stay clear. */
-.banner { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); max-width: 90vw; text-align: center; text-transform: uppercase;
+.banner { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); max-width: 90vw; text-align: center; text-transform: uppercase; z-index: 20; /* above Santa's health tag, which mounts later */
   font-size: clamp(1.8rem, 4.6vw, 3.1rem); line-height: 1.15; color: var(--cream); padding: 0.7rem 1.8rem 0.55rem; border-radius: 22px; pointer-events: none; }
 .banner.show { animation: banner-in-out var(--banner-ms, 1400ms) ease-out both; }
 @keyframes banner-in-out {
@@ -323,3 +323,19 @@ kbd { font: 700 0.7rem var(--sans); background: rgb(59 26 8 / 0.55); border-radi
   .item-icon { width: 42px; height: 42px; }
   .howto-nav { margin-top: 0.8rem; }
 }
+
+/* Win confetti: falls behind the game-over card. */
+.panel.won .card { z-index: 1; }
+.confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.confetti i { position: absolute; top: -3rem; left: var(--x); font-style: normal; font-size: var(--size); line-height: 1; color: var(--hue);
+  text-shadow: 0 0 6px rgb(255 255 255 / 0.5); animation: confetti-fall var(--dur) linear var(--delay) infinite both; }
+.confetti i.ribbon { width: calc(var(--size) * 0.45); height: var(--size); background: var(--hue); border-radius: 2px; box-shadow: 0 0 0 1.5px rgb(0 0 0 / 0.25); }
+@keyframes confetti-fall {
+  from { transform: translate(0, 0) rotate(0); }
+  to { transform: translate(var(--drift), calc(100vh + 6rem)) rotate(var(--spin)); }
+}
+.panel.won h2 { animation: win-pop 700ms cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+@keyframes win-pop { from { transform: translateX(-50%) scale(0.3); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+.reduced-motion .confetti, .reduced-motion .panel.won h2 { animation: none; }
+.reduced-motion .confetti { display: none; }
+@media (prefers-reduced-motion: reduce) { .confetti { display: none; } .panel.won h2 { animation: none; } }
