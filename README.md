@@ -8,7 +8,8 @@ Not you, not Santa, not the block explorer. Built on the **Zama Protocol (FHEVM)
 [**▶ Play now**](https://winterwishme.vercel.app) ·
 [Contract on Etherscan](https://sepolia.etherscan.io/address/0xE65Ed197173f055776f7adace8C88259243e08f1#code) ·
 [Game design doc](docs/GDD.md) ·
-Video (3 min): _TBD_ · X thread: _TBD_
+[**Video demo (3 min)**](https://youtu.be/Xb6fKeV1w5c) ·
+[X thread](https://x.com/woydarko/status/2131155110390907312)
 
 <img src="docs/media/02-gameplay.webp" alt="Gameplay: the player's view across the table at Santa, the cannon in the middle, items on the table and the wooden HUD" width="860">
 
@@ -319,3 +320,4 @@ History of every deployment: [`docs/hackathon/DEPLOYMENTS.md`](docs/hackathon/DE
 - Audio: generated with ElevenLabs ([`client/AUDIO_SOURCES.md`](client/AUDIO_SOURCES.md)).
 - Contracts start from Zama's [fhevm-hardhat-template](https://github.com/zama-ai/fhevm-hardhat-template)
   (BSD 3-Clause Clear, [`contracts/LICENSE`](contracts/LICENSE)).
+- Project code: BSD 3-Clause Clear, see [`LICENSE`](LICENSE).

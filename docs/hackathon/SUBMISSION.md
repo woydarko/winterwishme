@@ -11,8 +11,8 @@ yet, open it once before submitting).
 | Smart contract + frontend codebase | Done: https://github.com/woydarko/winterwishme (`main`) |
 | Working demo on a website | Done: https://winterwishme.vercel.app (Vercel, COOP/COEP set, cross-origin isolated) |
 | Clear documentation | Done: README.md, docs/GDD.md, contracts/DEVIATIONS.md |
-| 3-minute video, real person (no AI video or voice) | **Owner**: record from the script below |
-| X post or thread introducing the project | **Owner**: post the draft below, then put both links in README |
+| 3-minute video, real person (no AI video or voice) | Done: https://youtu.be/Xb6fKeV1w5c (3:00, owner's own voice, burned-in subtitles) |
+| X post or thread introducing the project | Done: https://x.com/woydarko/status/2131155110390907312 (linked in README) |
 | Form | **Owner** |
 
 ## Judging criteria → where the evidence is
